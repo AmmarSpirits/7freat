@@ -70,6 +70,8 @@ func setup(parent: Node3D) -> void:
 	sun.shadow_normal_bias = 1.2
 	sun.shadow_blur = 1.2
 	parent.add_child(sun)
+	var cfg := ConfigFile.new()
+	apply_quality(int(cfg.get_value("graphics", "quality", 2)) if cfg.load(I18n.SETTINGS) == OK else 2)
 	for i in 10:
 		var l := OmniLight3D.new()
 		l.light_color = Color("#ffd9a0")
@@ -130,3 +132,28 @@ func update(minute: float, focus: Vector3, dread: float, dt: float) -> float:
 		for l in lamp_lights:
 			l.light_energy = (1.7 if on else 0.0) * (1.0 - dread * 0.8)
 	return night
+
+# ------------------------------------------------------------------ graphics quality
+## 2 = High (full quality), 1 = Medium, 0 = Low (for weaker GPUs). Measured costs on the reference
+## machine (HQ lobby, GPU time): 4x MSAA ≈ 0.7 ms, SSAO ≈ 0.2 ms; Low also renders 3D at 77 % with FSR.
+var quality := 2
+
+func apply_quality(q: int) -> void:
+	quality = clampi(q, 0, 2)
+	var vp := get_viewport()
+	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][quality]
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if quality == 0 else Viewport.SCALING_3D_MODE_BILINEAR
+	vp.scaling_3d_scale = 0.77 if quality == 0 else 1.0
+	vp.mesh_lod_threshold = [2.5, 1.5, 1.0][quality]
+	env.ssao_enabled = quality > 0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if quality == 0 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_max_distance = 120.0 if quality == 0 else 170.0
+	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_HIGH][quality])
+
+func set_quality(q: int) -> void:
+	apply_quality(q)
+	var cfg := ConfigFile.new()
+	cfg.load(I18n.SETTINGS)
+	cfg.set_value("graphics", "quality", quality)
+	cfg.save(I18n.SETTINGS)

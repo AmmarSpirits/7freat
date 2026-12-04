@@ -643,7 +643,24 @@ func test_rtl_final() -> void:
 	main.hud.open("pause")
 	await frames(3)
 	await shot("22_pause_ar")
+	if "--pauseen" in OS.get_cmdline_user_args():
+		I18n.set_lang("en")
+		main.hud.render_panel()
+		await frames(3)
+		await shot("22_pause_en")
+		I18n.set_lang("ar")
 	main.hud.close()
+	# graphics quality presets apply to the viewport and persist in settings.cfg
+	var q0: int = Game.sky.quality
+	Game.sky.set_quality(0)
+	var cfg := ConfigFile.new()
+	cfg.load(I18n.SETTINGS)
+	var vp := get_viewport()
+	check("Low graphics preset applies (no MSAA, FSR 77 %, no SSAO)", vp.msaa_3d == Viewport.MSAA_DISABLED and is_equal_approx(vp.scaling_3d_scale, 0.77) and not Game.sky.env.ssao_enabled)
+	check("Graphics quality is saved in settings", int(cfg.get_value("graphics", "quality", -1)) == 0)
+	Game.sky.set_quality(2)
+	check("High graphics preset restores 4x MSAA and full resolution", vp.msaa_3d == Viewport.MSAA_4X and is_equal_approx(vp.scaling_3d_scale, 1.0) and Game.sky.env.ssao_enabled)
+	Game.sky.set_quality(q0)
 
 # ------------------------------------------------------------------ missions
 func tool_for(t: Dictionary) -> String:
@@ -856,6 +873,8 @@ func test_mission(type: String) -> void:
 # ------------------------------------------------------------------ performance (real time, no --fixed-fps)
 func perf_test() -> void:
 	T = main.truck
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)   # measure uncapped
+	Engine.max_fps = 0
 	await get_tree().create_timer(1.0).timeout
 	var door := T.door_pos()
 	P.place_at(Vector3(door.x, 0.2, door.z), 0)
@@ -898,7 +917,98 @@ func perf_test() -> void:
 		fn += 1
 	print("[PERF] HQ lobby: %.1f fps average over 6 s on foot, worst frame %.1f ms, draw calls %d, primitives %d" % [fn / 6.0, worst2,
 		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)])
+	var vpr := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vpr, true)
+	for spot in ["lobby", "street"]:
+		if spot == "street":
+			P.place_at(Vector3(-140 + 28, 0.2, -105), PI / 2)
+			main.cam.yaw = PI / 2
+		for q in [2, 1, 0]:
+			Game.sky.apply_quality(q)
+			var g: float = await _gpu_avg(vpr)
+			var t3 := Time.get_ticks_msec() + 3000
+			var n3 := 0
+			while Time.get_ticks_msec() < t3:
+				await get_tree().process_frame
+				n3 += 1
+			await shot("q_%s_%d" % [spot, q])
+			print("[PERF] quality %s, %s: %.0f fps, gpu %.2f ms, primitives %d" % [["low", "medium", "high"][q], spot, n3 / 3.0, g, Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)])
+	Game.sky.apply_quality(2)
+	if "--perfdiag" in OS.get_cmdline_user_args():
+		P.place_at(H.wp(0.5, HQ.F0 + 0.05, 9.8), PI)
+		main.cam.yaw = 0.0
+	if "--perfdiag" in OS.get_cmdline_user_args():
+		var rigs := get_tree().root.find_children("Body", "MeshInstance3D", true, false)
+		print("[DIAG] character meshes: ", rigs.size())
+		var vp := get_viewport().get_viewport_rid()
+		RenderingServer.viewport_set_measure_render_time(vp, true)
+		await get_tree().create_timer(0.5).timeout
+		print("[DIAG] render cpu %.2f ms, gpu %.2f ms, frame %.2f ms" % [RenderingServer.viewport_get_measured_render_time_cpu(vp), RenderingServer.viewport_get_measured_render_time_gpu(vp), 1000.0 / maxf(1, Engine.get_frames_per_second())])
+		await feature_costs(vp, "lobby")
+		P.place_at(Vector3(-140 + 28, 0.2, -105), PI / 2)
+		main.cam.yaw = PI / 2
+		await feature_costs(vp, "street")
+		return
+		await get_tree().create_timer(0.3).timeout
+		var base := Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
+		var cands: Array = []
+		for n in main.world.get_children():
+			cands.append(n)
+		for n in H.get_children():
+			cands.append(n)
+		for n in cands:
+			if not (n is Node3D) or not n.visible:
+				continue
+			n.visible = false
+			await get_tree().process_frame
+			await get_tree().process_frame
+			var d: float = base - Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
+			n.visible = true
+			await get_tree().process_frame
+			if d > 20000:
+				print("[DIAG] %s (%s, %d children): %d primitives" % [n.name, n.get_class(), n.get_child_count(), d])
+		for mode in ["no_char_shadow", "no_chars"]:
+			for r in rigs:
+				if mode == "no_char_shadow":
+					r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				else:
+					r.visible = false
+			await get_tree().create_timer(1.0).timeout
+			print("[DIAG] %s: draw calls %d, primitives %d, fps %.0f" % [mode, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), Engine.get_frames_per_second()])
 
+
+func _gpu_avg(vp: RID) -> float:
+	await get_tree().create_timer(0.4).timeout
+	var t := 0.0
+	for k in 60:
+		await get_tree().process_frame
+		t += RenderingServer.viewport_get_measured_render_time_gpu(vp)
+	return t / 60.0
+
+func feature_costs(vp: RID, where: String) -> void:
+	var v := get_viewport()
+	var env: Environment = main.world.get_viewport().world_3d.environment if main.world.get_viewport().world_3d.environment else get_tree().root.find_children("*", "WorldEnvironment", true, false)[0].environment
+	var sun: DirectionalLight3D = get_tree().root.find_children("*", "DirectionalLight3D", true, false)[0]
+	var rigs := get_tree().root.find_children("Body", "MeshInstance3D", true, false)
+	var base: float = await _gpu_avg(vp)
+	print("[COST] %s baseline gpu %.2f ms" % [where, base])
+	var tests := {
+		"msaa 4x->2x": [func(): v.msaa_3d = Viewport.MSAA_2X, func(): v.msaa_3d = Viewport.MSAA_4X],
+		"msaa off": [func(): v.msaa_3d = Viewport.MSAA_DISABLED, func(): v.msaa_3d = Viewport.MSAA_4X],
+		"fxaa off": [func(): v.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED, func(): v.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA],
+		"ssao off": [func(): env.ssao_enabled = false, func(): env.ssao_enabled = true],
+		"glow off": [func(): env.glow_enabled = false, func(): env.glow_enabled = true],
+		"soft shadow q3->q2": [func(): RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM), func(): RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)],
+		"4->2 splits": [func(): sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, func(): sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS],
+		"char shadows off": [func(): for r in rigs: r.cast_shadow = 0, func(): for r in rigs: r.cast_shadow = 1],
+		"lod thr 2": [func(): v.mesh_lod_threshold = 2.0, func(): v.mesh_lod_threshold = 1.0],
+	}
+	for k in tests:
+		tests[k][0].call()
+		var g: float = await _gpu_avg(vp)
+		tests[k][1].call()
+		await _gpu_avg(vp)
+		print("[COST] %s %-20s gpu %.2f ms (saves %.2f)" % [where, k, g, base - g])
 
 ## In-game screenshots of the engineer in tool poses, front and back, under real lighting.
 func char_shots() -> void:

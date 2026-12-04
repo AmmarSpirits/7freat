@@ -519,6 +519,12 @@ static func pause(h) -> Control:
 		cfg.load(I18n.SETTINGS)
 		cfg.set_value("input", "sensitivity", v)
 		cfg.save(I18n.SETTINGS))
+	var gq: int = Game.sky.quality if Game.sky else 2
+	var gfx := UIKit.hb([])
+	for q in [[2, "High"], [1, "Medium"], [0, "Low"]]:
+		gfx.add_child(UIKit.btn(q[1], func():
+			Game.sky.set_quality(q[0])
+			h.render_panel(), "tab_on" if gq == q[0] else "tab"))
 	var lang := UIKit.hb([UIKit.btn("العربية", func(): I18n.set_lang("ar"), "tab_on" if I18n.lang == "ar" else "tab"), UIKit.btn("English", func(): I18n.set_lang("en"), "tab_on" if I18n.lang == "en" else "tab")])
 	var reset := UIKit.btn("Click again: erase career" if h.confirm_reset else "Start a new career", func():
 		if h.confirm_reset:
@@ -528,6 +534,7 @@ static func pause(h) -> Control:
 			h.render_panel(), "danger")
 	var settings := UIKit.card([UIKit.lbl("Settings", 18, UIKit.INK, true), UIKit.lbl("Language", 14, UIKit.INK, true), lang,
 		UIKit.lbl("Volume", 14, UIKit.INK, true), vol, UIKit.lbl("Mouse sensitivity", 14, UIKit.INK, true), sens,
+		UIKit.lbl("Graphics quality", 14, UIKit.INK, true), gfx,
 		UIKit.para("Tip: missing a tool? Walk to the back of the truck and press E. Missing a material? The depot (green D on the map) sells everything.", 13, UIKit.MUTED),
 		UIKit.hb([UIKit.btn("Resume", func(): h.close()), reset, UIKit.btn("Quit", func(): Game.main.quit_game(), "ghost")])])
 	return UIKit.vb([_head(h, "Paused", "استراحة"), _cols(UIKit.card([UIKit.lbl("Controls", 18, UIKit.INK, true), g]), settings)], 12)
@@ -565,6 +572,12 @@ static func title(h) -> Control:
 		var n := UIKit.btn("Start your first shift", func(): Game.main.start_game(true))
 		n.custom_minimum_size = Vector2(420, 52)
 		btns.add_child(n)
+	var gq: int = Game.sky.quality if Game.sky else 2
+	var gfx := UIKit.hb([])
+	for q in [[2, "High"], [1, "Medium"], [0, "Low"]]:
+		gfx.add_child(UIKit.btn(q[1], func():
+			Game.sky.set_quality(q[0])
+			h.render_panel(), "tab_on" if gq == q[0] else "tab"))
 	var lang := UIKit.hb([UIKit.btn("العربية", func(): I18n.set_lang("ar"), "sand" if I18n.lang == "ar" else "ghost"), UIKit.btn("English", func(): I18n.set_lang("en"), "sand" if I18n.lang == "en" else "ghost")])
 	for b in lang.get_children():
 		if b.text != ("العربية" if I18n.lang == "ar" else "English"):

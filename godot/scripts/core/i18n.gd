@@ -31,7 +31,7 @@ const EXTRA := {
 	"Quit to desktop": "الخروج إلى سطح المكتب",
 	"Mouse sensitivity": "حساسية الفأرة",
 	"Fullscreen": "ملء الشاشة",
-	"Graphics quality": "جودة الرسوميات", "High": "عالية", "Low": "منخفضة",
+	"Graphics quality": "جودة الرسوميات", "High": "عالية", "Medium": "متوسطة", "Low": "منخفضة",
 	"Exit the truck": "الخروج من الشاحنة",
 	"Press E": "اضغط E",
 	"Hold E": "اضغط مطوّلاً على E",

@@ -71,10 +71,33 @@ static func theme() -> Theme:
 	t.set_stylebox("fill", "ProgressBar", fill)
 	t.set_constant("separation", "HBoxContainer", 8)
 	t.set_constant("separation", "VBoxContainer", 6)
-	t.set_stylebox("slider", "HSlider", sbb)
+	# sliders: a visible track, green filled part and a round grabber (the track had no height before)
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color(0, 0, 0, 0.16)
+	track.set_corner_radius_all(4)
+	track.content_margin_top = 4
+	track.content_margin_bottom = 4
+	t.set_stylebox("slider", "HSlider", track)
+	var area := track.duplicate()
+	area.bg_color = GREEN_L
+	t.set_stylebox("grabber_area", "HSlider", area)
+	t.set_stylebox("grabber_area_highlight", "HSlider", area)
+	for k in [["grabber", GREEN], ["grabber_highlight", GREEN_L], ["grabber_disabled", MUTED]]:
+		t.set_icon(k[0], "HSlider", _dot(18, k[1]))
 	t.set_stylebox("panel", "ScrollContainer", StyleBoxEmpty.new())
 	_theme = t
 	return t
+
+static func _dot(d: int, col: Color) -> ImageTexture:
+	var img := Image.create(d, d, false, Image.FORMAT_RGBA8)
+	var r := d / 2.0
+	for y in d:
+		for x in d:
+			var dist := Vector2(x + 0.5 - r, y + 0.5 - r).length()
+			var a := clampf(r - dist, 0.0, 1.0)
+			var c := Color.WHITE if dist < r - 2.5 else col
+			img.set_pixel(x, y, Color(c.r, c.g, c.b, a))
+	return ImageTexture.create_from_image(img)
 
 static func lbl(text: String, size := 16, col := INK, bold := false, params := {}, wrap := false) -> Label:
 	var l := Label.new()
