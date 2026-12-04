@@ -4,6 +4,17 @@ extends RefCounted
 ## with per-piece vertex colours and world-scaled UV tiling. Keeps the city at a few dozen draw calls.
 
 var lists := {}            # material -> {v, n, uv, c, i}
+static var profile := false   # dev (--meshprof): attribute triangles to the calling script line
+var prof := {}
+
+func _note(tris: int) -> void:
+	var st := get_stack()
+	var k := 2
+	while k < st.size() - 1 and (str(st[k].source).ends_with("mesh_batch.gd") or st[k].function == "put"):
+		k += 1
+	if k < st.size():
+		var key := "%s:%d %s" % [str(st[k].source).get_file(), st[k].line, st[k].function]
+		prof[key] = int(prof.get(key, 0)) + tris
 var _cache := {}           # primitive mesh -> arrays
 
 func _bucket(mat: Material) -> Dictionary:
@@ -32,6 +43,8 @@ func add_mesh(mesh: Mesh, mat: Material, xf: Transform3D, color := Color.WHITE, 
 		b.uv.append((uvs[k] * uv_scale) if uvs != null and uvs.size() > k else Vector2.ZERO)
 		b.c.append(color)
 	var idx = a[Mesh.ARRAY_INDEX]
+	if profile:
+		_note((idx.size() if idx != null and idx.size() > 0 else verts.size()) / 3)
 	if idx != null and idx.size() > 0:
 		for k in idx.size():
 			b.i.append(base + idx[k])
@@ -93,6 +106,16 @@ func is_empty() -> bool:
 
 func build(parent: Node, shadow := true, name := "Batch") -> Array:
 	var out := []
+	if profile and not prof.is_empty():
+		var keys := prof.keys()
+		keys.sort_custom(func(x, y): return prof[x] > prof[y])
+		var total := 0
+		for k in keys:
+			total += prof[k]
+		print("[MESHPROF] %s: %d triangles from add_mesh" % [name, total])
+		for k in keys.slice(0, 25):
+			print("[MESHPROF]   %7d  %s" % [prof[k], k])
+		prof.clear()
 	for mat in lists:
 		var b: Dictionary = lists[mat]
 		if b.v.is_empty():

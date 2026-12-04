@@ -31,6 +31,7 @@ func _ready() -> void:
 	S = default_state()
 	_setup_input()
 	autotest = "--autotest" in OS.get_cmdline_user_args()
+	MeshBatch.profile = "--meshprof" in OS.get_cmdline_user_args()
 
 func default_state() -> Dictionary:
 	return {

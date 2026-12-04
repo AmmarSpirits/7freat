@@ -20,8 +20,10 @@ static func rbox(w: float, h: float, d: float, r := 0.03) -> Mesh:
 		var sm := SphereMesh.new()
 		sm.radius = 1.0
 		sm.height = 2.0
-		sm.radial_segments = 16
-		sm.rings = 8
+		# the faces stay flat whatever the tessellation; segments only round the edges, so small
+		# radii (desk tops, armrests, cushions) need far fewer (measured: HQ interior 152k → see log)
+		sm.radial_segments = 8 if r <= 0.02 else (12 if r <= 0.05 else 16)
+		sm.rings = sm.radial_segments / 2
 		var arr := sm.surface_get_arrays(0)
 		var V: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 		var N: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
@@ -156,7 +158,7 @@ static func plant(B: MeshBatch, M: Dictionary, p: Vector3, size := 1.0, pot := C
 		var tilt := 0.35 + (i % 3) * 0.18
 		var leaf := Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, tilt)
 		var base := p + Vector3(0, 0.42 * size, 0)
-		B.add_mesh(sph(0.11 * size, 10), M.leaf, Transform3D(leaf.scaled(Vector3(0.45, 2.6, 0.18) * size), base + leaf * Vector3(0, 0.26 * size, 0)), Color("#3f7d3a") if i % 2 else Color("#4f9445"))
+		B.add_mesh(sph(0.11 * size, 8), M.leaf, Transform3D(leaf.scaled(Vector3(0.45, 2.6, 0.18) * size), base + leaf * Vector3(0, 0.26 * size, 0)), Color("#3f7d3a") if i % 2 else Color("#4f9445"))
 	put(B, cyl(0.012, 0.018, h * 0.6, 6), M.plain, p, 0, Vector3(0, 0.42 * size + h * 0.3, 0), Color("#5b4a2e"))
 
 static func palm_pot(B: MeshBatch, M: Dictionary, p: Vector3) -> void:

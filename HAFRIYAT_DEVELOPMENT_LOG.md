@@ -7,6 +7,7 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
 - Full regression: `Godot_v4.7.2-stable_linux.x86_64 --headless --path godot --fixed-fps 60 -- --autotest` (must report 0 failed).
 - GPU screenshots (Windows binary): `-- --autotest --envshots --shots=DIR` (HQ + grounds), add `--brands` for the Aramco/restaurant tour (day + night). `--perf` measures uncapped fps and GPU time per graphics preset; `--perf --perfdiag` adds a per-feature GPU cost breakdown (MSAA, SSAO, glow, shadows, LOD) and a primitive count per world node.
 - Gait: `-- --autotest --gait` prints planted-foot slide per speed (`--nolock` to compare without foot locking, `--gaitcal` re-measures clip strides for `HumanRig.GAIT`); `--gaitshots --shots=DIR` takes a GPU filmstrip of stroll / walk / run (side view) and turning on the spot. Screenshots are saved at the window's real size (2560×1369 on this machine); crop by proportion.
+- Geometry budget: `-- --autotest --hqonly --meshprof` prints the triangles each MeshBatch receives, attributed to the calling script line (top 25 per batch).
 - Always close a running HAFRIYAT.exe before measuring performance (it shares the GPU and roughly halves the numbers).
 - Characters: `scenes/dev/rig_test.tscn -- --out=DIR --only=a,b` (pose close-ups); sculpt with `tools/sculpt_characters.py`, bake with `tools/bake_characters.gd`.
 - Export: `taskkill.exe /IM HAFRIYAT.exe /F`, then `--headless --export-release "Windows Desktop" build/windows/HAFRIYAT.exe`; run the autotest on the exe too.
@@ -48,15 +49,20 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
   - Measured (before → after): turning at 1.5 rad/s, grounded-foot twist 1.50 → 0.08 rad/s, slide 0.17 → 0.01 m/s. At 4 rad/s, twist 4.02 → 0.22 rad/s, slide 0.45 → 0.02 m/s (7 real steps over 1.3 turns). Stopping from a walk, slide 0.14 → 0.05 m/s.
   - GPU turn filmstrip: hips rotate over planted feet, then a foot lifts and re-plants under the new heading. The full GPU autotest screenshots (tools, missions, HQ crowds) show normal grounded poses.
   - Autotest: turn and stop checks (171 checks).
+- **Iteration 6 – HQ geometry budget (measured)**:
+  - New triangle profiler (`MeshBatch.profile`, `--meshprof`). The HQ interior batch took 152k triangles, 116k of them from furniture rounded boxes (`Furniture.rbox`, a 16×8 sphere per box, even for 1 cm desk-edge radii), spread over chairs (≈55k), desks, monitors, sofas and plants.
+  - `rbox` tessellation now scales with the edge radius (8 segments up to 2 cm, 12 up to 5 cm, 16 above); faces stay flat, only edge rounding changes. Plant leaves use 8 segments instead of 10.
+  - Result: HQ interior 152k → 98k triangles (−35%); lobby primitives incl. depth/shadow passes 2.00M → 1.70M (−14%). GPU time unchanged on this machine (4.14 → 4.13 ms; this GPU isn't vertex-bound), and start-up time unchanged within noise. Before/after GPU screenshots of the open office, an engineer's desk and the lounge are visually identical.
+  - Exterior (40k) left as is: car bodies use large radii that need the segments.
 
 ## Next priorities
-1. HQ geometry: the merged interior mesh is heavy; check segment counts of round props.
-2. Restaurant interiors (counter, menu boards, seating) visible through the glass; NPC customers queueing at Al Baik.
-3. Vehicle suspension / body roll; city landscaping pass.
+1. Restaurant interiors (counter, menu boards, seating) visible through the glass; NPC customers queueing at Al Baik.
+2. Vehicle suspension / body roll; city landscaping pass.
+3. Running foot slip (0.23 m/s) and the lift-off catch-up.
 
 ## Known issues
 - In one of four full runs the truck drive checks failed once, probably random traffic on the test road (not reproduced since).
 - Shaded areas take a strong blue tint from sky ambient (city-wide lighting choice).
 
 ## Latest commit
-- 3e7651f (iteration 5, turn-in-place stepping)
+- (iteration 6 – see git log)
