@@ -39,6 +39,9 @@ var hand_r: BoneAttachment3D
 var head_att: BoneAttachment3D
 var held: Node3D = null
 var aim_mod: AimModifier
+var foot_lock: FootLock
+var loco_speed := 0.0
+static var foot_lock_disabled := false   # dev: compare with/without foot locking
 var bone_idx := {}
 var world_pos := {}
 var variant := ""
@@ -48,6 +51,7 @@ var action_w := 0.0
 var _turn := 0.0
 var _air := 0.0
 var helmet_lamp: MeshInstance3D
+var loco_scale_override := -1.0
 var anim_speed := 1.0       # playback rate (NPCs walk slower than the player's gait)
 
 ## o: "engineer" (player), "citizen" (random citizen look) or any baked variant name
@@ -61,6 +65,9 @@ func _ready() -> void:
 	_build_mesh()
 	_build_animations()
 	_build_tree()
+	foot_lock = FootLock.new()
+	foot_lock.rig = self
+	skel.add_child(foot_lock)
 	aim_mod = AimModifier.new()
 	aim_mod.rig = self
 	skel.add_child(aim_mod)
@@ -216,14 +223,23 @@ func _build_animations() -> void:
 		[3.2, {"chest": Vector3(0.02, 0, 0), "head": Vector3(0.0, -0.06, 0), "upperarm.L": Vector3(0.04, 0, 0.13), "upperarm.R": Vector3(0.05, 0, 0.12)}],
 		[4.8, {"chest": Vector3(0.02, 0, 0), "upperarm.L": Vector3(0.04, 0, 0.13), "upperarm.R": Vector3(0.05, 0, 0.12)}],
 	], 4.8)
-	# walk: contact (L heel strikes forward) → passing, mirrored for the right leg
-	A.walk = _cycle([
+	# stroll (NPC pace, ~1.3 m/s): contact (L heel strikes forward) → passing, mirrored for the right leg
+	A.stroll = _cycle([
 		[0.0, {"thigh.L": Vector3(-0.48, 0, 0), "shin.L": Vector3(0.06, 0, 0), "foot.L": Vector3(-0.2, 0, 0), "thigh.R": Vector3(0.36, 0, 0), "shin.R": Vector3(0.32, 0, 0), "foot.R": Vector3(0.3, 0, 0),
 			"upperarm.L": Vector3(0.38, 0, 0.12), "forearm.L": Vector3(-0.2, 0, 0), "upperarm.R": Vector3(-0.36, 0, 0.12), "forearm.R": Vector3(-0.45, 0, 0),
 			"hips": Vector3(0, 0.09, 0), "chest": Vector3(0.05, -0.12, 0), "head": Vector3(-0.03, 0.03, 0), "hipsY": -0.035}],
 		[0.25, {"thigh.L": Vector3(0.02, 0, 0), "shin.L": Vector3(0.1, 0, 0), "foot.L": Vector3(0.02, 0, 0), "thigh.R": Vector3(-0.22, 0, 0), "shin.R": Vector3(0.95, 0, 0), "foot.R": Vector3(0.1, 0, 0),
 			"upperarm.L": Vector3(0.02, 0, 0.12), "forearm.L": Vector3(-0.26, 0, 0), "upperarm.R": Vector3(0.0, 0, 0.12), "forearm.R": Vector3(-0.3, 0, 0),
 			"hips": Vector3(0, 0.0, 0.04), "chest": Vector3(0.05, 0.0, -0.02), "hipsY": 0.022}],
+	], 1.0)
+	# walk (player, 3.3 m/s – a brisk stride): longer swing, more knee lift and arm swing than the stroll
+	A.walk = _cycle([
+		[0.0, {"thigh.L": Vector3(-0.62, 0, 0), "shin.L": Vector3(0.08, 0, 0), "foot.L": Vector3(-0.25, 0, 0), "thigh.R": Vector3(0.46, 0, 0), "shin.R": Vector3(0.38, 0, 0), "foot.R": Vector3(0.36, 0, 0),
+			"upperarm.L": Vector3(0.5, 0, 0.13), "forearm.L": Vector3(-0.3, 0, 0), "upperarm.R": Vector3(-0.5, 0, 0.13), "forearm.R": Vector3(-0.6, 0, 0),
+			"hips": Vector3(0, 0.11, 0), "spine": Vector3(0.04, 0, 0), "chest": Vector3(0.06, -0.14, 0), "head": Vector3(-0.04, 0.04, 0), "hipsY": -0.045}],
+		[0.25, {"thigh.L": Vector3(0.04, 0, 0), "shin.L": Vector3(0.12, 0, 0), "foot.L": Vector3(0.0, 0, 0), "thigh.R": Vector3(-0.3, 0, 0), "shin.R": Vector3(1.1, 0, 0), "foot.R": Vector3(0.12, 0, 0),
+			"upperarm.L": Vector3(0.02, 0, 0.13), "forearm.L": Vector3(-0.35, 0, 0), "upperarm.R": Vector3(0.0, 0, 0.13), "forearm.R": Vector3(-0.4, 0, 0),
+			"hips": Vector3(0, 0.0, 0.04), "spine": Vector3(0.04, 0, 0), "chest": Vector3(0.06, 0.0, -0.02), "hipsY": 0.02}],
 	], 1.0)
 	A.run = _cycle([
 		[0.0, {"thigh.L": Vector3(-0.85, 0, 0), "shin.L": Vector3(0.3, 0, 0), "foot.L": Vector3(-0.1, 0, 0), "thigh.R": Vector3(0.5, 0, 0), "shin.R": Vector3(0.75, 0, 0), "foot.R": Vector3(0.35, 0, 0),
@@ -232,7 +248,7 @@ func _build_animations() -> void:
 		[0.25, {"thigh.L": Vector3(-0.05, 0, 0), "shin.L": Vector3(0.2, 0, 0), "foot.L": Vector3(0.1, 0, 0), "thigh.R": Vector3(-0.65, 0, 0), "shin.R": Vector3(1.75, 0, 0), "foot.R": Vector3(0.2, 0, 0),
 			"upperarm.L": Vector3(0.0, 0, 0.16), "forearm.L": Vector3(-1.2, 0, 0), "upperarm.R": Vector3(-0.1, 0, 0.14), "forearm.R": Vector3(-1.25, 0, 0),
 			"spine": Vector3(0.12, 0, 0), "chest": Vector3(0.12, 0, 0), "head": Vector3(-0.15, 0, 0), "hipsY": 0.045}],
-	], 0.66)
+	], 1.0)   # one cycle; the playback rate follows ground speed (see GAIT)
 	A.turn = _cycle([
 		[0.0, {"thigh.L": Vector3(-0.3, 0.1, 0.06), "shin.L": Vector3(0.55, 0, 0), "foot.L": Vector3(0.1, 0, 0), "chest": Vector3(0.02, 0.06, 0), "upperarm.L": Vector3(0.15, 0, 0.14), "upperarm.R": Vector3(-0.1, 0, 0.14), "hipsY": -0.01}],
 		[0.25, {"thigh.L": Vector3(0.0, 0, 0), "shin.L": Vector3(0.06, 0, 0), "hipsY": -0.02}],
@@ -381,12 +397,14 @@ func _build_tree() -> void:
 	var bt := AnimationNodeBlendTree.new()
 	var loco := AnimationNodeBlendSpace1D.new()
 	loco.add_blend_point(_anim_node("idle"), 0.0, -1, &"idle")
-	loco.add_blend_point(_anim_node("walk"), 3.3, -1, &"walk")
-	loco.add_blend_point(_anim_node("run"), 6.4, -1, &"run")
+	for g in GAIT:
+		loco.add_blend_point(_anim_node(g[0]), g[1], -1, StringName(g[0]))
 	loco.min_space = 0.0
 	loco.max_space = 7.0
-	loco.sync = false
+	loco.sync = true      # gait cycles share one length and stay phase-locked while blending
 	bt.add_node("loco", loco, Vector2(0, 0))
+	bt.add_node("loco_ts", AnimationNodeTimeScale.new(), Vector2(120, 0))
+	bt.connect_node("loco_ts", 0, "loco")
 	bt.add_node("turn_anim", _anim_node("turn"), Vector2(0, 200))
 	var turn := AnimationNodeBlend2.new()
 	bt.add_node("turn", turn, Vector2(250, 0))
@@ -412,7 +430,7 @@ func _build_tree() -> void:
 	one.fadein_time = 0.12
 	one.fadeout_time = 0.18
 	bt.add_node("oneshot", one, Vector2(1250, 0))
-	bt.connect_node("turn", 0, "loco")
+	bt.connect_node("turn", 0, "loco_ts")
 	bt.connect_node("turn", 1, "turn_anim")
 	bt.connect_node("air", 0, "turn")
 	bt.connect_node("air", 1, "jump_anim")
@@ -445,10 +463,29 @@ func _process(dt: float) -> void:
 		body_mat.set_shader_parameter("night", _night)
 
 ## speed in m/s, turn 0..1 (turning on the spot), airborne 0..1
+## Gait clips: [name, blend speed (m/s), stride (m of planted-foot sweep per cycle at rate 1)].
+## Stride values are measured by the autotest (test_gait, stationary rig); the playback rate is
+## ground speed / stride, so a planted foot moves backwards exactly as fast as the body moves forwards.
+const GAIT := [["stroll", 1.3, 1.55], ["walk", 3.3, 2.151], ["run", 6.4, 2.943]]
+
+static func gait_rate(v: float) -> float:
+	if v <= GAIT[0][1]:
+		# below stroll speed the stroll blends with idle, which shortens the stride in proportion
+		return lerpf(1.0, GAIT[0][1] / GAIT[0][2], clampf(v / 0.25, 0.0, 1.0))
+	for i in range(1, GAIT.size()):
+		if v <= GAIT[i][1] or i == GAIT.size() - 1:
+			var t := clampf((v - GAIT[i - 1][1]) / (GAIT[i][1] - GAIT[i - 1][1]), 0.0, 1.0)
+			return v / lerpf(GAIT[i - 1][2], GAIT[i][2], t)
+	return 1.0
+
 func set_locomotion(speed: float, turn: float, airborne: float, dt: float) -> void:
 	_turn = U.damp(_turn, turn, 8, dt)
 	_air = U.damp(_air, airborne, 10, dt)
 	tree.set("parameters/loco/blend_position", speed)
+	loco_speed = speed
+	if foot_lock:
+		foot_lock.enabled_w = 1.0 if not foot_lock_disabled and speed > 0.3 and _air < 0.1 and action_w < 0.05 and not oneshot_active() else 0.0
+	tree.set("parameters/loco_ts/scale", loco_scale_override if loco_scale_override > 0 else gait_rate(speed))
 	tree.set("parameters/turn/blend_amount", _turn * (1.0 - clampf(speed / 1.5, 0, 1)))
 	tree.set("parameters/air/blend_amount", _air)
 
@@ -499,3 +536,78 @@ class AimModifier:
 		var hq := sk.get_bone_pose_rotation(hb)
 		var extra := Quaternion(Vector3.UP, clampf(_y, -0.9, 0.9)) * Quaternion(Vector3.RIGHT, clampf(pitch * 0.45 * (1.0 if _a > 0.2 else 0.5), -0.4, 0.5))
 		sk.set_bone_pose_rotation(hb, hq * extra)
+
+
+## Foot locking: a foot in stance (moving backwards relative to the body, near the ground) is pinned
+## where it landed and the leg is re-solved with analytic two-bone IK (keeping the animated knee
+## direction and foot rotation), so it does not skate. Released smoothly when the foot lifts.
+class FootLock:
+	extends SkeletonModifier3D
+	var rig: HumanRig
+	var enabled_w := 0.0
+	var _en := 0.0
+	var _st := [{}, {}]
+	var _prev_root := Vector3.ZERO
+
+	func _process_modification() -> void:
+		var sk := get_skeleton()
+		if sk == null or rig == null:
+			return
+		var dt := maxf(get_process_delta_time(), 0.001)
+		var root := sk.global_position
+		var jumped := root.distance_to(_prev_root) > 1.0
+		_prev_root = root
+		_en = U.damp(_en, enabled_w, 12, dt)
+		var gx := sk.global_transform
+		var inv := gx.affine_inverse()
+		var sides := [["thigh.L", "shin.L", "foot.L"], ["thigh.R", "shin.R", "foot.R"]]
+		for f in 2:
+			var it: int = rig.bone_idx[sides[f][0]]
+			var is_: int = rig.bone_idx[sides[f][1]]
+			var iff: int = rig.bone_idx[sides[f][2]]
+			var Tg := sk.get_bone_global_pose(it)
+			var Sg := sk.get_bone_global_pose(is_)
+			var Fg := sk.get_bone_global_pose(iff)
+			var T := Tg.origin
+			var K := Sg.origin
+			var A := Fg.origin
+			var aw := gx * A
+			var st: Dictionary = _st[f]
+			var prev_a: Vector3 = st.get("pa", A)
+			st.pa = A
+			var stance := (A.z - prev_a.z) / dt < -0.1 and A.y < 0.16 and _en > 0.5
+			var locked: bool = st.get("locked", false)
+			if jumped or _en < 0.05:
+				locked = false
+				st.w = 0.0
+			elif stance and not locked:
+				locked = true
+				st.lock = aw
+			elif locked and (not stance or Vector2(aw.x - st.lock.x, aw.z - st.lock.z).length() > 0.45):
+				locked = false
+			st.locked = locked
+			st.w = U.damp(float(st.get("w", 0.0)), 1.0 if locked else 0.0, 30 if locked else 18, dt)
+			if st.w < 0.002 or not st.has("lock"):
+				continue
+			# lock the footprint horizontally; height follows the animation (keeps the target in reach)
+			var lk: Vector3 = st.lock
+			var P: Vector3 = inv * aw.lerp(Vector3(lk.x, aw.y, lk.z), float(st.w) * _en)
+			var l1 := T.distance_to(K)
+			var l2 := K.distance_to(A)
+			var d := P - T
+			var dist := clampf(d.length(), 0.05, (l1 + l2) * 0.999)
+			var dir := d.normalized()
+			var bend := (K - T) - (A - T).normalized() * (K - T).dot((A - T).normalized())
+			if bend.length() < 0.001:
+				bend = Vector3(0, 0, 1)
+			bend = (bend - dir * bend.dot(dir)).normalized()
+			var ca := clampf((l1 * l1 + dist * dist - l2 * l2) / (2.0 * l1 * dist), -1.0, 1.0)
+			var a := acos(ca)
+			var k_new := T + dir * ca * l1 + bend * sin(a) * l1
+			var p_new := T + dir * dist
+			var q1 := Quaternion((K - T).normalized(), (k_new - T).normalized())
+			sk.set_bone_global_pose(it, Transform3D(Basis(q1) * Tg.basis, T))
+			var shin_dir: Vector3 = (q1 * (A - K)).normalized()
+			var q2 := Quaternion(shin_dir, (p_new - k_new).normalized())
+			sk.set_bone_global_pose(is_, Transform3D(Basis(q2) * Basis(q1) * Sg.basis, k_new))
+			sk.set_bone_global_pose(iff, Transform3D(Fg.basis, p_new))

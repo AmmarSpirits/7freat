@@ -166,8 +166,7 @@ func _walk(dt: float, player_pos: Vector3, spd: float) -> void:
 		# follow stairs / floors: height is interpolated along each path segment
 		global_position.y = me.y + (target.y - me.y) * clampf(step / maxf(dist, 0.001), 0.0, 1.0)
 	var k := clampf(_cur_speed / maxf(spd, 0.1), 0.0, 1.0)
-	rig.anim_speed = clampf(_cur_speed / 1.4, 0.35, 1.3) if k > 0.05 else 1.0
-	rig.set_locomotion(3.3 * k, 0.0, 0.0, dt)
+	rig.set_locomotion(_cur_speed if k > 0.05 else 0.0, 0.0, 0.0, dt)   # stride rate follows ground speed
 
 func say() -> String:
 	if lines.is_empty():

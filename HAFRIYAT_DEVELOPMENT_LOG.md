@@ -6,6 +6,8 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
 ## How to test
 - Full regression: `Godot_v4.7.2-stable_linux.x86_64 --headless --path godot --fixed-fps 60 -- --autotest` (must report 0 failed).
 - GPU screenshots (Windows binary): `-- --autotest --envshots --shots=DIR` (HQ + grounds), add `--brands` for the Aramco/restaurant tour (day + night). `--perf` measures uncapped fps and GPU time per graphics preset; `--perf --perfdiag` adds a per-feature GPU cost breakdown (MSAA, SSAO, glow, shadows, LOD) and a primitive count per world node.
+- Gait: `-- --autotest --gait` prints planted-foot slide per speed (`--nolock` to compare without foot locking, `--gaitcal` re-measures clip strides for `HumanRig.GAIT`); `--gaitshots --shots=DIR` takes a GPU side-view filmstrip of stroll / walk / run.
+- Always close a running HAFRIYAT.exe before measuring performance (it shares the GPU and roughly halves the numbers).
 - Characters: `scenes/dev/rig_test.tscn -- --out=DIR --only=a,b` (pose close-ups); sculpt with `tools/sculpt_characters.py`, bake with `tools/bake_characters.gd`.
 - Export: `taskkill.exe /IM HAFRIYAT.exe /F`, then `--headless --export-release "Windows Desktop" build/windows/HAFRIYAT.exe`; run the autotest on the exe too.
 - Kill stray Godot processes by name (`ps -eo pid,comm | awk '$2 ~ /^Godot/'`), never with `pkill -f` (it matches the shell's own command line).
@@ -33,10 +35,17 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
   - GPU time per preset (High → Medium → Low): lobby 4.13 → 3.51 → 2.04 ms (221 → 256 → 368 fps); street 1.93 → 1.52 → 0.85 ms.
   - Bug fix: the volume and mouse-sensitivity sliders in the pause menu were invisible (the track had no height and there was no grabber). They now have a track, a green fill and a round grabber.
   - Autotest: presets apply and persist (164 checks).
+- **Iteration 4 – Foot sliding fixed (measured)**:
+  - Cause: gait clips played at a fixed rate whatever the ground speed (walk 1.0 s cycle at 3.3 m/s, run 0.66 s at 6.4 m/s; NPCs scaled the whole tree by speed / 1.4) and walk/run cycles of different lengths blended out of phase.
+  - Gait rework (`human_rig.gd`): stroll (NPC pace, 1.3 m/s, the old walk keys), a new longer-stride walk (3.3 m/s) and run, all one phase-locked cycle (BlendSpace1D sync). A TimeScale node sets the playback rate to ground speed ÷ measured stride (`HumanRig.GAIT`, calibrated by `--gaitcal`). Office NPCs now pass their real speed.
+  - Foot locking (`HumanRig.FootLock`, a SkeletonModifier3D): a foot in stance is pinned horizontally where it landed; analytic two-bone IK re-solves thigh and shin (animated knee direction and foot rotation kept), then releases smoothly at lift-off. Off when idle, in actions, airborne or after a teleport.
+  - Planted-foot slide, before (4f23d68) → after: 1.2 m/s 0.61 → 0.06, walk 3.3 m/s 1.53 → 0.07, 4.8 m/s 2.77 → 0.11, run 6.4 m/s 1.81 → 0.23 m/s. Step rate: walk 3.3 steps/s, run 4.3, stroll 1.7.
+  - GPU filmstrips confirm planted boots hold the same pixel column over consecutive frames, with natural heel roll and no knee artefacts. Perf A/B: lock on/off identical within noise (lobby 220 vs 221 fps).
+  - Autotest: slide limits at four speeds (168 checks).
 
 ## Next priorities
-1. Animation polish: measure foot sliding (planted-foot drift per stride vs. speed), turn-in-place, vehicle suspension.
-2. HQ geometry: the merged interior mesh is heavy; check segment counts of round props (planters, chairs, columns).
+1. Turn-in-place (feet should step, not swivel) and a stop/start transition; vehicle suspension.
+2. HQ geometry: the merged interior mesh is heavy; check segment counts of round props.
 3. Restaurant interiors (counter, menu boards, seating) visible through the glass; NPC customers queueing at Al Baik.
 
 ## Known issues
@@ -44,4 +53,4 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
 - Shaded areas take a strong blue tint from sky ambient (city-wide lighting choice).
 
 ## Latest commit
-- a9f8111 (iteration 3, graphics quality + perf)
+- (iteration 4 – see git log)

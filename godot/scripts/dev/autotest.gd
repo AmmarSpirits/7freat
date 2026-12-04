@@ -88,6 +88,10 @@ func _run() -> void:
 		await env_shots()
 		get_tree().quit(0)
 		return
+	if "--gaitshots" in OS.get_cmdline_user_args():
+		await gait_shots()
+		get_tree().quit(0)
+		return
 	if "--charshots" in OS.get_cmdline_user_args():
 		await char_shots()
 		get_tree().quit(0)
@@ -109,6 +113,10 @@ func _run() -> void:
 		get_tree().quit(failed)
 		return
 	await test_movement()
+	await test_gait()
+	if "--gait" in OS.get_cmdline_user_args():
+		get_tree().quit(failed)
+		return
 	await test_tools()
 	await test_truck()
 	await test_aramco()
@@ -419,6 +427,106 @@ func test_tools() -> void:
 	await shot("02_tools")
 
 # ------------------------------------------------------------------ truck
+# ------------------------------------------------------------------ gait (foot sliding)
+## Drives a rig forward at a ground speed and records both ankles in world space. A foot is in stance
+## while it moves backwards relative to the body (and is near the ground); its horizontal world speed
+## then is the slide (0 = the foot stays put while the body passes over it).
+func measure_gait(v: float, secs := 3.0, scale_override := -1.0, move := -1.0) -> Dictionary:
+	var r := HumanRig.new("worker", "worker")
+	main.add_child(r)
+	r.global_position = Vector3(400, 40, 400)
+	r.rotation.y = 0.0
+	var feet := [r.bone_idx["foot.L"], r.bone_idx["foot.R"]]
+	var rec := [[], []]
+	var n := int(secs * 60)
+	var cap := [Vector3.ZERO, Vector3.ZERO]
+	# read the final pose (after the foot-lock modifier), which only exists while the skeleton updates
+	r.skel.skeleton_updated.connect(func():
+		for f in 2:
+			cap[f] = r.skel.global_transform * r.skel.get_bone_global_pose(feet[f]).origin)
+	for k in n + 30:
+		var dt := 1.0 / 60.0
+		r.set_locomotion(v, 0.0, 0.0, dt)
+		if scale_override > 0:
+			r.loco_scale_override = scale_override
+		r.global_position.z += (v if move < 0 else move) * dt
+		await frames(1)
+		if k >= 30:
+			for f in 2:
+				rec[f].append(cap[f])
+	var slide_sum := 0.0
+	var slide_n := 0
+	var slide_max := 0.0
+	var contacts := 0
+	var miny := INF
+	for f in 2:
+		for p in rec[f]:
+			miny = minf(miny, p.y)
+	for f in 2:
+		var planted_prev := false
+		for i in range(1, rec[f].size()):
+			var a: Vector3 = rec[f][i - 1]
+			var b: Vector3 = rec[f][i]
+			# stance = the foot moves backwards relative to the body (the body moves at mv along +z)
+			var mv := v if move < 0 else move
+			var rel := (b.z - a.z) * 60.0 - mv
+			var planted: bool = rel < -0.05 and b.y < miny + 0.035
+			if planted:
+				var sp := Vector2(b.x - a.x, b.z - a.z).length() * 60.0
+				if move == 0.0:
+					sp = -rel   # calibration: backward sweep speed at rate 1
+				slide_sum += sp
+				slide_n += 1
+				slide_max = maxf(slide_max, sp)
+				if not planted_prev:
+					contacts += 1
+			planted_prev = planted
+	if "--gaittrace" in OS.get_cmdline_user_args() and absf(v - 6.4) < 0.01:
+		for i in range(1, 70):
+			var a: Vector3 = rec[0][i - 1]
+			var b: Vector3 = rec[0][i]
+			print("[TR] %2d y=%.3f vz=%.2f rel=%.2f" % [i, b.y - 40.0, (b.z - a.z) * 60.0, (b.z - a.z) * 60.0 - v])
+	r.queue_free()
+	# stride calibration: with a stationary rig the planted foot's speed is the clip's own stride rate
+	return {"slide": slide_sum / maxf(slide_n, 1), "max": slide_max, "steps_per_s": contacts / secs, "planted": float(slide_n) / (2 * n), "ankle_y": miny - 40.0}
+
+## GPU filmstrip: a static side camera watches a worker walk / run across the street; frames every
+## 3 ticks (planted feet should stay on the same spot of the road).
+func gait_shots() -> void:
+	Game.S.clock = 12 * 60
+	P.place_at(Vector3(-160, 0.2, -95), 0)
+	for g in [["stroll", 1.2, "citizen_elder"], ["walk", 3.3, "worker"], ["run", 6.4, "worker"]]:
+		var r := HumanRig.new(g[2], g[2])
+		main.add_child(r)
+		var x0: float = -116.0 - float(g[1]) * 1.2
+		r.global_position = Vector3(x0, 0.0, -104.0)
+		r.rotation.y = PI / 2
+		var cx := -116.0
+		main.cam.free_cam = [Vector3(cx, 1.0, -98.5), Vector3(cx, 0.7, -104.0)]
+		for k in 150:
+			r.set_locomotion(g[1], 0, 0, 1.0 / 60.0)
+			r.global_position.x += float(g[1]) / 60.0
+			await frames(1)
+			if r.global_position.x > cx - 1.6 and k % 3 == 0:
+				await shot("gait_%s_%03d" % [g[0], k])
+			if r.global_position.x > cx + 1.6:
+				break
+		r.queue_free()
+	main.cam.free_cam = null
+
+func test_gait() -> void:
+	log_("--- gait")
+	if "--nolock" in OS.get_cmdline_user_args():
+		HumanRig.foot_lock_disabled = true
+	if "--gaitcal" in OS.get_cmdline_user_args():
+		for g in HumanRig.GAIT:
+			var c: Dictionary = await measure_gait(g[1], 4.0, 1.0, 0.0)
+			print("[GAITCAL] %s: stride %.3f m per cycle (planted-foot speed at rate 1)" % [g[0], c.slide])
+	for v in [1.2, 3.3, 4.8, 6.4]:
+		var g: Dictionary = await measure_gait(v)
+		check("Feet stay planted at %.1f m/s (slide < %.2f m/s)" % [v, 0.35 if v > 6 else 0.2], g.slide < (0.35 if v > 6 else 0.2), "%.2f m/s" % g.slide)
+		print("[GAIT] %.1f m/s: planted-foot slide %.2f m/s (peak %.2f), %.1f steps/s, planted %.0f %%, lowest ankle %.3f m" % [v, g.slide, g.max, g.steps_per_s, g.planted * 100, g.ankle_y])
+
 func test_truck() -> void:
 	log_("--- truck")
 	main.park_at_depot()
@@ -873,6 +981,7 @@ func test_mission(type: String) -> void:
 # ------------------------------------------------------------------ performance (real time, no --fixed-fps)
 func perf_test() -> void:
 	T = main.truck
+	HumanRig.foot_lock_disabled = "--nolock" in OS.get_cmdline_user_args()
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)   # measure uncapped
 	Engine.max_fps = 0
 	await get_tree().create_timer(1.0).timeout
