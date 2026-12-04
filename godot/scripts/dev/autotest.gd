@@ -111,6 +111,7 @@ func _run() -> void:
 	await test_movement()
 	await test_tools()
 	await test_truck()
+	await test_aramco()
 	await test_daynight()
 	await test_ui()
 	var types := ["collapse", "noise", "pipe", "cable", "structural", "nest"]
@@ -494,6 +495,53 @@ func test_truck() -> void:
 	main.hud.close()
 	await wait(0.2)
 
+# ------------------------------------------------------------------ Aramco station
+func test_aramco() -> void:
+	log_("--- aramco")
+	var fuel: Array = main.world.blocks.filter(func(b): return b.type == "fuel")
+	check("Exactly one Aramco station in the city", fuel.size() == 1, "%d" % fuel.size())
+	main.park_at_depot()
+	await wait(0.2)
+	P.in_vehicle = true
+	T.occupied = true
+	P.get_node("CollisionShape3D").disabled = true
+	# in: from Al-Takhassusi St through the east entrance (dropped kerb)
+	T.place(Vector3(-99.0, 0.02, -85.5), -PI / 2)
+	await wait(0.3)
+	Input.action_press("move_forward")
+	var t0 := 0
+	while T.global_position.x > -118.0 and t0 < 300:
+		await frames(1)
+		t0 += 1
+	Input.action_release("move_forward")
+	Input.action_press("move_back")
+	var n := 0
+	while T.v > 0.3 and n < 240:
+		await frames(1)
+		n += 1
+	Input.action_release("move_back")
+	await wait(0.4)
+	var p := T.global_position
+	check("Truck drives into the Aramco forecourt", p.x < -113.0 and p.y > 0.08 and p.y < 0.4, "(%.1f, %.2f, %.1f)" % [p.x, p.y, p.z])
+	# out: from the last bay through the east exit
+	T.place(Vector3(-119.0, 0.18, -73.3), PI / 2)
+	await wait(0.3)
+	Input.action_press("move_forward")
+	await wait(2.5)
+	Input.action_release("move_forward")
+	p = T.global_position
+	check("Truck drives out of the station onto the road", p.x > -106.0 and absf(p.z + 73.3) < 2.5, "(%.1f, %.2f, %.1f)" % [p.x, p.y, p.z])
+	Input.action_press("move_back")
+	n = 0
+	while T.v > 0.3 and n < 240:
+		await frames(1)
+		n += 1
+	Input.action_release("move_back")
+	main.exit_truck()
+	main.park_at_depot()
+	release_all()
+	await wait(0.3)
+
 # ------------------------------------------------------------------ day / night
 func test_daynight() -> void:
 	log_("--- day/night")
@@ -875,6 +923,9 @@ func char_shots() -> void:
 ## Free-camera screenshot tour of the HQ interior and grounds (furniture contact, landscaping).
 ## Each view: [name, camera local x, y-above-floor, z, look local x, y, z, floor]
 func env_shots() -> void:
+	if "--brands" in OS.get_cmdline_user_args():
+		await brand_shots()
+		return
 	var H: HQ = main.world.hq
 	Game.S.clock = 11 * 60
 	P.place_at(H.wp(0, HQ.F0 + 0.05, 9.0), PI)
@@ -922,4 +973,26 @@ func env_shots() -> void:
 		main.cam.free_cam = [v[1], v[2]]
 		await wait(0.6)
 		await shot(v[0])
+	main.cam.free_cam = null
+
+
+## Screenshot tour of the branded locations (Aramco station, restaurants), by day and at night.
+func brand_shots() -> void:
+	main.hud.hud_layer.visible = false
+	P.place_at(Vector3(-100, 0.2, -80), 0.0)
+	var c := Vector3(-140, 0, -70)       # fuel block centre
+	var views := [
+		["b01_aramco_junction", c + Vector3(36, 2.0, -36), c + Vector3(12, 2.5, -14)],
+		["b02_aramco_road", c + Vector3(36, 1.7, -10), c + Vector3(10, 2.5, -16)],
+		["b03_aramco_pumps", c + Vector3(13.2, 1.6, -9.0), c + Vector3(17, 1.2, -16)],
+		["b04_aramco_store", c + Vector3(8.0, 1.7, -8.0), c + Vector3(0, 1.8, -16)],
+		["b05_aramco_pylon", c + Vector3(31, 1.7, -31), c + Vector3(23, 5.0, -23)],
+		["b06_aramco_north", c + Vector3(6, 1.8, -38), c + Vector3(8, 2.5, -12)],
+	]
+	for t in [12 * 60, 21 * 60]:
+		Game.S.clock = t
+		for v in views:
+			main.cam.free_cam = [v[1], v[2]]
+			await wait(0.8)
+			await shot(v[0] + ("_night" if t > 18 * 60 else ""))
 	main.cam.free_cam = null

@@ -149,6 +149,7 @@ func _site_holes() -> Array:
 # ------------------------------------------------------------------ build
 func build() -> void:
 	rnd = U.Seeded.new(7)
+	Brands.lights.clear()
 	_make_materials()
 	body = StaticBody3D.new()
 	body.name = "CityCollision"
@@ -249,6 +250,7 @@ func _make_blocks() -> void:
 	set_t.call(4, 4, "lotA"); set_t.call(0, 4, "lotB")
 	set_t.call(2, 1, "landmark"); set_t.call(1, 2, "commercial"); set_t.call(3, 2, "commercial"); set_t.call(2, 3, "commercial")
 	set_t.call(3, 1, "shops"); set_t.call(1, 3, "shops"); set_t.call(1, 1, "commercial")
+	set_t.call(0, 1, "fuel")   # the Aramco station, opposite the HQ gate
 	for j in N:
 		for i in N:
 			var t: String = types.get(j * N + i, "residential")
@@ -513,6 +515,23 @@ func _build_block(b: Dictionary) -> void:
 						sign_board(Vector3(x, h + 3.6, z + d / 2 - 1), 0.0, 10, 3.2, nm[0], nm[1], Color("#0d2b3e"), Color("#e9f2f7"))
 			for i in 6:
 				bed_palm(B, cx - 22 + i * 8.8, cz + 22.3, 0.156, 1.0)
+		"fuel":
+			lot.call(Color("#d8c3a0"), M.sand)
+			Brands.aramco(self, B, cx, cz)
+			# north-west corner: kerbed lawn with palms beside the station
+			B.quad_y(M.grass, cx - 24.3, cz - 24.3, cx - 15.0, cz - 12.0, 0.17, Color.WHITE, 2.0)
+			for e in [[cx - 19.65, cz - 11.9, 9.5, 0.2], [cx - 14.9, cz - 18.15, 0.2, 12.5]]:
+				B.box(M.concrete, Vector3(e[0], 0.2, e[1]), Vector3(e[2], 0.1, e[3]), Color("#d6d0c4"))
+			palm(B, cx - 21.0, cz - 21.0, 0.17)
+			palm(B, cx - 18.0, cz - 15.5, 0.17)
+			# south half: two villas, as in the neighbouring residential blocks
+			for q in [[-1, 1], [1, 1]]:
+				var lx: float = cx + q[0] * 12.5
+				var lz: float = cz + q[1] * 12.5
+				var col := Color(PAL[int(rnd.next() * PAL.size())])
+				_lot_wall(B, lx - 11, lz - 9, lx + 11, lz + 11, Color("#e7d8bf"), "s")
+				_villa(B, lx + rnd.rr(-1, 1), lz + 1.5, rnd.rr(11, 13), rnd.rr(9, 11), rnd.rr(6.5, 8.5), col, 0.0)
+				bed_palm(B, lx + q[0] * 7.5, lz + 7.5)
 		"shops":
 			lot.call(Color("#d3c6ae"), M.concrete)
 			for side in [-1, 1]:
@@ -969,6 +988,9 @@ func set_night(night: float, dread: float) -> void:
 	bulb_mat.emission_energy_multiplier = 6.0 if night > 0.3 else 0.0
 	bulb_mat.albedo_color = Color("#fff1c9") if night > 0.3 else Color("#9a9a92")
 	lamp_pool_mat.albedo_color.a = (0.28 if night > 0.3 else 0.0) * (1.0 - dread * 0.8)
+	for l in Brands.lights:
+		l[0].light_energy = l[1] if night > 0.3 else 0.0
+		l[0].visible = night > 0.3
 
 func update_lights(minute: float) -> void:
 	for tl in tlights:
