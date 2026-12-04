@@ -150,6 +150,7 @@ func _site_holes() -> Array:
 func build() -> void:
 	rnd = U.Seeded.new(7)
 	Brands.lights.clear()
+	Brands.placed.clear()
 	_make_materials()
 	body = StaticBody3D.new()
 	body.name = "CityCollision"
@@ -249,7 +250,7 @@ func _make_blocks() -> void:
 	set_t.call(0, 0, "depot"); set_t.call(1, 0, "hq"); set_t.call(4, 0, "park"); set_t.call(2, 2, "mosque"); set_t.call(3, 3, "construction")
 	set_t.call(4, 4, "lotA"); set_t.call(0, 4, "lotB")
 	set_t.call(2, 1, "landmark"); set_t.call(1, 2, "commercial"); set_t.call(3, 2, "commercial"); set_t.call(2, 3, "commercial")
-	set_t.call(3, 1, "shops"); set_t.call(1, 3, "shops"); set_t.call(1, 1, "commercial")
+	set_t.call(3, 1, "shops"); set_t.call(1, 3, "shops"); set_t.call(1, 1, "dining")   # drive-thru restaurants south of the HQ
 	set_t.call(0, 1, "fuel")   # the Aramco station, opposite the HQ gate
 	for j in N:
 		for i in N:
@@ -532,6 +533,18 @@ func _build_block(b: Dictionary) -> void:
 				_lot_wall(B, lx - 11, lz - 9, lx + 11, lz + 11, Color("#e7d8bf"), "s")
 				_villa(B, lx + rnd.rr(-1, 1), lz + 1.5, rnd.rr(11, 13), rnd.rr(9, 11), rnd.rr(6.5, 8.5), col, 0.0)
 				bed_palm(B, lx + q[0] * 7.5, lz + 7.5)
+		"dining":
+			lot.call(Color("#d3c6ae"), M.concrete)
+			Brands.albaik(self, B, Brands._frame(cx, cz, Vector3(0, 0, -1), 1.0))
+			Brands.herfy(self, B, Brands._frame(cx, cz, Vector3(1, 0, 0), 1.0))
+			Brands.kudu(self, B, Brands._frame(cx, cz, Vector3(0, 0, 1), 1.0))
+			Brands.maestro(self, B, Brands._frame(cx, cz, Vector3(-1, 0, 0), 1.0))
+			# planted cross between the four pads
+			B.quad_y(M.grass, cx - 0.5, cz - 23.5, cx + 0.5, cz + 23.5, 0.17, Color.WHITE, 2.0)
+			B.quad_y(M.grass, cx - 23.5, cz - 0.5, cx + 23.5, cz + 0.5, 0.171, Color.WHITE, 2.0)
+			for k in 4:
+				var a := k * PI / 2 + PI / 4
+				bed_palm(B, cx + cos(a) * 3.2, cz + sin(a) * 3.2, 0.17, 0.9)
 		"shops":
 			lot.call(Color("#d3c6ae"), M.concrete)
 			for side in [-1, 1]:
@@ -541,6 +554,9 @@ func _build_block(b: Dictionary) -> void:
 				add_box(cx - 23, z - 5, cx + 23, z + 5, 6)
 				B.box(M.plain, Vector3(cx, 3.6, z + side * 5.6), Vector3(46, 0.25, 1.4), Color("#6b5a44"))
 				for i in 6:
+					if b.i == 3 and b.j == 1 and side < 0 and i == 2:
+						Brands.shawaya(self, B, Vector3(cx - 19.5 + i * 7.8, 0.15, z + side * 5.0), PI)
+						continue
 					var sh: Array = SHOPS[_shop_i % SHOPS.size()]
 					_shop_i += 1
 					sign_board(Vector3(cx - 19.5 + i * 7.8, 4.55, z + side * 5.12), PI if side < 0 else 0.0, 6.2, 1.5, sh[0], sh[1], Color(sh[2]))

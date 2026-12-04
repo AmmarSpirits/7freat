@@ -6,7 +6,7 @@ extends Control
 signal clicked(world: Vector2)
 
 const EXT := 240.0
-const BLOCK_COL := {"residential": Color("#e7d6b5"), "commercial": Color("#c9d3dc"), "landmark": Color("#b8c6d4"), "shops": Color("#ecc9a0"), "fuel": Color("#cfe3d2"),
+const BLOCK_COL := {"residential": Color("#e7d6b5"), "commercial": Color("#c9d3dc"), "landmark": Color("#b8c6d4"), "shops": Color("#ecc9a0"), "fuel": Color("#cfe3d2"), "dining": Color("#f0d2c0"),
 	"mosque": Color("#e8e0c8"), "park": Color("#9cc58f"), "depot": Color("#8fc4a6"), "hq": Color("#a6d4bb"), "construction": Color("#d8b98a"), "lotA": Color("#d8b98a"), "lotB": Color("#d8b98a")}
 const CARD := {"N": ["N", "ش"], "E": ["E", "ق"], "S": ["S", "ج"], "W": ["W", "غ"]}
 

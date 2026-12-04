@@ -499,7 +499,17 @@ func test_truck() -> void:
 func test_aramco() -> void:
 	log_("--- aramco")
 	var fuel: Array = main.world.blocks.filter(func(b): return b.type == "fuel")
-	check("Exactly one Aramco station in the city", fuel.size() == 1, "%d" % fuel.size())
+	check("Exactly one Aramco station in the city", fuel.size() == 1 and Brands.placed.count("aramco") == 1, "%d" % fuel.size())
+	for brand in ["albaik", "herfy", "kudu", "maestro", "shawayat_al_khaleej"]:
+		check("Exactly one %s restaurant" % brand, Brands.placed.count(brand) == 1, "%d" % Brands.placed.count(brand))
+	check("No Shawarmer branch", not ("shawarmer" in Brands.placed))
+	# restaurants are solid: walking at Al Baik's shopfront (world z = -80.3) stops at the glass
+	P.place_at(Vector3(-82.25, 0.2, -88.0), 0.0)
+	await wait(0.3)
+	var through := await walk_to(Vector3(-82.25, 0, -75.0), 0.45, 6.0)
+	release_all()
+	var pz := P.global_position.z
+	check("Restaurant buildings have collision (Al Baik)", not through and pz < -80.2 and pz > -81.4, "z=%.2f" % pz)
 	main.park_at_depot()
 	await wait(0.2)
 	P.in_vehicle = true
@@ -983,11 +993,13 @@ func brand_shots() -> void:
 	var c := Vector3(-140, 0, -70)       # fuel block centre
 	var views := [
 		["b01_aramco_junction", c + Vector3(36, 2.0, -36), c + Vector3(12, 2.5, -14)],
-		["b02_aramco_road", c + Vector3(36, 1.7, -10), c + Vector3(10, 2.5, -16)],
-		["b03_aramco_pumps", c + Vector3(13.2, 1.6, -9.0), c + Vector3(17, 1.2, -16)],
-		["b04_aramco_store", c + Vector3(8.0, 1.7, -8.0), c + Vector3(0, 1.8, -16)],
-		["b05_aramco_pylon", c + Vector3(31, 1.7, -31), c + Vector3(23, 5.0, -23)],
-		["b06_aramco_north", c + Vector3(6, 1.8, -38), c + Vector3(8, 2.5, -12)],
+		["r01_dining_overview", Vector3(-112, 22, -112), Vector3(-70, 0, -70)],
+		["r02_albaik", Vector3(-80, 1.7, -104), Vector3(-82, 3.2, -86)],
+		["r03_herfy", Vector3(-36, 1.7, -78), Vector3(-55, 2.8, -84)],
+		["r04_kudu", Vector3(-54, 1.7, -36), Vector3(-58, 2.8, -55)],
+		["r05_maestro", Vector3(-104, 1.7, -55), Vector3(-85, 2.6, -58)],
+		["r06_shawaya", Vector3(63, 1.7, -101.5), Vector3(66, 2.4, -94)],
+		["r07_herfy_drive_thru", Vector3(-40, 2.2, -68), Vector3(-52, 1.5, -75)],
 	]
 	for t in [12 * 60, 21 * 60]:
 		Game.S.clock = t

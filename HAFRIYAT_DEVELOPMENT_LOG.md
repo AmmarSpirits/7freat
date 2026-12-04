@@ -18,24 +18,23 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
   - Signage is text in the brand colours: no reproduced logo artwork.
   - Rest of the block: a kerbed lawn with palms and two villas.
   - Autotest: exactly one station; the truck drives in over the kerb onto the forecourt and back out to the road (154 checks).
+- **Iteration 2 – Restaurants** (one each, `Brands.placed` registry, text signage in brand colours, no logo artwork):
+  - New "dining" block (1,1) south-west of the HQ: four drive-in pads, each facing its own road, with a dropped-kerb driveway placed clear of street lamps, parking bays (one accessible) and wheel stops, a paved apron and a brand pylon sign.
+    - Al Baik (البيك, north, King Abdullah Rd): white pavilion with red bands, separate families/individuals entrances, queue rails.
+    - Herfy (هرفي, east): red mansard roof over white walls, drive-thru lane with menu board.
+    - Kudu (كودو, south): orange box with vertical fins, dark base, terrace with parasols, drive-thru.
+    - Maestro Pizza (مايسترو بيتزا, west): black facade, red neon line, striped awning, delivery scooters.
+  - Shawayat Al Khaleej (شواية الخليج): grill unit in the shop strip at block (3,1). Charcoal fascia, rotisserie display case with chickens over glowing coals, blade sign. No Shawarmer anywhere.
+  - Autotest: exactly one of each brand, no Shawarmer, walking into Al Baik's glass front is blocked (161 checks).
 
 ## Next priorities
-1. Restaurants, one each, distinct storefronts, text signage in brand colours:
-   - Al Baik
-   - Herfy
-   - Kudu
-   - Maestro Pizza
-   - Shawayat Al Khaleej (شواية الخليج), NOT Shawarmer
-
-   Candidate sites:
-   - shop strips at blocks (3,1) (70,-70) and (1,3) (-70,70): replace generic units with custom storefronts;
-   - free-standing drive-thru pads on residential blocks next to main roads.
-2. Performance: the HQ lobby draws ~2M primitives (characters); consider tighter LOD distances.
-3. Animation polish (foot sliding, turn-in-place), vehicle suspension.
+1. Performance: measure (`--perf`) and cut the HQ lobby's ~2M primitives (character LOD distances); check the dining block's draw calls.
+2. Animation polish (foot sliding, turn-in-place), vehicle suspension.
+3. Restaurant interiors (counter, menu boards, seating) visible through the glass; NPC customers queueing at Al Baik.
 
 ## Known issues
 - In one of four full runs the truck drive checks failed once, probably random traffic on the test road (not reproduced since).
 - Shaded areas take a strong blue tint from sky ambient (city-wide lighting choice).
 
 ## Latest commit
-- ed13168 + follow-up (iteration 1, Aramco station)
+- (iteration 2, restaurants – see git log)

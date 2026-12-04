@@ -8,6 +8,7 @@ const ARAMCO_GREEN := Color("#7ab800")
 const ARAMCO_NAVY := Color("#14325c")
 
 static var lights: Array = []   # [Light3D, energy] switched on at night by World.set_night
+static var placed: Array = []   # brand ids built into the world (each must appear exactly once)
 
 static func _lbl(W, text: String, pos: Vector3, ry: float, height: float, col: Color, font: Font = null, max_w := 0.0) -> Label3D:
 	var l: Label3D = W._label(text, pos, ry, 96, col, Color(0, 0, 0, 0), W, font if font else W.font_ar)
@@ -48,6 +49,7 @@ static func driveway(W, B: MeshBatch, axis: String, edge: float, out: float, a0:
 ## The only Aramco station in the city: north-east corner of block (0,1), on Al-Takhassusi St
 ## (x = -105) and King Abdullah Rd (z = -105), opposite the municipality HQ gate.
 static func aramco(W, B: MeshBatch, cx: float, cz: float) -> void:
+	placed.append("aramco")
 	var y := 0.16
 	var fx0 := cx - 13.0
 	var fx1 := cx + 24.5
@@ -243,3 +245,295 @@ static func _pay_terminal(W, B: MeshBatch, p: Vector3) -> void:
 	for s in [-1, 1]:
 		B.box(W.M.plain, p + Vector3(s * 0.215, 1.42, 0), Vector3(0.01, 0.18, 0.16), Color("#7fc8ff"))
 		B.box(W.M.plain, p + Vector3(s * 0.215, 1.24, 0), Vector3(0.01, 0.08, 0.12), Color("#9aa3a8"))
+
+# ------------------------------------------------------------------ restaurants
+## A pad frame: origin on the lot edge in the middle of a block quadrant, local +z pointing out to
+## the road, local x along the kerb. `qs` = which half of the edge (-1 / +1, in local x).
+static func _frame(cx: float, cz: float, dir: Vector3, qs: float) -> Dictionary:
+	var ang := atan2(dir.x, dir.z)
+	var bas := Basis(Vector3.UP, ang)
+	var o := Vector3(cx, 0, cz) + dir * 24.5 + bas * Vector3(qs * 12.25, 0, 0)
+	return {"xf": Transform3D(bas, o), "ang": ang, "dir": dir, "cx": cx, "cz": cz}
+
+static func _bx(B: MeshBatch, F: Dictionary, mat: Material, p: Vector3, size: Vector3, col: Color, extra := Basis.IDENTITY) -> void:
+	B.box(mat, F.xf * p, size, col, F.ang, Vector2.ZERO, extra)
+
+static func _cy(B: MeshBatch, F: Dictionary, mat: Material, p: Vector3, r: float, h: float, col: Color, seg := 10) -> void:
+	B.add_mesh(U.cyl(r, r, h, seg), mat, Transform3D(Basis(Vector3.UP, F.ang), F.xf * p), col)
+
+static func _tx(W, F: Dictionary, text: String, p: Vector3, h: float, col: Color, font: Font = null, max_w := 0.0, face := 0.0) -> Label3D:
+	return _lbl(W, text, F.xf * p, F.ang + face, h, col, font, max_w)
+
+static func _coll(W, F: Dictionary, x0: float, z0: float, x1: float, z1: float, h: float, y0 := 0.0) -> void:
+	var a: Vector3 = F.xf * Vector3(x0, 0, z0)
+	var b: Vector3 = F.xf * Vector3(x1, 0, z1)
+	W.add_box(minf(a.x, b.x), minf(a.z, b.z), maxf(a.x, b.x), maxf(a.z, b.z), h, y0)
+
+## street-lamp positions on a block's sidewalks (same pattern as World._street_furniture)
+static func _lamps(cx: float, cz: float) -> Array:
+	return [Vector3(cx - 8, 0, cz - 27.1), Vector3(cx + 20, 0, cz - 27.1), Vector3(cx + 27.1, 0, cz - 8), Vector3(cx + 27.1, 0, cz + 20),
+		Vector3(cx - 22, 0, cz + 27.1), Vector3(cx + 6, 0, cz + 27.1), Vector3(cx - 27.1, 0, cz - 22), Vector3(cx - 27.1, 0, cz + 6)]
+
+## Common pad: parking lot with bays and wheel stops, a dropped-kerb driveway placed clear of the street
+## lamps, a paved apron in front of the shop. Returns the local x of the driveway centre.
+static func _pad(W, B: MeshBatch, F: Dictionary, drive_thru: bool) -> float:
+	var y := 0.16
+	var inv: Transform3D = F.xf.affine_inverse()
+	var lamp_x := []
+	for l in _lamps(F.cx, F.cz):
+		var q: Vector3 = inv * l
+		if absf(q.z - 2.6) < 1.0 and absf(q.x) < 13.0:
+			lamp_x.append(q.x)
+	var dx := 0.0
+	for cand in [0.0, -4.0, 4.0, -7.5, 7.5]:
+		var ok := true
+		for lx in lamp_x:
+			if absf(lx - cand) < 4.6:
+				ok = false
+		if ok:
+			dx = cand
+			break
+	# asphalt lot + paved shop apron
+	var a: Vector3 = F.xf * Vector3(-11.9, 0, -11.0)
+	var b: Vector3 = F.xf * Vector3(11.9, 0, 0)
+	B.quad_y(W.M.asphalt, minf(a.x, b.x), minf(a.z, b.z), maxf(a.x, b.x), maxf(a.z, b.z), y, Color("#c9c9c9"), 6.0)
+	a = F.xf * Vector3(-11.9, 0, -24.0)
+	b = F.xf * Vector3(11.9, 0, -11.0)
+	B.quad_y(W.M.sidewalk, minf(a.x, b.x), minf(a.z, b.z), maxf(a.x, b.x), maxf(a.z, b.z), y + 0.001, Color("#f1e9da"), 2.0)
+	# bays: nose-in towards the shop, either side of the entrance
+	for k in 9:
+		var x := -10.8 + k * 2.7
+		_bx(B, F, W.M.mark, Vector3(x, y + 0.004, -8.4), Vector3(0.12, 0.004, 5.0), Color("#f4f4f2"))
+		if k < 8 and absf(x + 1.35) > 2.0:
+			_bx(B, F, W.M.concrete, Vector3(x + 1.35, y + 0.07, -10.4), Vector3(1.5, 0.14, 0.3), Color("#bdb8ae"))
+	_bx(B, F, W.M.plain, Vector3(-1.35 + 1.35, y + 0.004, -8.4), Vector3(2.2, 0.004, 4.6), Color("#2f6fb3"))   # accessible bay
+	# kerbed planting strip along the block-internal sides of the pad, with shrubs
+	for s in [-1, 1]:
+		_bx(B, F, W.M.concrete, Vector3(s * 12.0, y + 0.08, -12.0), Vector3(0.6, 0.16, 24.0), Color("#d6d0c4"))
+	_bx(B, F, W.M.concrete, Vector3(0, y + 0.08, -23.9), Vector3(24.0, 0.16, 0.6), Color("#d6d0c4"))
+	# driveway across the sidewalk
+	var e: Vector3 = F.dir * 28.0 + Vector3(F.cx, 0, F.cz)
+	var p0: Vector3 = F.xf * Vector3(dx - 3.2, 0, 0)
+	var p1: Vector3 = F.xf * Vector3(dx + 3.2, 0, 0)
+	if absf(F.dir.x) > 0.5:
+		driveway(W, B, "x", e.x, signf(F.dir.x), minf(p0.z, p1.z), maxf(p0.z, p1.z))
+	else:
+		driveway(W, B, "z", e.z, signf(F.dir.z), minf(p0.x, p1.x), maxf(p0.x, p1.x))
+	return dx
+
+static func _pylon(W, B: MeshBatch, F: Dictionary, x: float, h: float, bg: Color, ar: String, en: String, fg: Color, accent: Color, ar_font: Font = null) -> void:
+	var p := Vector3(x, 0, -1.6)
+	_bx(B, F, W.M.stone, p + Vector3(0, 0.5, 0), Vector3(1.8, 1.0, 0.9), Color("#d8cbb4"))
+	_bx(B, F, W.M.plain, p + Vector3(0, h / 2 + 0.5, 0), Vector3(0.35, h, 0.35), Color("#5a6066"))
+	var sp := p + Vector3(0, h + 0.2, 0)
+	_bx(B, F, W.M.plain, sp, Vector3(3.0, 2.4, 0.5), bg)
+	_bx(B, F, W.M.plain, sp + Vector3(0, -1.05, 0.26), Vector3(3.0, 0.22, 0.02), accent)
+	for face in [0.0, PI]:
+		var zz := 0.26 if face == 0.0 else -0.26
+		_tx(W, F, ar, sp + Vector3(0, 0.35, zz), 0.85, fg, ar_font if ar_font else W.font_kufi, 2.7, face)
+		_tx(W, F, en, sp + Vector3(0, -0.55, zz), 0.42, fg, W.font_ar, 2.7, face)
+	_coll(W, F, x - 0.9, -2.1, x + 0.9, -1.1, h + 1.5)
+
+## Glass shopfront along local z = zf (facing +z), from x0 to x1, with a door at xd.
+static func _front(W, B: MeshBatch, F: Dictionary, zf: float, x0: float, x1: float, xd: float, mull: Color, interior: Color) -> void:
+	var y := 0.16
+	var glow := _glow(W, interior, 1.1)
+	_bx(B, F, glow, Vector3((x0 + x1) / 2, y + 1.5, zf - 0.6), Vector3(x1 - x0 - 0.3, 2.8, 0.05), Color.WHITE)
+	_bx(B, F, W.M.glass, Vector3((x0 + x1) / 2, y + 1.55, zf + 0.02), Vector3(x1 - x0, 2.9, 0.06), Color("#c4dbe8"))
+	var n := int((x1 - x0) / 1.6)
+	for k in n + 1:
+		_bx(B, F, W.M.metal, Vector3(x0 + k * (x1 - x0) / n, y + 1.55, zf + 0.06), Vector3(0.07, 2.9, 0.07), mull)
+	_bx(B, F, W.M.metal, Vector3((x0 + x1) / 2, y + 3.0, zf + 0.06), Vector3(x1 - x0, 0.08, 0.08), mull)
+	_bx(B, F, W.M.plain, Vector3(xd, y + 1.15, zf + 0.07), Vector3(1.8, 2.3, 0.04), Color("#2a3a45"))
+	_bx(B, F, W.M.metal, Vector3(xd, y + 1.15, zf + 0.1), Vector3(0.04, 2.2, 0.03), mull)
+
+static func _drive_thru(W, B: MeshBatch, F: Dictionary, side: float, bx1: float, col: Color, accent: Color, building_z0: float, building_z1: float) -> void:
+	var y := 0.16
+	var lx := side * (bx1 + 2.0)
+	# lane paint + arrows from the back of the building to the front
+	_bx(B, F, W.M.mark, Vector3(side * (bx1 + 3.9), y + 0.004, (building_z0 + building_z1) / 2), Vector3(0.12, 0.004, building_z1 - building_z0 + 2.0), Color("#f2c200"))
+	for k in 3:
+		var z := building_z0 + 1.5 + k * 3.2
+		_bx(B, F, W.M.mark, Vector3(lx, y + 0.004, z), Vector3(0.22, 0.004, 1.2), Color("#f4f4f2"))
+	# window with a small canopy
+	_bx(B, F, W.M.glass, Vector3(side * (bx1 + 0.03), y + 1.4, building_z0 + 4.0), Vector3(0.06, 1.1, 1.4), Color("#c4dbe8"))
+	_bx(B, F, W.M.plain, Vector3(side * (bx1 + 0.45), y + 2.4, building_z0 + 4.0), Vector3(0.9, 0.12, 2.0), col)
+	# menu board + speaker post at the back
+	var mz := building_z0 + 0.6
+	_bx(B, F, W.M.plain, Vector3(side * (bx1 + 4.6), y + 1.4, mz), Vector3(0.25, 2.4, 2.2), Color("#262b30"))
+	var menu := _glow(W, Color("#fff7e6"), 1.4)
+	_bx(B, F, menu, Vector3(side * (bx1 + 4.45), y + 1.6, mz), Vector3(0.04, 1.6, 2.0), Color.WHITE)
+	_bx(B, F, W.M.plain, Vector3(side * (bx1 + 4.44), y + 2.3, mz), Vector3(0.03, 0.3, 2.0), accent)
+	_coll(W, F, side * (bx1 + 4.45) - 0.15, mz - 1.1, side * (bx1 + 4.75) + 0.15, mz + 1.1, y + 2.6)
+	_bx(B, F, W.M.plain, Vector3(side * (bx1 + 4.6), y + 2.95, mz), Vector3(0.3, 0.5, 2.3), col)
+	_tx(W, F, "خدمة السيارات · DRIVE THRU", Vector3(side * (bx1 + 4.6), y + 2.95, mz + 1.17), 0.2, Color.WHITE, W.font_ar, 2.1)
+
+static func _queue(W, B: MeshBatch, F: Dictionary, x0: float, z: float, rows: int, belt: Color) -> void:
+	var y := 0.16
+	for r in rows:
+		var zz := z + r * 1.1
+		for k in 5:
+			_cy(B, F, W.M.metal, Vector3(x0 + k * 1.3, y + 0.5, zz), 0.035, 1.0, Color("#c9ced2"), 8)
+			_cy(B, F, W.M.metal, Vector3(x0 + k * 1.3, y + 0.02, zz), 0.16, 0.04, Color("#c9ced2"), 12)
+		_bx(B, F, W.M.plain, Vector3(x0 + 2.6, y + 0.93, zz), Vector3(5.2, 0.06, 0.02), belt)
+
+## ALBAIK (البيك) – NW pad of the dining block, facing King Abdullah Rd: white pavilion with red bands,
+## large red lettering, long queue rails at the entrance (the famous Albaik queue), family entrance.
+static func albaik(W, B: MeshBatch, F: Dictionary) -> void:
+	placed.append("albaik")
+	var red := Color("#d71920")
+	var y := 0.16
+	var dx := _pad(W, B, F, false)
+	var z0 := -23.4
+	var z1 := -14.2
+	var h := 5.2
+	_bx(B, F, W.M.facade, Vector3(0, y + h / 2, (z0 + z1) / 2), Vector3(15.0, h, z1 - z0), Color("#fbfaf7"))
+	for k in 3:
+		_bx(B, F, W.M.plain, Vector3(0, y + h - 0.35 - k * 0.42, (z0 + z1) / 2), Vector3(15.06, 0.2, z1 - z0 + 0.06), red)
+	_bx(B, F, W.M.plain, Vector3(0, y + h + 0.15, (z0 + z1) / 2), Vector3(15.4, 0.3, z1 - z0 + 0.4), Color("#ffffff"))
+	# raised fascia box over the entrance with the name
+	_bx(B, F, W.M.plain, Vector3(0, y + h + 0.9, z1 - 0.4), Vector3(8.0, 1.8, 0.9), Color("#ffffff"))
+	_bx(B, F, W.M.plain, Vector3(0, y + h + 0.05, z1 + 0.06), Vector3(8.0, 0.12, 0.02), red)
+	_tx(W, F, "البيك", Vector3(-1.9, y + h + 0.95, z1 + 0.07), 1.25, red, W.font_kufi, 3.4)
+	_tx(W, F, "ALBAIK", Vector3(2.0, y + h + 0.9, z1 + 0.07), 0.85, red, W.font_ar, 3.6)
+	_front(W, B, F, z1, -6.8, 6.8, -3.0, red, Color("#fff4e2"))
+	_tx(W, F, "قسم العائلات · Families", Vector3(4.4, y + 3.35, z1 + 0.08), 0.22, red, W.font_ar, 3.0)
+	_tx(W, F, "أفراد · Individuals", Vector3(-4.4, y + 3.35, z1 + 0.08), 0.22, red, W.font_ar, 3.0)
+	_bx(B, F, W.M.plain, Vector3(0, y + 3.3, z1 + 1.1), Vector3(15.0, 0.14, 2.2), Color("#ffffff"))   # entrance canopy
+	_bx(B, F, W.M.plain, Vector3(0, y + 3.2, z1 + 2.2), Vector3(15.0, 0.12, 0.04), red)
+	_queue(W, B, F, -6.6, z1 + 0.9, 2, red)
+	_coll(W, F, -7.5, z0, 7.5, z1, y + h + 1.8)
+	_pylon(W, B, F, -9.4 if dx >= 0 else 9.4, 7.0, Color("#ffffff"), "البيك", "ALBAIK", red, red)
+
+## HERFY (هرفي) – NE pad, facing Olaya St: red pitched roof band over white walls, drive-thru on the side.
+static func herfy(W, B: MeshBatch, F: Dictionary) -> void:
+	placed.append("herfy")
+	var red := Color("#c8102e")
+	var y := 0.16
+	var dx := _pad(W, B, F, true)
+	var z0 := -22.5
+	var z1 := -12.0
+	var h := 4.2
+	var hw := 6.0
+	_bx(B, F, W.M.facade, Vector3(0, y + h / 2, (z0 + z1) / 2), Vector3(hw * 2, h, z1 - z0), Color("#f6efe4"))
+	# sloped red roof band (mansard) on all four sides
+	for s in [[0.0, z1 + 0.25, hw * 2 + 0.6, 0.0], [0.0, z0 - 0.25, hw * 2 + 0.6, PI], [hw + 0.25, (z0 + z1) / 2, z1 - z0 + 0.6, PI / 2], [-hw - 0.25, (z0 + z1) / 2, z1 - z0 + 0.6, -PI / 2]]:
+		var bas := Basis(Vector3.UP, s[3]) * Basis(Vector3.RIGHT, -0.5)
+		_bx(B, F, W.M.plain, Vector3(s[0], y + h + 0.6, s[1]), Vector3(s[2], 1.5, 0.12), Color("#a30d24"), bas)
+	_bx(B, F, W.M.plain, Vector3(0, y + h + 1.2, (z0 + z1) / 2), Vector3(hw * 2 - 0.6, 0.15, z1 - z0 - 0.8), Color("#8c0b20"))
+	_bx(B, F, W.M.plain, Vector3(0, y + h + 0.95, z1 + 0.55), Vector3(7.5, 1.6, 0.3), Color("#ffffff"))
+	_tx(W, F, "هرفي", Vector3(-1.7, y + h + 1.0, z1 + 0.72), 1.1, red, W.font_kufi, 3.2)
+	_tx(W, F, "HERFY", Vector3(1.9, y + h + 0.95, z1 + 0.72), 0.8, red, W.font_ar, 3.2)
+	_front(W, B, F, z1, -hw + 0.4, hw - 0.4, 0.0, red, Color("#fff1dd"))
+	_bx(B, F, W.M.plain, Vector3(0, y + 0.35, z1 + 0.05), Vector3(hw * 2, 0.7, 0.1), red)
+	_coll(W, F, -hw, z0, hw, z1, y + h + 1.5)
+	var side := -1.0 if dx > 0.5 else 1.0
+	_drive_thru(W, B, F, side, hw, red, Color("#ffc20e"), z0, z1)
+	_pylon(W, B, F, -9.4 if dx >= 0 else 9.4, 7.5, red, "هرفي", "HERFY", Color.WHITE, Color("#ffc20e"))
+
+## KUDU (كودو) – SE pad, facing Al-Urubah Rd: modern orange box with vertical fins,
+## dark base, terrace seating with parasols, drive-thru.
+static func kudu(W, B: MeshBatch, F: Dictionary) -> void:
+	placed.append("kudu")
+	var orange := Color("#e8600e")
+	var brown := Color("#4a2a16")
+	var y := 0.16
+	var dx := _pad(W, B, F, true)
+	var z0 := -22.5
+	var z1 := -13.0
+	var h := 4.8
+	var hw := 6.5
+	_bx(B, F, W.M.plain, Vector3(0, y + 0.5, (z0 + z1) / 2), Vector3(hw * 2, 1.0, z1 - z0), brown)
+	_bx(B, F, W.M.facade, Vector3(0, y + 1.0 + (h - 1.0) / 2, (z0 + z1) / 2), Vector3(hw * 2, h - 1.0, z1 - z0), Color("#f4ede3"))
+	_bx(B, F, W.M.plain, Vector3(0, y + h + 0.6, (z0 + z1) / 2), Vector3(hw * 2 + 0.3, 1.2, z1 - z0 + 0.3), orange)
+	for k in 14:
+		_bx(B, F, W.M.plain, Vector3(-hw + 0.45 + k * (hw * 2 - 0.9) / 13.0, y + h / 2 + 0.5, z1 + 0.25), Vector3(0.12, h - 0.4, 0.45), orange)
+	_tx(W, F, "كودو", Vector3(-2.2, y + h + 0.62, z1 + 0.17), 1.15, Color.WHITE, W.font_kufi, 3.0)
+	_tx(W, F, "KUDU", Vector3(2.2, y + h + 0.6, z1 + 0.17), 0.85, Color.WHITE, W.font_ar, 3.0)
+	_front(W, B, F, z1, -hw + 0.3, hw - 0.3, 2.5, brown, Color("#ffe6c4"))
+	_coll(W, F, -hw, z0, hw, z1 + 0.5, y + h + 1.3)
+	# terrace with parasols in front of the shop (on the apron, clear of the bays)
+	for k in 3:
+		var tx := -4.2 + k * 2.8
+		var tz := z1 + 1.3
+		_cy(B, F, W.M.plain, Vector3(tx, y + 0.38, tz), 0.4, 0.04, Color("#e9e2d6"), 14)
+		_cy(B, F, W.M.metal, Vector3(tx, y + 0.19, tz), 0.04, 0.38, Color("#5a5f64"), 6)
+		_cy(B, F, W.M.metal, Vector3(tx, y + 1.2, tz), 0.03, 2.2, Color("#5a5f64"), 6)
+		B.add_mesh(U.cyl(0.02, 1.1, 0.35, 12), W.M.plain, Transform3D(Basis.IDENTITY, F.xf * Vector3(tx, y + 2.25, tz)), orange)
+	var side := -1.0 if dx > 0.5 else 1.0
+	_drive_thru(W, B, F, side, hw, orange, brown, z0, z1)
+	_pylon(W, B, F, -9.4 if dx >= 0 else 9.4, 7.0, orange, "كودو", "KUDU", Color.WHITE, brown)
+
+## MAESTRO PIZZA (مايسترو بيتزا) – SW pad, facing Al-Takhassusi St: black facade, red awning stripe,
+## white lettering, red light line, delivery scooters with red top boxes.
+static func maestro(W, B: MeshBatch, F: Dictionary) -> void:
+	placed.append("maestro")
+	var red := Color("#e2231a")
+	var black := Color("#1c1c1e")
+	var y := 0.16
+	var dx := _pad(W, B, F, false)
+	var z0 := -21.5
+	var z1 := -13.0
+	var h := 4.6
+	var hw := 5.5
+	_bx(B, F, W.M.facade, Vector3(0, y + h / 2, (z0 + z1) / 2), Vector3(hw * 2, h, z1 - z0), Color("#3a3a3c"))
+	_bx(B, F, W.M.plain, Vector3(0, y + h - 0.6, z1 + 0.15), Vector3(hw * 2 + 0.2, 1.4, 0.3), black)
+	var neon := _glow(W, red, 2.5)
+	_bx(B, F, neon, Vector3(0, y + h - 1.35, z1 + 0.31), Vector3(hw * 2 + 0.2, 0.06, 0.02), Color.WHITE)
+	_tx(W, F, "مايسترو بيتزا", Vector3(-2.4, y + h - 0.55, z1 + 0.31), 0.75, Color.WHITE, W.font_ar, 4.8)
+	_tx(W, F, "MAESTRO PIZZA", Vector3(2.7, y + h - 0.6, z1 + 0.31), 0.5, red, W.font_ar, 4.6)
+	# striped awning
+	for k in 11:
+		var c := red if k % 2 == 0 else Color("#ffffff")
+		_bx(B, F, W.M.plain, Vector3(-hw + 0.5 + k * 1.0, y + 2.95, z1 + 0.75), Vector3(1.0, 0.06, 1.5), c, Basis(Vector3.RIGHT, -0.3))
+	_front(W, B, F, z1, -hw + 0.3, hw - 0.3, -2.8, black, Color("#ffe9d2"))
+	_coll(W, F, -hw, z0, hw, z1 + 0.3, y + h + 0.3)
+	# delivery scooters with red top boxes, parked beside the shop
+	var sx := hw + 1.2 if dx <= 0.5 else -hw - 1.2
+	for k in 3:
+		var sz := z1 - 1.0 - k * 1.3
+		_bx(B, F, W.M.plain, Vector3(sx, y + 0.42, sz), Vector3(1.5, 0.35, 0.35), Color("#e8e8e8"))
+		_cy(B, F, W.M.plain, Vector3(sx - 0.6, y + 0.22, sz), 0.22, 0.12, Color("#1d1f21"), 12)
+		_cy(B, F, W.M.plain, Vector3(sx + 0.6, y + 0.22, sz), 0.22, 0.12, Color("#1d1f21"), 12)
+		_bx(B, F, W.M.plain, Vector3(sx - 0.45, y + 0.95, sz), Vector3(0.5, 0.5, 0.45), red)
+		_bx(B, F, W.M.plain, Vector3(sx + 0.65, y + 0.85, sz), Vector3(0.08, 0.7, 0.08), Color("#3a3a3c"))
+	_coll(W, F, sx - 0.8, z1 - 3.9, sx + 0.8, z1 - 0.7, y + 1.2)
+	_pylon(W, B, F, -9.4 if dx >= 0 else 9.4, 6.5, black, "مايسترو بيتزا", "MAESTRO PIZZA", Color.WHITE, red, W.font_ar)
+
+## SHAWAYAT AL KHALEEJ (شواية الخليج) – grill shop unit in a shop strip: rotisserie window with spit-
+## roasted chickens glowing over the coals, extraction hood, its own projecting sign and canopy.
+## p = unit centre on the shopfront line, ry = facing.
+static func shawaya(W, B: MeshBatch, p: Vector3, ry: float) -> void:
+	placed.append("shawayat_al_khaleej")
+	var bas := Basis(Vector3.UP, ry)
+	var F := {"xf": Transform3D(bas, p), "ang": ry}
+	var y := 0.0
+	var char_col := Color("#2b2522")
+	var flame := Color("#f07a14")
+	_bx(B, F, W.M.plain, Vector3(0, 4.55, 0.15), Vector3(7.4, 1.6, 0.25), char_col)
+	_tx(W, F, "شواية الخليج", Vector3(-1.2, 4.7, 0.29), 0.75, Color("#ffd9a0"), W.font_kufi, 3.8)
+	_tx(W, F, "SHAWAYAT AL KHALEEJ", Vector3(1.9, 4.2, 0.29), 0.26, flame, W.font_ar, 3.4)
+	var neon := _glow(W, flame, 2.0)
+	_bx(B, F, neon, Vector3(0, 3.82, 0.29), Vector3(7.4, 0.05, 0.02), Color.WHITE)
+	# rotisserie display case projecting from the shopfront (left) and glass door (right)
+	var cz := 0.42
+	_bx(B, F, W.M.plain, Vector3(-1.2, 0.5, cz), Vector3(4.2, 1.0, 0.84), Color("#6b4a32"))
+	_bx(B, F, W.M.stone, Vector3(-1.2, 1.03, cz), Vector3(4.3, 0.06, 0.9), Color("#3a3330"))
+	var coals := _glow(W, flame, 2.2)
+	_bx(B, F, coals, Vector3(-1.2, 1.1, cz - 0.2), Vector3(3.9, 0.08, 0.3), Color.WHITE)
+	var back := _glow(W, Color("#ff9a3c"), 1.0)
+	_bx(B, F, back, Vector3(-1.2, 1.95, 0.03), Vector3(4.0, 1.7, 0.04), Color.WHITE)    # glowing heating wall
+	for r in 3:
+		_bx(B, F, W.M.metal, Vector3(-1.2, 1.4 + r * 0.42, cz), Vector3(4.0, 0.03, 0.03), Color("#c9ced2"))
+		for k in 5:
+			B.add_mesh(U.sphere(0.15, 10, 6), W.M.plain, Transform3D(bas.scaled(Vector3(1.35, 0.9, 1.0)), F.xf * Vector3(-2.8 + k * 0.8, 1.4 + r * 0.42, cz)), Color("#b5651d") if (k + r) % 2 else Color("#9a5218"))
+	for x in [-3.3, 0.9]:
+		_bx(B, F, W.M.metal, Vector3(x, 1.95, cz + 0.4), Vector3(0.05, 1.8, 0.05), Color("#c9ced2"))
+	_bx(B, F, W.M.metal, Vector3(-1.2, 2.88, cz + 0.05), Vector3(4.3, 0.12, 0.95), Color("#a9b0b5"))   # hood
+	_bx(B, F, W.M.plain, Vector3(2.3, 1.3, 0.1), Vector3(1.6, 2.6, 0.06), Color("#2a3a45"))
+	_bx(B, F, W.M.glass, Vector3(2.3, 1.45, 0.14), Vector3(1.3, 2.1, 0.03), Color("#c4dbe8"))
+	# canopy over the shopfront and a projecting blade sign
+	_bx(B, F, W.M.plain, Vector3(3.55, 2.7, 1.0), Vector3(0.12, 1.0, 1.2), char_col)
+	for side in [1.0, -1.0]:
+		_tx(W, F, "شواية", Vector3(3.55 + side * 0.07, 2.88, 1.0), 0.32, flame, W.font_kufi, 1.0, side * PI / 2)
+		_tx(W, F, "الخليج", Vector3(3.55 + side * 0.07, 2.52, 1.0), 0.28, Color("#ffd9a0"), W.font_kufi, 1.0, side * PI / 2)
