@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>HAFRIYAT حفريات</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Reem+Kufi:wght@600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Reem+Kufi:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -16,25 +16,26 @@
   <section id="tracker" aria-live="polite"></section>
   <section id="topR">
     <div id="stats">
-      <div class="row"><span id="sMoney">SAR 0</span><span id="sClock">17:00</span></div>
-      <div class="row small"><span id="sLevel">Engineer Lv 1</span><span id="sRep">Rep 0</span></div>
+      <div class="row"><span id="sMoney" class="tnum"></span><span id="sClock" class="tnum">17:00</span></div>
+      <div class="row small"><span id="sLevel"></span><span id="sRep"></span></div>
       <div class="xp"><i id="sXp"></i></div>
     </div>
-    <canvas id="mini" width="200" height="200"></canvas>
+    <canvas id="mini" width="232" height="232"></canvas>
+    <div id="miniCap" hidden></div>
   </section>
   <div id="nav" hidden><svg viewBox="0 0 24 24" width="34" height="34"><path d="M12 2l7 18-7-4-7 4z" fill="currentColor"/></svg><span id="navDist"></span><span id="navName"></span></div>
   <div id="toasts"></div>
   <div id="radio" hidden><b id="radioFrom"></b><span id="radioText"></span></div>
   <section id="vitals">
-    <div class="bar hp"><span>Health</span><i id="vHp"></i></div>
-    <div class="bar st"><span>Stamina</span><i id="vSt"></i></div>
+    <div class="bar hp"><span data-t="Health">Health</span><i id="vHp"></i></div>
+    <div class="bar st"><span data-t="Stamina">Stamina</span><i id="vSt"></i></div>
     <div id="carry"></div>
   </section>
   <section id="belt"></section>
-  <section id="speedo" hidden><b id="spd">0</b><span>km/h</span><div id="spdFlags"></div></section>
+  <section id="speedo" hidden><b id="spd">0</b><span data-t="km/h">km/h</span><div id="spdFlags"></div></section>
   <div id="cross"></div>
   <div id="prompt" hidden><div class="pl"></div><div class="ps"></div><div class="pbar"><i></i></div></div>
-  <div id="meter" hidden><div class="z1"></div><div class="z2"></div><div class="z3"></div><i></i><span>release in the green</span></div>
+  <div id="meter" hidden><div class="z1"></div><div class="z2"></div><div class="z3"></div><i></i><span data-t="release in the green">release in the green</span></div>
   <div id="keys"></div>
   <div id="hurt"></div>
 </div>
@@ -44,26 +45,21 @@
 
 <div id="title">
   <div class="tbg"></div>
+  <div class="seg" id="langTitle" role="group" aria-label="Language / اللغة"><button data-lang="ar" lang="ar">العربية</button><button data-lang="en" lang="en">English</button></div>
   <div class="tcard">
-    <div class="logo"><span class="ar">حفريات</span><span class="en">HAFRIYAT</span></div>
-    <p class="tag">Municipal civil engineer, Al-Rimal City. Fix the roads. Fill the holes. Don't dig after Maghrib.</p>
+    <div class="logo"><span class="ar">حفريات</span><span class="en" lang="en">HAFRIYAT</span></div>
+    <p class="tag" data-t="Municipal civil engineer, Al-Rimal City. Fix the roads. Fill the holes. Don't dig after Maghrib."></p>
     <div id="titleBtns"></div>
-    <details class="ctrl"><summary>Controls</summary>
-      <div class="cgrid">
-        <span>WASD</span><span>Walk / drive</span><span>Shift</span><span>Run</span><span>Mouse</span><span>Look (click the game to capture; or hold right mouse)</span>
-        <span>E</span><span>Interact: truck door, tailgate storage, ladder, depot, hand tasks</span>
-        <span>Left mouse</span><span>Use the equipped tool (hold)</span><span>1–6 / Q</span><span>Switch tool / holster</span>
-        <span>F</span><span>Flashlight on/off</span><span>G</span><span>Throw a road flare</span><span>H</span><span>First-aid kit (on foot) · Horn (driving)</span>
-        <span>Tab</span><span>Dispatch tablet: reports, work order, submit</span><span>M</span><span>City map &amp; navigation</span>
-        <span>L / B</span><span>Headlights / beacon (driving)</span><span>Space</span><span>Jump / handbrake</span><span>Esc</span><span>Pause &amp; help</span>
-      </div>
+    <details class="ctrl"><summary data-t="Controls"></summary>
+      <div class="cgrid" id="ctrlGrid"></div>
     </details>
-    <p class="load" id="loadMsg">Loading the city…</p>
+    <p class="load" id="loadMsg" data-t="Loading the city…"></p>
   </div>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="js/core.js"></script>
+<script src="js/i18n.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/world.js"></script>
 <script src="js/items.js"></script>

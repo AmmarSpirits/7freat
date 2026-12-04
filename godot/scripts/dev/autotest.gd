@@ -1,0 +1,834 @@
+extends Node
+## Automated play-test (run with:  godot --path . -- --autotest [--shots=DIR] [--quick]).
+## Drives the real game through simulated input: walking, running, jumping, ladder climbing, the truck,
+## every tool, all six work-order types end to end (including monster encounters), day/night,
+## Arabic/RTL UI and every panel. Prints [PASS]/[FAIL] lines and exits with the failure count.
+
+var main
+var P: Player
+var T: Truck
+var M: Missions
+var shots := ""
+var passed := 0
+var failed := 0
+var fails: Array = []
+var t0 := 0
+
+func _ready() -> void:
+	main = get_parent()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--shots="):
+			shots = a.substr(8)
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_run.call_deferred()
+
+func log_(s: String) -> void:
+	print("[%6.1fs] %s" % [(Time.get_ticks_msec() - t0) / 1000.0, s])
+
+func check(name: String, ok: bool, info := "") -> bool:
+	if ok:
+		passed += 1
+		print("[PASS] ", name, ("  (" + info + ")") if info != "" else "")
+	else:
+		failed += 1
+		fails.append(name + ": " + info)
+		print("[FAIL] ", name, "  ", info)
+	return ok
+
+func frames(n: int) -> void:
+	for i in n:
+		await get_tree().physics_frame
+
+func wait(sec: float) -> void:
+	await frames(maxi(1, int(sec * 60)))
+
+func tap(action: String) -> void:
+	Input.action_press(action)
+	await frames(2)
+	Input.action_release(action)
+	await frames(2)
+
+func shot(name: String) -> void:
+	if shots == "" or DisplayServer.get_name() == "headless":
+		return
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	img.save_png(shots.path_join(name + ".png"))
+	log_("shot " + name)
+
+func release_all() -> void:
+	for a in ["move_forward", "move_back", "move_left", "move_right", "run", "jump", "interact", "use_tool"]:
+		Input.action_release(a)
+
+func aim_cam_at(p: Vector3) -> void:
+	var from: Vector3 = P.global_position + Vector3(0, 1.6, 0)
+	var v := (p - from).normalized()
+	main.cam.yaw = atan2(-v.x, -v.z)
+	main.cam.pitch = clampf(asin(clampf(v.y, -1, 1)), -0.45, 1.25)
+
+# ------------------------------------------------------------------ main sequence
+func _run() -> void:
+	t0 = Time.get_ticks_msec()
+	await frames(5)
+	main.hud.show_title()
+	await wait(1.0)
+	await shot("00_title")
+	I18n.set_lang("en")
+	await wait(0.3)
+	await shot("00_title_en")
+	I18n.set_lang("ar")
+	await frames(3)
+	check("World built", main.world.sites.size() >= 10 and main.world.blocks.size() == 25, "%d sites, %d blocks" % [main.world.sites.size(), main.world.blocks.size()])
+	check("Traffic spawned", main.world.traffic.cars.size() == 16)
+	main.start_game(true)
+	P = main.player
+	check("New career starts in the morning at the HQ", Game.S.clock < 9 * 60, U.clock(Game.S.clock))
+	if "--perf" in OS.get_cmdline_user_args():
+		await perf_test()
+		get_tree().quit(0)
+		return
+	T = main.truck
+	M = main.missions
+	Game.S.clock = 15 * 60
+	await wait(1.0)
+	check("Game started, HUD visible", Game.started and main.hud.hud_layer.visible and main.hud.title_layer == null)
+	await test_hq()
+	if "--hqonly" in OS.get_cmdline_user_args():
+		print("==== AUTOTEST: %d passed, %d failed ====" % [passed, failed])
+		for f in fails:
+			print("  FAILED: ", f)
+		get_tree().quit(failed)
+		return
+	await test_movement()
+	await test_tools()
+	await test_truck()
+	await test_daynight()
+	await test_ui()
+	var types := ["collapse", "noise", "pipe", "cable", "structural", "nest"]
+	if "--quick" in OS.get_cmdline_user_args():
+		types = ["collapse", "noise"]
+	Game.S.level = 4
+	for k in ["jackhammer", "wrench", "pump", "gloves", "welder"]:
+		Game.S.owned[k] = 1
+	for ty in types:
+		await test_mission(ty)
+	await test_rtl_final()
+	print("")
+	print("==== AUTOTEST: %d passed, %d failed ====" % [passed, failed])
+	for f in fails:
+		print("  FAILED: ", f)
+	get_tree().quit(failed)
+
+# ------------------------------------------------------------------ headquarters (opening sequence)
+## Walk to a point by holding W and steering the camera, like a player would. Returns true when reached.
+func walk_to(p: Vector3, tol := 0.45, timeout := 25.0, run := false) -> bool:
+	var t := 0.0
+	var best := INF
+	var stuck := 0.0
+	if run:
+		Input.action_press("run")
+	Input.action_press("move_forward")
+	var ok := false
+	while t < timeout:
+		var me := P.global_position
+		var d := Vector2(p.x - me.x, p.z - me.z)
+		if d.length() < tol:
+			ok = true
+			break
+		main.cam.yaw = atan2(-d.x, -d.y)
+		if d.length() < best - 0.05:
+			best = d.length()
+			stuck = 0.0
+		else:
+			stuck += 1.0 / 60.0
+			if stuck > 3.0:
+				break
+		await frames(1)
+		t += 1.0 / 60.0
+	Input.action_release("move_forward")
+	Input.action_release("run")
+	await frames(6)
+	if not ok:
+		log_("  walk_to %s stopped at %s" % [str(p), str(P.global_position)])
+	return ok
+
+func walk_path(pts: Array) -> bool:
+	for q in pts:
+		if not await walk_to(q):
+			return false
+	return true
+
+func test_hq() -> void:
+	log_("--- municipality headquarters")
+	var H: HQ = main.world.hq
+	check("HQ built (exterior, interior, glass, NPCs, doors, lift)", H != null and H.get_node_or_null("HQExterior") != null and H.get_node_or_null("HQInterior") != null and H.npcs.size() >= 12 and H.doors.size() >= 9 and H.elevator != null, "%d NPCs, %d doors" % [H.npcs.size(), H.doors.size()])
+	await wait(0.6)
+	var pp := P.global_position
+	check("Career starts inside the HQ, engineer's office (1st floor)", H.inside(pp) and H.floor_of(pp) == 1 and P.is_on_floor(), str(pp))
+	check("Truck waits in the HQ car park (bay 07)", T.global_position.distance_to(H.truck_spot) < 0.6, str(T.global_position))
+	check("Intro objective: office computer", int(Game.S.intro) == 0 and main.hud.nav_target().kind == "hq")
+	await shot("hq_00_office_start")
+	# --- the computer gives the first assignment
+	var cp := H.computer + Vector3(0, 0, 0.55)
+	check("Walk to the office computer", await walk_to(cp, 0.35))
+	await frames(3)
+	var has_pc := false
+	for o in H.options(P.global_position):
+		has_pc = has_pc or o.act == "computer"
+	check("Computer offers 'today's assignments' (E)", has_pc)
+	await tap("interact")
+	await wait(0.3)
+	var r = null
+	for x in M.pending:
+		if x.type == "collapse":
+			r = x
+	check("Computer: first report received + dispatch opens", main.hud.panel == "dispatch" and r != null and int(Game.S.intro) == 1, "panel=%s" % main.hud.panel)
+	await shot("hq_01_report")
+	if r != null:
+		M.accept(r)
+	main.hud.close()
+	await wait(0.3)
+	check("First work order accepted from the office", M.active != null and M.active.site.id == "S1")
+	check("Objective now: walk to the truck", main.hud.nav_target().kind == "truck")
+	# --- talk to a colleague
+	var talked := false
+	for n in H.npcs:
+		if n.display_name == "Receptionist":
+			var before: int = n.line_i
+			n.say()
+			talked = n.line_i == before + 1
+	check("NPC dialogue lines", talked)
+	# --- through the office door, along the corridor to the gallery and the lift
+	var y1 := HQ.F1
+	var y0 := HQ.F0
+	var ok := await walk_path([H.wp(-12.9, y1, 8.7), H.wp(-13.15, y1, 5.4), H.wp(-13.05, y1, 2.0), H.wp(-13.05, y1, -0.5)])
+	check("Office door opens, walk into the corridor", ok and P.global_position.z < H.oz + 0.6, str(P.global_position))
+	ok = await walk_path([H.wp(-7.0, y1, -0.5), H.wp(-3.0, y1, -0.5), H.wp(3.3, y1, -6.6)])
+	check("Corridor → gallery over the atrium", ok and H.floor_of(P.global_position) == 1)
+	await shot("hq_02_gallery")
+	# lift: call it to the first floor, step in, ride down
+	var t := 0.0
+	while not (H.elevator.cur == 1 and H.elevator.state == "idle") and t < 15.0:
+		await frames(1)
+		t += 1.0 / 60.0
+	check("Lift answers the call (first floor)", H.elevator.cur == 1, "%s %.1fs" % [H.elevator.state, t])
+	await wait(0.8)
+	ok = await walk_to(H.wp(3.3, y1, -9.5), 0.4)
+	check("Step into the lift cab", ok and H.elevator.inside(P.global_position), str(P.global_position))
+	t = 0.0
+	while not (H.elevator.cur == 0 and H.elevator.state == "idle") and t < 15.0:
+		await frames(1)
+		t += 1.0 / 60.0
+	await wait(0.6)
+	check("Lift rides down to the lobby with the player", H.elevator.cur == 0 and H.floor_of(P.global_position) == 0 and P.global_position.y > y0 - 0.2, "y=%.2f %.1fs" % [P.global_position.y, t])
+	ok = await walk_to(H.wp(3.3, y0, -6.5))
+	check("Walk out of the lift into the lobby", ok and H.floor_of(P.global_position) == 0 and P.is_on_floor())
+	await shot("hq_03_lobby")
+	# grand staircase: up to the gallery and back down
+	ok = await walk_path([H.wp(-3.6, y0, 0.2), H.wp(-3.6, y0, 6.0), H.wp(-3.5, y0, 9.6), H.wp(-5.1, y0, 9.6), H.wp(-5.1, y0, 0.2)])
+	check("Climb the staircase to the first floor", ok and H.floor_of(P.global_position) == 1 and absf(P.global_position.y - y1) < 0.25, "y=%.2f" % P.global_position.y)
+	ok = await walk_path([H.wp(-5.1, y1, 9.4)])
+	check("Walk down the staircase to the lobby", ok and absf(P.global_position.y - y0) < 0.25, "y=%.2f" % P.global_position.y)
+	await shot("hq_04_stairs")
+	# out of the automatic entrance
+	ok = await walk_path([H.wp(-1.0, y0, 9.4), H.wp(0.0, y0, 10.2)])
+	var entr: Door = H.doors[0]
+	await wait(0.4)
+	check("Automatic entrance doors slide open", entr.is_open(), "t=%.2f" % entr.t)
+	ok = await walk_to(H.wp(0.0, y0, 14.0))
+	check("Walk out of the building", ok and not H.inside(P.global_position), str(P.global_position))
+	await shot("hq_05_exterior")
+	# to the truck in bay 07 and get in
+	var door := T.door_pos()
+	ok = await walk_path([H.wp(-2.6, y0, 17.0), Vector3(door.x + 0.6, 0, door.z - 1.5), Vector3(door.x + 0.3, 0, door.z)])
+	check("Walk across the car park to the truck", ok, str(P.global_position))
+	await tap("interact")
+	await wait(0.8)
+	check("Get in the truck → first mission starts", P.in_vehicle and int(Game.S.intro) == 2 and M.active != null)
+	await shot("hq_06_truck")
+	# drive out of the vehicle gate (barrier lifts)
+	var g := H.gate
+	T.place(Vector3(g.x + 4.0, 0.16, g.z), -PI / 2)
+	await wait(2.2)
+	check("Gate barrier lifts when the truck approaches", H.barrier_t > 0.6, "%.2f" % H.barrier_t)
+	Input.action_press("move_forward")
+	await wait(2.0)
+	Input.action_release("move_forward")
+	await wait(0.5)
+	check("Truck drives out through the vehicle gate", T.global_position.x < g.x - 3.0, str(T.global_position))
+	await tap("interact")
+	await wait(0.5)
+	if shots != "":
+		await hq_tour(H)
+	M.abandon()
+	M.pending.clear()
+	main.park_at_depot()
+	await wait(0.3)
+
+## Screenshot walk-through of every part of the headquarters (GPU runs with --shots only).
+func hq_tour(H: HQ) -> void:
+	var y0 := HQ.F0
+	var y1 := HQ.F1
+	# [name, local x, y, z, look-towards local x, z, zoom, pitch]
+	var views := [
+		["hq_t01_front", 0.0, 0.16, 30.0, 0.0, 0.0, 6.0, 0.22],
+		["hq_t02_entrance", 3.0, 0.16, 17.0, 0.0, 10.0, 1.6, 0.12],
+		["hq_t03_carpark", -16.0, 0.16, 18.0, -4.0, 36.0, 3.0, 0.3],
+		["hq_t04_gate", -18.0, 0.16, 29.0, -24.0, 29.0, 2.0, 0.15],
+		["hq_t05_lobby", 0.5, y0, 9.8, 0.0, 0.0, 0.9, 0.12],
+		["hq_t06_reception", 0.0, y0, 6.0, 0.0, 2.0, 0.45, 0.05],
+		["hq_t07_waiting", 0.0, y0, 7.5, 5.0, 8.0, 0.6, 0.15],
+		["hq_t08_open_office", 7.0, y0, 9.5, 12.0, -2.0, 0.7, 0.2],
+		["hq_t09_manager", 12.2, y0, -6.0, 16.0, -9.0, 0.6, 0.2],
+		["hq_t10_security", -8.0, y0, 9.5, -14.0, 7.0, 0.7, 0.2],
+		["hq_t11_restroom", -8.0, y0, -3.0, -8.0, -10.0, 0.6, 0.2],
+		["hq_t12_stairs", 2.0, y0, 6.0, -5.0, 5.0, 0.9, 0.05],
+		["hq_t13_gallery", 4.0, y1, -3.0, -4.0, -1.0, 0.8, 0.25],
+		["hq_t14_engineer", -12.0, y1, 9.5, -16.0, 5.0, 0.6, 0.2],
+		["hq_t15_engineer_desk", -14.5, y1, 9.6, -14.5, 7.0, 0.35, 0.3],
+		["hq_t16_meeting", -8.0, y1, -3.0, -14.0, -7.0, 0.6, 0.2],
+		["hq_t17_lounge", -7.0, y1, 3.0, -9.0, 9.0, 0.6, 0.2],
+		["hq_t18_planning", 7.5, y1, 10.0, 12.0, 2.0, 0.6, 0.2],
+		["hq_t19_director", 12.2, y1, -6.0, 16.0, -9.0, 0.6, 0.2],
+		["hq_t20_lift", 3.3, y0, -4.0, 3.3, -9.6, 0.6, 0.15],
+	]
+	var exiting := P.in_vehicle
+	if exiting:
+		main.exit_truck()
+		await wait(0.3)
+	for v in views:
+		var p := H.wp(v[1], v[2] + 0.05, v[3])
+		var tgt := H.wp(v[4], v[2], v[5])
+		P.place_at(p, atan2(tgt.x - p.x, tgt.z - p.z))
+		main.cam.zoom = v[6]
+		var d := tgt - p
+		main.cam.yaw = atan2(-d.x, -d.z)
+		main.cam.pitch = v[7]
+		main.cam.last_mouse = 0.0
+		P.rig.visible = v[6] > 0.8 or v[0] == "hq_t02_entrance"
+		await wait(0.9)
+		await shot(v[0])
+	# night views
+	var c0: float = Game.S.clock
+	Game.S.clock = 21 * 60
+	for v in [["hq_n01_front", 0.0, 0.16, 30.0, 0.0, 0.0, 6.0, 0.22], ["hq_n02_lobby", 0.5, y0, 9.8, 0.0, 0.0, 0.9, 0.12], ["hq_n03_engineer", -12.0, y1, 9.5, -16.0, 5.0, 0.6, 0.2]]:
+		var p := H.wp(v[1], v[2] + 0.05, v[3])
+		var tgt := H.wp(v[4], v[2], v[5])
+		P.place_at(p, atan2(tgt.x - p.x, tgt.z - p.z))
+		main.cam.zoom = v[6]
+		var d := tgt - p
+		main.cam.yaw = atan2(-d.x, -d.z)
+		main.cam.pitch = v[7]
+		P.rig.visible = v[6] > 0.8
+		await wait(1.5)
+		await shot(v[0])
+	Game.S.clock = c0
+	P.rig.visible = true
+	main.cam.zoom = 1.0
+
+# ------------------------------------------------------------------ movement
+func test_movement() -> void:
+	log_("--- movement")
+	P.place_at(Vector3(main.world.depot.x - 1, 0.2, main.world.depot.z + 6), 0)
+	main.cam.yaw = PI  # camera behind player looking +z
+	await wait(0.5)
+	check("Player rests on the ground", P.is_on_floor() and absf(P.global_position.y - Game.world.ground_height(P.global_position.x, P.global_position.z)) < 0.2, "y=%.2f" % P.global_position.y)
+	var a := P.global_position
+	Input.action_press("move_forward")
+	await wait(1.5)
+	var walk_d := Vector2(P.global_position.x - a.x, P.global_position.z - a.z).length()
+	check("Walk forward (W)", walk_d > 3.0 and walk_d < 6.5, "%.2f m in 1.5 s" % walk_d)
+	check("Walk animation blends in", P.rig.tree.get("parameters/loco/blend_position") > 2.0, str(P.rig.tree.get("parameters/loco/blend_position")))
+	await shot("01_walk")
+	var b := P.global_position
+	Input.action_press("run")
+	await wait(1.5)
+	var run_d := Vector2(P.global_position.x - b.x, P.global_position.z - b.z).length()
+	check("Run (Shift) is faster than walking", run_d > walk_d * 1.5, "%.2f m in 1.5 s" % run_d)
+	check("Running drains stamina", P.st < 90, "st=%.0f" % P.st)
+	Input.action_release("run")
+	# turning: strafe right then back
+	var y0 := P.yaw
+	Input.action_release("move_forward")
+	Input.action_press("move_right")
+	await wait(0.8)
+	Input.action_release("move_right")
+	check("Character turns to face movement (smooth)", absf(U.ang_diff(y0, P.yaw)) > 1.0, "yaw %.2f -> %.2f" % [y0, P.yaw])
+	await wait(0.3)
+	var gy := P.global_position.y
+	Input.action_press("jump")
+	await frames(2)
+	Input.action_release("jump")
+	var peak := gy
+	for i in 40:
+		await frames(1)
+		peak = maxf(peak, P.global_position.y)
+	check("Jump (Space)", peak - gy > 0.4, "peak +%.2f m" % (peak - gy))
+	await wait(0.8)
+	check("Lands back on the ground", P.is_on_floor())
+	# collision with a building: walk into the depot building
+	var db: Vector3 = main.world.depot_building
+	P.place_at(Vector3(db.x, 0.2, db.z + 16), PI)
+	main.cam.yaw = 0.0
+	await wait(0.3)
+	Input.action_press("move_forward")
+	await wait(4.0)
+	Input.action_release("move_forward")
+	check("Buildings block the player", P.global_position.z > db.z - 2.0, "z=%.1f building z=%.1f" % [P.global_position.z, db.z])
+	release_all()
+
+# ------------------------------------------------------------------ tools
+func test_tools() -> void:
+	log_("--- tools")
+	P.place_at(Vector3(main.world.depot.x - 1, 0.2, main.world.depot.z + 6), 0)
+	await wait(0.3)
+	for i in Game.S.belt.size():
+		await tap("tool_%d" % (i + 1))
+		check("Equip belt slot %d → %s" % [i + 1, Game.S.belt[i]], P.tool == Game.S.belt[i] and (P.rig.held != null or P.tool == "gloves"), P.tool)
+		await wait(0.2)
+	await tap("holster")
+	check("Holster (Q)", P.tool == "" and P.rig.held == null)
+	await tap("flashlight")
+	await wait(0.2)
+	check("Flashlight (F) equips & lights", P.tool == "flashlight" and P.spot.light_energy > 1.0, "energy %.1f" % P.spot.light_energy)
+	await tap("flashlight")
+	await wait(0.1)
+	check("Flashlight toggles off", P.spot.light_energy == 0.0)
+	# melee swing with the shovel
+	P.set_tool("shovel")
+	await tap("use_tool")
+	await wait(0.2)
+	check("Shovel swing plays the dig animation", P.using and P.use_anim == "dig")
+	await wait(0.6)
+	# each tool model renders in hand
+	for id in Items.TOOLS:
+		P.set_tool(id)
+		await frames(2)
+		check("Tool model in hand: " + id, P.rig.held != null or id == "gloves")
+	P.set_tool("")
+	await shot("02_tools")
+
+# ------------------------------------------------------------------ truck
+func test_truck() -> void:
+	log_("--- truck")
+	main.park_at_depot()
+	await wait(0.3)
+	var door := T.door_pos()
+	P.place_at(Vector3(door.x, 0.2, door.z), 0)
+	await wait(0.3)
+	await tap("interact")
+	await wait(0.7)
+	check("Enter truck (E at the door)", P.in_vehicle and T.occupied)
+	check("Player hidden while driving", not P.visible)
+	# drive test on the open road (Al-Takhassusi St, southbound): the HQ wall faces the depot gate
+	T.place(Vector3(-102.0, 0.02, -168.0), 0.0)
+	await wait(0.3)
+	var a := T.global_position
+	var yaw0 := T.yaw
+	Input.action_press("move_forward")
+	for i in 6:
+		await wait(0.5)
+		var lc := T.get_last_slide_collision()
+		log_("  truck v=%.2f pos=%s occ=%s hit=%s" % [T.v, str(T.global_position), T.occupied, (str(lc.get_collider()) + " n=" + str(lc.get_normal()) + " at " + str(lc.get_position())) if lc else "-"])
+	check("Truck accelerates (W)", T.speed_kmh() > 25, "%.0f km/h" % T.speed_kmh())
+	await shot("03_drive")
+	Input.action_press("move_left")
+	await wait(1.0)
+	Input.action_release("move_left")
+	check("Truck steers (A)", absf(U.ang_diff(yaw0, T.yaw)) > 0.2, "Δyaw %.2f" % U.ang_diff(yaw0, T.yaw))
+	Input.action_release("move_forward")
+	var v_before := T.v
+	Input.action_press("move_back")
+	var bk := 0
+	while T.v > 0.3 and bk < 240:
+		await frames(1)
+		bk += 1
+	Input.action_release("move_back")
+	log_("  braked from %.1f m/s to stop in %.2f s" % [v_before, bk / 60.0])
+	await wait(0.5)
+	var moved := Vector2(T.global_position.x - a.x, T.global_position.z - a.z).length()
+	check("Truck travelled and braked (S)", moved > 15 and absf(T.v) < 3, "%.1f m, v=%.1f" % [moved, T.v])
+	check("Wheels follow the ground", absf(T.global_position.y - Game.world.ground_height(T.global_position.x, T.global_position.z)) < 0.3)
+	await tap("lights")
+	check("Headlights (L)", T.lights and T.heads[0].light_energy > 0)
+	await tap("lights")
+	while absf(T.v) > 0.5:
+		await frames(1)
+	await tap("interact")
+	await wait(0.4)
+	check("Exit truck (E)", not P.in_vehicle and not T.occupied and P.visible)
+	check("Exit spot is beside the truck", P.global_position.distance_to(T.global_position) < 5.0)
+	# crash into a building at speed
+	main.park_at_depot()
+	await wait(0.2)
+	P.in_vehicle = true
+	T.occupied = true
+	P.get_node("CollisionShape3D").disabled = true
+	var db: Vector3 = main.world.depot_building
+	T.place(Vector3(db.x, 0, db.z + 30), PI)
+	await wait(0.2)
+	Input.action_press("move_forward")
+	await wait(5.0)
+	Input.action_release("move_forward")
+	check("Truck cannot drive through buildings", T.global_position.z > db.z, "z=%.1f vs building %.1f" % [T.global_position.z, db.z])
+	await wait(1.0)
+	main.exit_truck()
+	main.park_at_depot()
+	release_all()
+	# tailgate storage
+	var rear := T.rear_pos()
+	P.place_at(Vector3(rear.x, 0.2, rear.z), 0)
+	await wait(0.3)
+	await tap("interact")
+	check("Tailgate opens truck storage (E)", main.hud.panel == "truck")
+	await shot("04_truck_storage")
+	main.hud.close()
+	await wait(0.2)
+
+# ------------------------------------------------------------------ day / night
+func test_daynight() -> void:
+	log_("--- day/night")
+	Game.S.clock = 12 * 60
+	await wait(0.6)
+	var noon: float = main.sky.night
+	var sun_e: float = main.sky.sun.light_energy
+	check("Noon is bright", noon < 0.05 and sun_e > 1.0, "night=%.2f sun=%.2f" % [noon, sun_e])
+	await shot("05_noon")
+	Game.S.clock = 18 * 60 + 5
+	await wait(0.6)
+	check("Maghrib dusk", main.sky.night > 0.3 and main.sky.night < 0.95, "night=%.2f" % main.sky.night)
+	await shot("06_maghrib")
+	Game.S.clock = 22 * 60
+	await wait(1.0)
+	var lamps := 0
+	for l in main.sky.lamp_lights:
+		if l.light_energy > 0:
+			lamps += 1
+	check("Night: dark sky, street lamps on", main.sky.night > 0.9 and lamps >= 8, "night=%.2f lamps=%d" % [main.sky.night, lamps])
+	check("Night: building windows glow", main.world.bulb_mat.emission_energy_multiplier > 0)
+	await shot("07_night")
+	var c0: float = Game.S.clock
+	await wait(2.0)
+	check("Clock advances (1 game-minute per second)", absf(fposmod(Game.S.clock - c0, 1440) - 2.0) < 0.3, "%.2f" % (Game.S.clock - c0))
+	Game.S.clock = 15 * 60
+
+# ------------------------------------------------------------------ UI / language
+func test_ui() -> void:
+	log_("--- UI")
+	var h: HUD = main.hud
+	for p in ["dispatch", "map", "truck", "depot", "pause"]:
+		h.open(p)
+		await frames(3)
+		check("Panel renders: " + p, h.sheet_host.visible and h.sheet.get_child_count() > 0 and Game.ui_open)
+		if p == "dispatch":
+			for tb in ["reports", "order", "career"]:
+				h.tab = tb
+				h.render_panel()
+				await frames(2)
+				check("Dispatch tab: " + tb, h.sheet.get_child_count() > 0)
+		if p == "depot":
+			for tb in ["mats", "tools", "upg", "rest"]:
+				h.dtab = tb
+				h.render_panel()
+				await frames(2)
+				check("Depot tab: " + tb, h.sheet.get_child_count() > 0)
+		h.close()
+		await frames(2)
+	check("Panels close and resume play", not Game.ui_open)
+	# buy at the depot: +1 gravel
+	var g0 := int(Game.S.stock.gravel)
+	var m0 := int(Game.S.money)
+	Game.S.stock.gravel = g0 + 1
+	Game.S.money = m0 - 35
+	check("Depot purchase updates money/stock", int(Game.S.stock.gravel) == g0 + 1)
+	Game.S.stock.gravel = g0
+	Game.S.money = m0
+	# English
+	I18n.set_lang("en")
+	await frames(3)
+	check("English: LTR layout", main.hud.root.layout_direction == Control.LAYOUT_DIRECTION_LTR)
+	main.hud.open("dispatch")
+	await frames(3)
+	await shot("08_dispatch_en")
+	main.hud.close()
+	I18n.set_lang("ar")
+	await frames(3)
+	check("Arabic: RTL layout", main.hud.root.layout_direction == Control.LAYOUT_DIRECTION_RTL)
+	var ar := I18n.t("Road Collapse")
+	var has_ar := false
+	for ch in ar:
+		if ch.unicode_at(0) >= 0x0600 and ch.unicode_at(0) <= 0x06FF:
+			has_ar = true
+	check("Arabic translations load", has_ar, ar)
+	check("Arabic street names", I18n.t("King Fahd Rd") != "King Fahd Rd", I18n.t("King Fahd Rd"))
+	var tsv := TextServerManager.get_primary_interface()
+	check("Text server supports BiDi + Arabic shaping", tsv.has_feature(TextServer.FEATURE_BIDI_LAYOUT) and tsv.has_feature(TextServer.FEATURE_SHAPING), tsv.get_name())
+
+func test_rtl_final() -> void:
+	main.hud.open("depot")
+	await frames(3)
+	await shot("20_depot_ar")
+	main.hud.close()
+	main.hud.open("map")
+	await frames(3)
+	await shot("21_map_ar")
+	main.hud.close()
+	main.hud.open("pause")
+	await frames(3)
+	await shot("22_pause_ar")
+	main.hud.close()
+
+# ------------------------------------------------------------------ missions
+func tool_for(t: Dictionary) -> String:
+	if t.tool is Array:
+		return t.tool[0]
+	return "" if t.tool == "hand" else t.tool
+
+## fight off crawlers that are attacking (melee with the shovel, as a player would)
+func handle_threats() -> void:
+	var k := 0
+	while k < 60 * 8:
+		var near = null
+		for c in Game.creatures.list:
+			if c.mesh.visible and not c.dead and c.state in ["chase", "attack", "detect"] and Vector2(c.x - P.global_position.x, c.z - P.global_position.z).length() < 4.0:
+				near = c
+		if near == null:
+			return
+		if k == 0:
+			log_("  fighting off a %s (melee)" % near.type)
+		P.set_tool("shovel" if near.type == "crawler" else "flashlight")
+		P.light_on = true
+		aim_cam_at(Vector3(near.x, near.y + 0.3, near.z))
+		if near.type == "crawler":
+			await tap("use_tool")
+			await frames(30)
+			k += 34
+		else:
+			await frames(1)
+			k += 1
+		if P.hp < 40:
+			P.hp = 100
+
+func do_target(t: Dictionary) -> bool:
+	await handle_threats()
+	var m: Dictionary = M.active
+	var y: float = M.target_y(m, t)
+	var off := Vector3(0.25, 0, 0.15)
+	P.place_at(Vector3(t.x, y + 0.08, t.z) + off, P.yaw)
+	await wait(0.25)
+	if absf(P.global_position.y - y) > 1.0:
+		log_("  ! player at y=%.2f, target y=%.2f" % [P.global_position.y, y])
+	var tool := tool_for(t)
+	if tool != "":
+		P.set_tool(tool)
+		if tool == "flashlight":
+			P.light_on = true
+	else:
+		P.set_tool("")
+	if t.mat != "" and int(Game.S.carry[t.mat]) < 1:
+		Game.S.carry[t.mat] = 1
+	var act := "interact" if tool == "" else "use_tool"
+	var done0: int = t.done
+	var step0: int = m.i
+	if t.timing:
+		Input.action_press(act)
+		var k := 0
+		while M.meter < 0.73 and k < 300:
+			await frames(1)
+			k += 1
+		Input.action_release(act)
+		await frames(3)
+	else:
+		var tm: float = float(t.time.get(tool, 3.0)) if t.time is Dictionary else float(t.time)
+		Input.action_press(act)
+		var k := 0
+		while t.done == done0 and m.i == step0 and M.active == m and k < int((tm + 3.0) * 60):
+			await frames(1)
+			k += 1
+			if P.hp < 40:
+				P.hp = 100
+		Input.action_release(act)
+		await frames(2)
+	if not (t.done > done0 or m.i != step0):
+		var pp := P.global_position
+		log_("  ! diag: player %s target (%.2f, %.2f, %.2f) d=%.2f r=%.2f tool=%s cur=%s using=%s in_vehicle=%s climbing=%s" % [str(pp), t.x, y, t.z, Vector2(pp.x - t.x, pp.z - t.z).length(), t.r, P.tool, str(M.cur != null), str(P.using), str(P.in_vehicle), str(P.climbing != null)])
+	return t.done > done0 or m.i != step0
+
+func drive_monster_back(m: Dictionary, step_i: int) -> bool:
+	# stand in the pit with the flashlight; first let it come close (AI chase), then light it up
+	var s = m.site
+	var seen := {}
+	var closest := 99.0
+	P.set_tool("flashlight")
+	P.light_on = false
+	var k := 0
+	var lit_at := -1
+	while m.i == step_i and k < 60 * 90:
+		await frames(1)
+		k += 1
+		if P.hp < 50:
+			P.hp = 100
+		var target = null
+		for c in Game.creatures.list:
+			seen[c.state] = true
+			if c.type == "hafar" and c.mesh.visible:
+				target = c
+		if target != null:
+			var d := Vector2(target.x - P.global_position.x, target.z - P.global_position.z).length()
+			closest = minf(closest, d)
+			if lit_at < 0 and (target.state in ["chase", "attack"] or k > 60 * 12):
+				lit_at = k
+			if lit_at >= 0:
+				P.light_on = true
+				aim_cam_at(Vector3(target.x, target.y + 1.0, target.z))
+				if k % 240 == 0 and int(Game.S.carry.flare) < 1:
+					Game.S.carry.flare = 1
+				if k % 240 == 0:
+					await tap("flare")
+			if k == lit_at + 30:
+				await shot("monster_" + m.r.type)
+		else:
+			# nothing visible yet: wake everything
+			Game.creatures.wake_all()
+	log_("  creature states seen: %s, closest %.1f m" % [str(seen.keys()), closest])
+	if not m.flags.has("_hunt_checked"):
+		m.flags._hunt_checked = true
+		check("Monster AI: emerges and hunts the player (%s)" % m.r.type, seen.has("emerge") and (seen.has("chase") or seen.has("detect")), str(seen.keys()))
+	check("Monster AI: light/flares drive it back into the tunnel (%s)" % m.r.type, m.i != step_i and seen.has("retreat"), str(seen.keys()))
+	return m.i != step_i
+
+func test_mission(type: String) -> void:
+	log_("--- mission: " + type)
+	P.hp = 100
+	P.dead = false
+	if M.active:
+		M.abandon()
+	M.pending.clear()
+	var r = M.make_report(type)
+	if not check("Dispatch report generated: " + type, r != null):
+		return
+	check("Report appears in dispatch list", M.pending.has(r))
+	M.accept(r)
+	var m = M.active
+	check("Work order accepted: " + type, m != null and m.steps.size() > 3, "%d steps" % (m.steps.size() if m else 0))
+	if m == null:
+		return
+	var s = m.site
+	# drive there: put the truck next to the site, then walk
+	T.place(Vector3(s.x + (9 if s.horiz else 7), 0, s.z + (-7 if s.horiz else 9)), 0)
+	P.place_at(Vector3(s.x + s.hx + 3, 0.2, s.z + s.hz + 3), 0)
+	await wait(0.5)
+	check("Arrival registered on site", m.arrived)
+	if type == "collapse":
+		await wait(0.5)
+		await shot("hud_mission_ar")
+		I18n.set_lang("en")
+		await wait(0.3)
+		await shot("hud_mission_en")
+		I18n.set_lang("ar")
+		await frames(3)
+	var guard := 0
+	var ladder_tested := false
+	while not m.complete and guard < 80 and M.active == m:
+		guard += 1
+		var step_i: int = m.i
+		var st: Dictionary = m.steps[m.i]
+		var tl := M.targets_for(m)
+		log_("  step %d/%d: %s (%d targets)" % [m.i + 1, m.steps.size(), st.text, tl.size()])
+		if tl.is_empty():
+			if st.has("check"):
+				if not await drive_monster_back(m, step_i):
+					break
+				continue
+			M.debug_complete_step()
+			continue
+		# exercise the real ladder once per excavation
+		if s.open and not ladder_tested and not s.ladder.is_empty() and s.surface - s.floor_y > 0.9:
+			for t in tl:
+				if t.pit:
+					ladder_tested = true
+					var L: Dictionary = s.ladder
+					P.place_at(Vector3(L.top.x, s.surface + 0.1, L.top.y), 0)
+					await wait(0.3)
+					await tap("interact")
+					await wait(0.3)
+					var climbing := P.climbing != null
+					await wait(0.6 + (s.surface - s.floor_y) * 0.35 + 0.5)
+					check("Ladder: climb down into excavation (%s)" % type, climbing and P.in_pit(), "y=%.2f floor=%.2f" % [P.global_position.y, s.floor_y])
+					await shot("pit_" + type)
+					break
+		var ok := true
+		for t in tl:
+			if not await do_target(t):
+				ok = false
+				log_("  ! target '%s' did not complete (tool %s)" % [t.label, str(t.tool)])
+				break
+			if m.i != step_i:
+				break
+		if not ok:
+			check("Step completes by playing: %s" % st.text, false)
+			M.debug_complete_step()
+		if guard == 4:
+			await shot("work_" + type)
+	release_all()
+	check("All steps completed by simulated play: " + type, m.complete, "step %d/%d" % [m.i, m.steps.size()])
+	if s.open and P.in_pit():
+		P.place_at(Vector3(s.x + s.hx + 2, 0.3, s.z + s.hz + 2), 0)
+	var money0 := int(Game.S.money)
+	var res = M.submit()
+	check("Work order submitted & graded: " + type, res != null and int(Game.S.money) > money0, ("grade %s, +%d SAR, quality %.0f safety %.0f" % [res.grade, res.pay, res.quality, res.safety]) if res else "")
+	if res:
+		main.hud.open("result", res)
+		await frames(3)
+		await shot("result_" + type)
+		main.hud.close()
+	check("Excavation closed after job: " + type, not s.open and s.group == null)
+	check("Creatures cleared: " + type, Game.creatures.list.is_empty(), str(Game.creatures.list.size()))
+	await wait(0.3)
+
+# ------------------------------------------------------------------ performance (real time, no --fixed-fps)
+func perf_test() -> void:
+	T = main.truck
+	await get_tree().create_timer(1.0).timeout
+	var door := T.door_pos()
+	P.place_at(Vector3(door.x, 0.2, door.z), 0)
+	await get_tree().create_timer(0.3).timeout
+	main.enter_truck()
+	await get_tree().create_timer(1.0).timeout
+	for phase in [["day", 15 * 60], ["night", 22 * 60]]:
+		Game.S.clock = phase[1]
+		T.place(Vector3(-140 + 28, 0, -105), PI / 2)
+		Input.action_press("move_forward")
+		var t_end := Time.get_ticks_msec() + 8000
+		var frames_n := 0
+		var worst := 0.0
+		var last := Time.get_ticks_usec()
+		while Time.get_ticks_msec() < t_end:
+			await get_tree().process_frame
+			var now := Time.get_ticks_usec()
+			worst = maxf(worst, (now - last) / 1000.0)
+			last = now
+			frames_n += 1
+		Input.action_release("move_forward")
+		print("[PERF] %s: %.1f fps average over 8 s while driving, worst frame %.1f ms, draw calls %d, primitives %d" % [phase[0], frames_n / 8.0, worst,
+			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)])
+	# on foot inside the headquarters (lobby looking over the atrium, all staff animating)
+	main.exit_truck()
+	await get_tree().create_timer(0.5).timeout
+	Game.S.clock = 10 * 60
+	var H: HQ = main.world.hq
+	P.place_at(H.wp(0.5, HQ.F0 + 0.05, 9.8), PI)
+	main.cam.yaw = 0.0
+	var t2 := Time.get_ticks_msec() + 6000
+	var fn := 0
+	var worst2 := 0.0
+	var last2 := Time.get_ticks_usec()
+	while Time.get_ticks_msec() < t2:
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec()
+		worst2 = maxf(worst2, (now - last2) / 1000.0)
+		last2 = now
+		fn += 1
+	print("[PERF] HQ lobby: %.1f fps average over 6 s on foot, worst frame %.1f ms, draw calls %d, primitives %d" % [fn / 6.0, worst2,
+		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)])

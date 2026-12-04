@@ -1,0 +1,177 @@
+extends Node
+## Language layer. Arabic is the default (RTL); English is available from the title screen and the pause menu.
+## t(text, params) looks up the English source text and returns Arabic when the game is in Arabic,
+## then fills {placeholders}. Unknown text passes through unchanged.
+
+signal language_changed
+
+var lang := "ar"
+var AR: Dictionary = {}
+
+const SETTINGS := "user://settings.cfg"
+
+## Strings that are new in the Godot edition, or changed for the Riyadh setting.
+const EXTRA := {
+	# city & places
+	"Riyadh": "الرياض",
+	"Northern Ring Rd": "الطريق الدائري الشمالي", "Southern Ring Rd": "الطريق الدائري الجنوبي",
+	"Western Ring Rd": "الطريق الدائري الغربي", "Eastern Ring Rd": "الطريق الدائري الشرقي",
+	"King Abdullah Rd": "طريق الملك عبدالله", "Al-Urubah Rd": "طريق العروبة", "Al-Tahlia St": "شارع التحلية", "Makkah Rd": "طريق مكة المكرمة",
+	"Al-Takhassusi St": "شارع التخصصي", "Olaya St": "شارع العليا", "King Fahd Rd": "طريق الملك فهد", "Abu Bakr Al-Siddiq Rd": "طريق أبي بكر الصديق",
+	"Al-Olaya": "العليا", "Al-Malqa": "الملقا", "Al-Yasmin": "الياسمين", "Al-Nakheel": "النخيل", "Al-Rawdah": "الروضة",
+	"Al-Sulaimaniyah": "السليمانية", "Al-Murabba": "المربع", "Al-Wurud": "الورود",
+	"District": "حي", "Outskirts": "أطراف المدينة",
+	"Al-Ward Tower Site (abandoned)": "موقع برج الورد (مهجور)", "Old Al-Waha Works (abandoned)": "أعمال الواحة القديمة (مهجورة)",
+	"Maintenance depot": "مستودع الصيانة",
+	"Municipal civil engineer in Riyadh. Fix the roads. Fill the holes. Don't dig after Maghrib.": "مهندس مدني في أمانة الرياض. أصلِح الطرق. اردم الحفر. ولا تحفر بعد المغرب.",
+	"Best with headphones. Progress is saved automatically.": "التجربة أفضل مع سماعات الرأس. يُحفظ تقدّمك تلقائياً.",
+	"Evening, Unit 07. Welcome to Riyadh Municipality, Engineer. Your truck is in the depot bay — citizens never sleep, so check your tablet (Tab).": "مساء الخير يا الوحدة 07. أهلاً بك في أمانة الرياض يا مهندس. شاحنتك في ساحة المستودع — المواطنون لا ينامون، فتفقّد جهازك اللوحي (Tab).",
+	"City map · Riyadh": "خريطة مدينة الرياض",
+	"Loading Riyadh…": "جارٍ تحميل الرياض…",
+	"Quit to desktop": "الخروج إلى سطح المكتب",
+	"Mouse sensitivity": "حساسية الفأرة",
+	"Fullscreen": "ملء الشاشة",
+	"Graphics quality": "جودة الرسوميات", "High": "عالية", "Low": "منخفضة",
+	"Exit the truck": "الخروج من الشاحنة",
+	"Press E": "اضغط E",
+	"Hold E": "اضغط مطوّلاً على E",
+	"Clean": "نظيف",
+	"Day": "اليوم",
+	"Upgrades": "التحسينات",
+	"Mouse wheel": "عجلة الفأرة",
+	"Zoom camera": "تقريب / إبعاد الكاميرا",
+	"Click to capture the mouse": "انقر لالتقاط مؤشر الفأرة",
+	"Resident": "مواطن",
+	"Dispatch": "غرفة العمليات",
+	"Throw flare": "رمي شعلة",
+	"First aid": "إسعاف",
+	"Flashlight on/off": "تشغيل / إطفاء الكشاف",
+	"Look (mouse)": "النظر (الفأرة)",
+	"Look": "النظر",
+	"Use tool (hold)": "استخدام الأداة (مطوّلاً)",
+	"Interact": "تفاعل",
+	"Tablet": "الجهاز اللوحي",
+	"Map": "الخريطة",
+	"Pause": "إيقاف مؤقت",
+	"Holster tool": "إعادة الأداة",
+	"Lights": "المصابيح",
+	"Beacon": "الإنارة التحذيرية",
+	"Horn": "المنبه",
+	"Handbrake": "فرامل اليد",
+	"Get out": "النزول",
+	"Accelerate / brake": "التسارع / الفرملة",
+	"Steer": "التوجيه",
+	"Walk": "المشي",
+	"Jump": "القفز",
+	"Run": "الركض",
+	"Switch tool": "تبديل الأداة",
+	"RIYADH METRO · NOW OPEN": "مترو الرياض · الآن في الخدمة",
+	"REPORT ROAD DAMAGE · DIAL 940": "بلّغ عن تلف الطرق · اتصل 940",
+	# headquarters
+	"Good morning, Engineer, and welcome to Riyadh Municipality. Your first assignment is on your office computer. Walk over to the desk and press E.": "صباح الخير يا مهندس، وأهلاً بك في أمانة الرياض. مهمتك الأولى على حاسوب مكتبك. توجّه إلى المكتب واضغط E.",
+	"Morning, Unit 07. You're at headquarters. Your truck is in bay 07 in the car park — check your tablet (Tab) for reports.": "صباح الخير يا الوحدة 07. أنت في مقر الأمانة. شاحنتك في الموقف 07 — تفقّد جهازك اللوحي (Tab) للبلاغات.",
+	"There it is: a road collapse on King Abdullah Rd, right outside the building. Read the report, accept it, then head out to your truck in bay 07.": "ها هو: انهيار في طريق الملك عبدالله أمام المبنى مباشرة. اقرأ البلاغ واقبله، ثم اخرج إلى شاحنتك في الموقف 07.",
+	"Good, you're rolling. Leave through the vehicle gate on the west side — the barrier lifts as you approach. Follow the GPS to the site.": "ممتاز، انطلقت. اخرج من بوابة المركبات في الجهة الغربية — يرتفع الحاجز عند اقترابك. اتبع الملاحة إلى الموقع.",
+	"Office computer — today's assignments": "حاسوب المكتب — مهام اليوم",
+	"Ride the lift": "استخدم المصعد",
+	"Talk to {n}": "تحدّث مع {n}",
+	"Your office computer": "حاسوب مكتبك",
+	"Your truck · bay 07": "شاحنتك · الموقف 07",
+	"First day at the Municipality": "اليوم الأول في الأمانة",
+	"Go to your office computer (first floor, Engineer's office) and press {k}.": "توجّه إلى حاسوب مكتبك (الدور الأول، مكتب المهندس) واضغط {k}.",
+	"Municipality HQ": "مقر الأمانة",
+	"Receptionist": "موظف الاستقبال",
+	"Security officer": "رجل الأمن",
+	"Customer service clerk": "موظف خدمة المراجعين",
+	"Service coordinator": "منسّقة الخدمات",
+	"Records officer": "موظف السجلات",
+	"Services manager": "مدير إدارة الخدمات",
+	"Visitor": "مراجع",
+	"Archive clerk": "موظف الأرشيف",
+	"Planning engineer": "مهندس التخطيط",
+	"GIS analyst": "محلّل نظم المعلومات الجغرافية",
+	"Projects officer": "موظفة المشاريع",
+	"Director": "المدير العام",
+	"Site supervisor": "مشرف الموقع",
+	"IT technician": "فني تقنية المعلومات",
+	"Gate guard": "حارس البوابة",
+	"Field crew": "الفريق الميداني",
+	"Driver": "السائق",
+	"Good morning, Engineer! Your first assignment is waiting on your office computer upstairs.": "صباح الخير يا مهندس! مهمتك الأولى بانتظارك على حاسوب مكتبك في الدور العلوي.",
+	"The lift is behind me, or take the stairs on the left.": "المصعد خلفي، أو استخدم الدرج على اليسار.",
+	"Citizens have been calling 940 all night about King Abdullah Road.": "المواطنون يتصلون على 940 طوال الليل بخصوص طريق الملك عبدالله.",
+	"Morning. Badge looks good — go ahead.": "صباح الخير. البطاقة سليمة — تفضّل.",
+	"Your truck is parked out front, bay 07. Keys are in it.": "شاحنتك متوقفة في الأمام، الموقف 07. المفاتيح فيها.",
+	"Stay out of the old excavation lots after Maghrib. Trust me.": "ابتعد عن مواقع الحفر القديمة بعد المغرب. صدّقني.",
+	"Three more complaints about potholes this morning. Busy day.": "ثلاث شكاوى أخرى عن الحفر هذا الصباح. يوم مزدحم.",
+	"Remember to submit your work order from the tablet when you finish.": "لا تنسَ رفع أمر العمل من الجهاز اللوحي عند الانتهاء.",
+	"I log every citizen report before it goes to dispatch.": "أسجّل كل بلاغ من المواطنين قبل إحالته إلى غرفة العمليات.",
+	"The depot sells gravel, asphalt and pipe. Restock before you leave.": "المستودع يبيع الحصى والأسفلت والأنابيب. تزوّد قبل أن تخرج.",
+	"Old maps say there were wells under the city. Nobody knows where all of them are.": "الخرائط القديمة تقول إن تحت المدينة آباراً. لا أحد يعرف أماكنها كلها.",
+	"Engineer! Good. King Abdullah Road can't wait — get your truck and go.": "أهلاً يا مهندس! طريق الملك عبدالله لا يحتمل الانتظار — خذ شاحنتك وانطلق.",
+	"Grade S on every job and I'll put you up for promotion.": "تقييم S في كل مهمة وسأرشّحك للترقية.",
+	"I am waiting to complain about the hole on my street. Third time this month!": "أنتظر لأشتكي من الحفرة في شارعنا. للمرة الثالثة هذا الشهر!",
+	"Is this where I report a water leak?": "هل هنا أبلّغ عن تسرّب مياه؟",
+	"The street lights on our road have been off for a week.": "إنارة شارعنا مطفأة منذ أسبوع.",
+	"We'll send a technician today, insha'Allah.": "سنرسل فنياً اليوم إن شاء الله.",
+	"Stairs are good exercise. The lift is for the director.": "الدرج رياضة مفيدة. المصعد للمدير.",
+	"We're redesigning the drainage on Olaya Street. Don't dig there without asking us.": "نعيد تصميم تصريف شارع العليا. لا تحفر هناك دون الرجوع إلينا.",
+	"Every report you close updates the city map. Good data, good decisions.": "كل بلاغ تغلقه يحدّث خريطة المدينة. بيانات جيدة، قرارات جيدة.",
+	"The Al-Ward Tower site has been abandoned for years. Strange noises at night, they say.": "موقع برج الورد مهجور منذ سنوات. يقولون إن أصواتاً غريبة تُسمع فيه ليلاً.",
+	"Welcome to the team, Engineer. Riyadh is counting on you.": "أهلاً بك في الفريق يا مهندس. الرياض تعتمد عليك.",
+	"Shoring first, then digging. Always.": "التدعيم أولاً، ثم الحفر. دائماً.",
+	"Tea? It's fresh.": "شاي؟ طازج.",
+	"If your tablet freezes, turn it off and on again.": "إذا علّق جهازك اللوحي، أطفئه وشغّله من جديد.",
+	"Have you seen the new drainage plans?": "هل رأيت مخططات التصريف الجديدة؟",
+	"Drive safe, Engineer. The barrier opens when you come close.": "قُد بأمان يا مهندس. الحاجز يُفتح عند اقترابك.",
+	"We loaded cones and barriers in your truck this morning.": "حمّلنا الأقماع والحواجز في شاحنتك هذا الصباح.",
+	"Watch the gate barrier — it's slow.": "انتبه لحاجز البوابة — إنه بطيء.",
+}
+
+func _ready() -> void:
+	var f := FileAccess.open("res://data/i18n_ar_web.json", FileAccess.READ)
+	if f:
+		var d = JSON.parse_string(f.get_as_text())
+		if d is Dictionary:
+			AR = d
+	for k in EXTRA:
+		AR[k] = EXTRA[k]
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS) == OK:
+		lang = str(cfg.get_value("ui", "lang", "ar"))
+	if lang != "en":
+		lang = "ar"
+
+func t(s, p: Dictionary = {}) -> String:
+	var src := str(s)
+	var out: String = AR.get(src, src) if lang == "ar" else src
+	for k in p:
+		out = out.replace("{" + str(k) + "}", str(p[k]))
+	return out
+
+func is_rtl() -> bool:
+	return lang == "ar"
+
+func set_lang(l: String) -> void:
+	lang = "en" if l == "en" else "ar"
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS)
+	cfg.set_value("ui", "lang", lang)
+	cfg.save(SETTINGS)
+	language_changed.emit()
+
+## "King Fahd Rd, between Olaya St & Makkah Rd" / "Al-Olaya District" → localized
+func place(s: String) -> String:
+	if lang != "ar":
+		return s
+	if s.contains(", between "):
+		var a := s.split(", between ")
+		var b := a[1].split(" & ")
+		return "%s، بين %s و%s" % [t(a[0]), t(b[0]), t(b[1])]
+	if s.ends_with(" District"):
+		return "حي " + t(s.trim_suffix(" District"))
+	return t(s)
+
+## Arabic-Indic digits are not used: Saudi road signs and apps use Western digits alongside Arabic text.
+func num(n) -> String:
+	return str(n)

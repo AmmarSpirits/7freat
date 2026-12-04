@@ -10,7 +10,7 @@
     const canvas = document.getElementById('game');
     try {
       renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    } catch (e) { document.getElementById('loadMsg').textContent = 'WebGL is not available in this browser — HAFRIYAT needs a GPU-accelerated browser.'; return; }
+    } catch (e) { document.getElementById('loadMsg').textContent = G.t('WebGL is not available in this browser — HAFRIYAT needs a GPU-accelerated browser.'); return; }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputEncoding = THREE.sRGBEncoding;
@@ -43,10 +43,16 @@
     renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
   }
 
+  let titleSave = false;
+  Game.titleText = () => {
+    if (Game.started || !document.getElementById('titleBtns')) return;
+    titleScreen(titleSave);
+  };
   function titleScreen(hasSave) {
-    const b = document.getElementById('titleBtns');
-    document.getElementById('loadMsg').textContent = 'Best with headphones. Progress saves in this browser.';
-    b.innerHTML = (hasSave ? `<button id="bCont">Continue career · Level ${G.S.level} · ${U.money(G.S.money)}</button><button class="ghost" id="bNew">Start a new career</button>` : '<button id="bNew">Start your first shift</button>');
+    titleSave = hasSave;
+    const b = document.getElementById('titleBtns'), t = G.t;
+    document.getElementById('loadMsg').textContent = t('Best with headphones. Progress saves in this browser.');
+    b.innerHTML = (hasSave ? `<button id="bCont">${U.esc(t('Continue career · Level {n} · {m}', { n: G.S.level, m: U.money(G.S.money) }))}</button><button class="ghost" id="bNew">${U.esc(t('Start a new career'))}</button>` : `<button id="bNew">${U.esc(t('Start your first shift'))}</button>`);
     const start = (fresh) => {
       if (fresh && hasSave) { try { localStorage.removeItem('hafriyat_v1'); } catch (e) {} G.S = G.defaultState(); }
       document.getElementById('title').hidden = true;
@@ -166,7 +172,7 @@
     const o = opts[0];
     const mp = G.UI._p;
     const handTask = G.Missions.curHand && G.Missions.curHand();
-    if (mp && !mp.ctx) { if (!handTask) mp.sub = (mp.sub ? mp.sub + ' · ' : '') + 'E: ' + o.label; }
+    if (mp && !mp.ctx) { if (!handTask) mp.sub = (mp.sub ? G.t(mp.sub) + ' · ' : '') + 'E: ' + G.t(o.label); }
     else G.UI.ctxPrompt(o.label, 'Press E');
     if (E && !handTask) o.act();
   }

@@ -9,6 +9,7 @@
   W.V = ['West Ring Hwy', 'Al-Qamar St', 'Al-Manar Rd', 'Al-Sahel St', 'Al-Ward St', 'East Ring Hwy'];
   const HA = ['الطريق الدائري الشمالي', 'شارع النخيل', 'شارع الرمال', 'شارع الياسمين', 'شارع المرجان', 'الطريق الدائري الجنوبي'];
   const VA = ['الطريق الدائري الغربي', 'شارع القمر', 'طريق المنار', 'شارع الساحل', 'شارع الورد', 'الطريق الدائري الشرقي'];
+  W.HA = HA; W.VA = VA;
   W.boxes = []; W.circles = []; W.blocks = []; W.sites = [];
   W.dynamic = []; // moving colliders {x,z,r}
 

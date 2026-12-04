@@ -25,7 +25,7 @@
     const from = () => s.floorY;
     let start = null;
     return {
-      text: text || `Backfill with gravel base course (${n} bags)`, hint: 'Shovel equipped, carry gravel bags from the truck. Hold Left Mouse in the pit.',
+      text: text || 'Backfill with gravel base course ({n} bags)', tp: { n }, hint: 'Shovel equipped, carry gravel bags from the truck. Hold Left Mouse in the pit.',
       enter: () => { start = from(); },
       targets: [tgt(Object.assign(pit(s, 0, 0), { r: Math.max(s.hx, s.hz) + 0.6, tool: 'shovel', mat: 'gravel', n, time: 2.2, label: 'Spread gravel', fx: 'gravel', anyY: true,
         onDone: (m, t) => { Sx().setFloor(s, U.lerp(start, toY, t.done / t.n), kind || 'gravel'); } }))],
@@ -57,6 +57,7 @@
   // ---------------- mission types ----------------
   const TYPES = (M.TYPES = {});
   TYPES.collapse = {
+    goal: 'Repair the collapsed road and restore a level surface',
     title: 'Road Collapse', icon: 'collapse', level: 1, kind: 'road', pay: 950, xp: 190, par: 480, tools: ['cones', 'tape', 'flashlight', 'shovel', 'pickaxe', 'compactor', 'rake'], mats: { gravel: 3, asphalt: 1 },
     desc: ['A large hole has appeared in the middle of a residential street.', 'The road surface has caved in overnight. A delivery scooter is reportedly "partially underground".', 'Sinkhole reported in the right lane. Caller says it was "the size of a samosa yesterday, now the size of a majlis".'],
     info: () => ['Estimated depth: 2–3 m', 'Probable cause: washout from an old storm drain', 'Traffic: lane closure required', 'Soil: sandy fill over caliche'],
@@ -77,7 +78,7 @@
         perimeterStep(s),
         { text: 'Measure the collapse (length, width, depth)', hint: 'Equip the Measuring Tape and measure at both marked corners.',
           targets: [c[0], c[2]].map((p) => tgt(Object.assign(surf(p.x, p.z), { tool: 'tape', time: 1.3, label: 'Measure' }))),
-          exit: (mm) => { const vol = s.hx * 2 * s.hz * 2 * depth; fillN = U.clamp(Math.round(vol / 12), 2, 4); mm.ideal.gravel = fillN; G.UI.toast(`Measured ${(s.hx * 2).toFixed(1)} m × ${(s.hz * 2).toFixed(1)} m × ${depth.toFixed(1)} m deep ≈ ${vol.toFixed(1)} m³ → ${fillN} gravel bags needed.`, 'info', 6); mm.steps[6] = fillStep(s, fillN, s.surface - 0.12); } },
+          exit: (mm) => { const vol = s.hx * 2 * s.hz * 2 * depth; fillN = U.clamp(Math.round(vol / 12), 2, 4); mm.ideal.gravel = fillN; G.UI.toast(G.t('Measured {a} m × {b} m × {c} m deep ≈ {v} m³ → {n} gravel bags needed.', { a: (s.hx * 2).toFixed(1), b: (s.hz * 2).toFixed(1), c: depth.toFixed(1), v: vol.toFixed(1), n: fillN }), 'info', 6); mm.steps[6] = fillStep(s, fillN, s.surface - 0.12); } },
         { text: 'Climb down and inspect the cavity with the flashlight', hint: 'Use the ladder (E). Equip the Flashlight and hold Left Mouse at the cavity.',
           targets: [tgt(Object.assign(pit(s, s.axis === 'x' ? 0.75 : 0, s.axis === 'x' ? 0 : 0.75), { tool: 'flashlight', time: 2, label: 'Inspect cavity' }))],
           exit: () => G.UI.toast('Finding: soil washed out by a leaking storm drain joint. The base must be rebuilt.', 'info', 5) },
@@ -97,6 +98,7 @@
   };
 
   TYPES.pipe = {
+    goal: 'Stop the leak, replace the broken pipe section and reinstate the road',
     title: 'Broken Water Pipe', icon: 'pipe', level: 2, kind: 'road', pay: 1350, xp: 250, par: 600, tools: ['cones', 'wrench', 'jackhammer', 'pump', 'shovel', 'compactor', 'rake'], mats: { pipe: 1, gravel: 2, asphalt: 1 },
     desc: ['A water pipe has ruptured beneath the road, causing flooding.', 'Water is bubbling up through the asphalt. A resident is washing his car in it, which is not the point.', 'Street flooding from an underground leak. Pressure dropped in three buildings.'],
     info: () => ['Main: DN150 PVC, 1998', 'Isolation valve: on the nearest sidewalk', 'Expected: flooded excavation, pump needed', 'Tools: wrench, pump, jackhammer or pickaxe'],
@@ -118,7 +120,7 @@
           mm.flags.flow = true;
           const bad = mm.flags.cq.findIndex((q) => q < 80);
           if (bad >= 0) {
-            G.UI.toast('Pressure test FAILED — coupling ' + (bad + 1) + ' is weeping. Shut the valve and re-tighten it.', 'warn', 6); G.Audio.play('fail');
+            G.UI.toast(G.t('Pressure test FAILED — coupling {n} is weeping. Shut the valve and re-tighten it.', { n: bad + 1 }), 'warn', 6); G.Audio.play('fail');
             mm.flags.leakAt = bad; mm.ev.q.push(55);
             mm.steps.splice(mm.i + 1, 0,
               { text: 'Shut the valve again', targets: [valveT('Close valve', 1.5, (m3) => (m3.flags.flow = false))] },
@@ -165,6 +167,7 @@
   };
 
   TYPES.cable = {
+    goal: 'Make the live cable safe, splice it and restore power',
     title: 'Exposed Electrical Cable', icon: 'cable', level: 2, kind: 'road', pay: 1300, xp: 240, par: 540, tools: ['cones', 'flashlight', 'gloves', 'shovel', 'compactor', 'rake'], mats: { cable: 1, gravel: 3, asphalt: 1 },
     desc: ['A dangerous electrical cable has been exposed inside an excavation.', 'A contractor left a trench open. There\'s a cable in it. It\'s sparking. Children keep "checking on it".', 'Live 11kV feeder exposed after unauthorized digging. Sparks visible at night.'],
     info: () => ['Hazard: LIVE cable — keep your distance', 'Isolation: distribution cabinet on the sidewalk', 'PPE: Class 0 insulated gloves required', 'Backfill: sand bed + warning tape'],
@@ -196,6 +199,7 @@
   };
 
   TYPES.structural = {
+    goal: 'Stabilise the excavation walls and pour a new footing',
     title: 'Unstable Excavation', icon: 'structure', level: 3, kind: 'lot', pay: 1750, xp: 320, par: 600, tools: ['cones', 'flashlight', 'tape', 'shovel', 'welder'], mats: { timber: 4, concrete: 3 },
     desc: ['A construction site has been abandoned, leaving an unstable excavation.', 'Developer went bankrupt mid-dig. The hole is now slowly eating the sidewalk.', 'Neighbours report the excavation walls "breathing". Probably soil movement. Probably.'],
     info: () => ['Depth: ~3.5 m, unsupported walls', 'Hazard: wall collapse while unsupported', 'Materials: timber shoring, concrete', 'Tools: welding kit for steel walers'],
@@ -229,6 +233,7 @@
   };
 
   TYPES.noise = {
+    goal: 'Find the source of the noises and seal whatever is down there',
     title: 'Strange Noises Beneath the Road', icon: 'noise', level: 1, kind: 'road', monster: true, pay: 1500, xp: 280, par: 600, tools: ['cones', 'pickaxe', 'flashlight', 'shovel', 'compactor', 'rake'], mats: { concrete: 2, gravel: 2, asphalt: 1, flare: 1 },
     desc: ['Residents report strange noises coming from beneath a road.', 'Knocking from under the asphalt, every night after Maghrib. Caller insists the road "knocked back".', 'Multiple reports of scratching under the street. A cat refuses to cross it.'],
     info: () => ['Possible cause: void / old service tunnel', 'Caller note: "It knocks back."', 'Previous crew report: [missing]', 'Recommended: flashlight, flares'],
@@ -273,6 +278,7 @@
   };
 
   TYPES.nest = {
+    goal: 'Find the missing watchman and seal both tunnels',
     title: 'Missing Night Watchman', icon: 'nest', level: 4, kind: 'lot', monster: true, boss: true, pay: 3200, xp: 520, par: 720, tools: ['cones', 'flashlight', 'shovel'], mats: { concrete: 4, flare: 3, medkit: 1 },
     desc: ['A night watchman at an abandoned excavation stopped answering his radio. Police asked for an engineer "who knows holes".', 'Deep noises from an abandoned construction pit. The watchman\'s cabin door is open. His tea is still warm.'],
     info: () => ['PRIORITY: life safety', 'Two old service tunnels intersect this pit', 'Previous crew: refused to go back', 'Bring: concrete (4), flares, first-aid'],
@@ -334,7 +340,7 @@
     };
     M.pending.push(r);
     G.Audio.play('notify', null, 0.6);
-    G.UI.toast(`New report ${r.no}: ${r.title} — ${PRI[pri][0]} priority`, 'report', 5);
+    G.UI.toast(G.t('New report {no}: {title} — {pri} priority', { no: r.no, title: G.t(r.title), pri: G.t(PRI[pri][0]) }), 'report', 5);
     G.UI.refresh();
     return r;
   };
@@ -348,7 +354,7 @@
     T.setup(m);
     m.steps = T.steps(m);
     M.enterStep(m);
-    G.UI.radio('Dispatch', `Unit 07, work order ${r.no} is yours: ${r.title.toLowerCase()} on ${r.site.street}. Route is on your map.`);
+    G.UI.radio('Dispatch', G.t('Unit 07, work order {no} is yours: {title} on {street}. Route is on your map.', { no: r.no, title: G.lang === 'ar' ? G.t(r.title) : r.title.toLowerCase(), street: G.place(r.site.street) }));
     G.UI.refresh();
   };
   M.enterStep = (m) => {
@@ -383,7 +389,7 @@
       if (d.kind === 'fall') m.ev.notes.push('Fell into the excavation');
       if (d.kind === 'shock') m.ev.notes.push('Electric shock — worked near a live cable');
     }
-    if (type === 'crash') { m.ev.dmg += 1; m.ev.notes.push('Vehicle collision at ' + Math.round(d.speed * 3.6) + ' km/h'); }
+    if (type === 'crash') { m.ev.dmg += 1; m.ev.notes.push(G.t('Vehicle collision at {v} km/h', { v: Math.round(d.speed * 3.6) })); }
     if (type === 'truckpit') { m.ev.dmg += 3; m.ev.notes.push('Drove the truck into the excavation'); }
     if (type === 'emerge' && d.c.type === 'hafar' && !m.flags.seenMonster) { m.flags.seenMonster = true; G.UI.toast(d.c.boss ? 'THE MATRIARCH' : 'Something is coming out of the tunnel.', 'danger', 4); }
     if (type === 'retreat' && d.c.type === 'hafar') G.UI.toast(d.c.boss ? 'She retreats into the dark... for now.' : 'It crawled back into the tunnel. Seal it — now!', 'ok', 4);
@@ -391,7 +397,8 @@
 
   // ---------------- interaction engine ----------------
   const reqTools = (t) => (t.tool === 'hand' ? [] : Array.isArray(t.tool) ? t.tool : [t.tool]);
-  const toolName = (id) => (G.Items.TOOLS[id] ? G.Items.TOOLS[id].name : id);
+  const toolName = (id) => G.t(G.Items.TOOLS[id] ? G.Items.TOOLS[id].name : id);
+  const orList = (a) => a.map(toolName).join(' ' + G.t('or') + ' ');
   function targetY(m, t) { return t.pit ? m.site.floorY : t.y; }
   M.targetsFor = (m) => { const st = m.steps[m.i]; return st && Array.isArray(st.targets) ? st.targets.filter((t) => t.done < t.n) : []; };
 
@@ -428,21 +435,21 @@
     if (best !== cur) { if (cur) cur.prog = cur.timing ? 0 : cur.prog; cur = best; M.metering = false; M.meter = 0; }
     if (!cur) { G.UI.prompt(st.check ? null : null); stopToolLoop(); handleMeleePress(); return; }
     const t = cur, hand = t.tool === 'hand', ok = toolOk(t), matOk = !t.mat || G.S.carry[t.mat] > 0;
-    const key = hand ? 'E' : 'LMB';
-    const label = `${t.label}${t.n > 1 ? ` (${t.done + 1}/${t.n})` : ''}`;
+    const key = hand ? 'E' : G.t('LMB');
+    const label = `${G.t(t.label)}${t.n > 1 ? ` (${t.done + 1}/${t.n})` : ''}`;
     if (!ok) {
       const need = reqTools(t);
       const owned = need.filter((x) => G.S.owned[x]);
       const inBelt = need.filter((x) => G.S.belt.includes(x));
-      G.UI.prompt(label, inBelt.length ? `Equip ${need.map(toolName).join(' or ')} (${inBelt.map((x) => G.S.belt.indexOf(x) + 1).join('/')})` : owned.length ? `Get the ${owned.map(toolName).join(' or ')} from the truck` : `Requires ${need.map(toolName).join(' or ')} — buy it at the depot`, 'warn');
+      G.UI.prompt(label, inBelt.length ? G.t('Equip {t} ({k})', { t: orList(need), k: inBelt.map((x) => G.S.belt.indexOf(x) + 1).join('/') }) : owned.length ? G.t('Get the {t} from the truck', { t: orList(owned) }) : G.t('Requires {t} — buy it at the depot', { t: orList(need) }), 'warn');
       if (G.mouse.pressed && wrongCd < 0) { wrongCd = 1; G.Audio.play('fail', null, 0.3); }
       stopToolLoop(); handleMeleePress(); return;
     }
-    if (!matOk) { G.UI.prompt(label, `Need 1× ${G.Items.MATS[t.mat].name} — take it from the truck (rear, E)`, 'warn'); stopToolLoop(); return; }
+    if (!matOk) { G.UI.prompt(label, G.t('Need 1× {m} — take it from the truck (rear, E)', { m: G.t(G.Items.MATS[t.mat].name) }), 'warn'); stopToolLoop(); return; }
     const holding = hand ? !!G.keys.KeyE : G.mouse.down;
     const tool = G.Items.TOOLS[P.tool];
     if (t.timing) {
-      G.UI.prompt(label, `Hold ${key} to build ${t.mat === 'concrete' ? 'flow' : 'torque'}, release in the green band`, 'ok');
+      G.UI.prompt(label, G.t(t.mat === 'concrete' ? 'Hold {k} to build flow, release in the green band' : 'Hold {k} to build torque, release in the green band', { k: key }), 'ok');
       if (holding) {
         M.metering = true; M.meter += dt / 1.5; P.using = true; P.useAnim = hand ? 'hands' : tool.anim; P.useT += dt;
         if (Math.random() < dt * 8) G.Audio.play(t.mat === 'concrete' ? 'pour' : 'ratchet', null, 0.3);
@@ -452,7 +459,7 @@
       return;
     }
     const time = typeof t.time === 'object' ? t.time[P.tool] || 3 : t.time;
-    G.UI.prompt(label, `Hold ${key}${hand ? '' : ' — ' + (tool ? tool.name : '')}`, 'ok', t.prog);
+    G.UI.prompt(label, G.t('Hold {k}', { k: key }) + (hand || !tool ? '' : ' — ' + G.t(tool.name)), 'ok', t.prog);
     if (holding) {
       P.using = true; P.useAnim = hand ? 'hands' : tool.anim; P.useT += dt;
       t.prog += dt / time;
@@ -511,7 +518,7 @@
       m.complete = true; G.Audio.play('ok');
       G.UI.radio('Dispatch', 'Good work, Unit 07. Submit the work order from your tablet when ready (Tab).');
       G.UI.toast('All repair steps complete — submit the work order (Tab).', 'ok', 6);
-    } else { G.Audio.play('ok', null, 0.4); M.enterStep(m); G.UI.toast('Next: ' + m.steps[m.i].text, 'step', 4); }
+    } else { G.Audio.play('ok', null, 0.4); M.enterStep(m); G.UI.toast(G.t('Next: {s}', { s: G.t(m.steps[m.i].text, m.steps[m.i].tp) }), 'step', 4); }
     G.UI.refresh();
   }
 

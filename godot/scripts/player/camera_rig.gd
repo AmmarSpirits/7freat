@@ -1,0 +1,96 @@
+class_name CameraRig
+extends Node3D
+## Third-person orbit camera: mouse look, wall collision (pulls in when geometry blocks the view),
+## tighter framing inside excavations, auto-follow behind the truck while driving, screen shake.
+
+var cam: Camera3D
+var yaw := PI * 0.75
+var pitch := 0.32
+var dir := Vector3(0, 0, -1)
+var last_mouse := 0.0
+var shake_v := 0.0
+var zoom := 1.0
+var sensitivity := 1.0
+var _dist := 4.4
+var title_mode := true
+var _title_a := 0.0
+
+func _ready() -> void:
+	cam = Camera3D.new()
+	cam.fov = 62
+	cam.near = 0.08
+	cam.far = 2500
+	add_child(cam)
+	cam.current = true
+	var cfg := ConfigFile.new()
+	if cfg.load(I18n.SETTINGS) == OK:
+		sensitivity = float(cfg.get_value("input", "sensitivity", 1.0))
+
+func shake(v: float) -> void:
+	shake_v = minf(1.2, shake_v + v)
+
+func _unhandled_input(e: InputEvent) -> void:
+	if title_mode or Game.ui_open:
+		return
+	if e is InputEventMouseMotion:
+		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or Input.is_action_pressed("look_hold"):
+			yaw -= e.relative.x * 0.0026 * sensitivity
+			pitch = clampf(pitch + e.relative.y * 0.0022 * sensitivity, -0.45, 1.25)
+			last_mouse = 0.0
+	elif e is InputEventMouseButton and e.pressed:
+		if e.button_index == MOUSE_BUTTON_WHEEL_UP:
+			zoom = clampf(zoom - 0.1, 0.6, 1.8)
+		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			zoom = clampf(zoom + 0.1, 0.6, 1.8)
+
+func update_title(dt: float) -> void:
+	_title_a += dt * 0.04
+	cam.global_position = Vector3(cos(_title_a) * 150, 62, sin(_title_a) * 150)
+	cam.look_at(Vector3(0, 10, 0))
+
+func update(dt: float) -> void:
+	var P: Player = Game.player
+	var T = Game.truck
+	last_mouse += dt
+	var target: Vector3
+	var dist: float
+	var exclude: Array[RID] = [P.get_rid(), T.get_rid()]
+	if P.in_vehicle:
+		var tp: Vector3 = T.get_global_transform_interpolated().origin
+		target = tp + Vector3(0, 1.9, 0)
+		if last_mouse > 1.4:
+			yaw += U.ang_diff(yaw, T.yaw + PI) * minf(1.0, dt * 2.5)
+			pitch = U.damp(pitch, 0.24, 2, dt)
+		dist = (8.8 + absf(T.v) * 0.08) * zoom
+	else:
+		var pp: Vector3 = P.get_global_transform_interpolated().origin
+		var rx := cos(yaw)
+		var rz := -sin(yaw)
+		var cr := 0.0 if P.climbing != null else P.rig.action_w * 0.25
+		target = pp + Vector3(rx * 0.5, 1.62 - cr, rz * 0.5)
+		dist = (3.2 if P.in_pit() else 4.4) * zoom
+	_dist = U.damp(_dist, dist, 6, dt)
+	var cp := cos(pitch)
+	var want := target + Vector3(sin(yaw) * cp * _dist, sin(pitch) * _dist, cos(yaw) * cp * _dist)
+	# pull in when a wall is in the way
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(target, want, 1)
+	q.exclude = exclude
+	var hit := space.intersect_ray(q)
+	if hit:
+		var hp: Vector3 = hit.position
+		want = target + (hp - target) * 0.9
+		if (want - target).length() < 0.6:
+			want = target + (want - target).normalized() * 0.6
+	var gy: float = Game.world.ground_height(want.x, want.z)
+	if want.y < gy + 0.35:
+		want.y = gy + 0.35
+	var pos := want
+	if shake_v > 0:
+		var s := shake_v * 0.18
+		pos += Vector3(randf_range(-s, s), randf_range(-s, s), randf_range(-s, s))
+		shake_v = maxf(0, shake_v - dt * 2)
+	cam.global_position = pos
+	if (target - pos).length() > 0.01:
+		cam.look_at(target)
+	dir = (target - pos).normalized()

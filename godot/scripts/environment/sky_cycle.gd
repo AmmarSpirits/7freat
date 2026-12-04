@@ -1,0 +1,132 @@
+class_name SkyCycle
+extends Node
+## Day/night cycle for Riyadh: sun path (rises east ~06:00, sets west ~18:00), sky gradient keys
+## (dawn / noon / golden hour / Maghrib / night), moon & stars, fog, ambient light, emissive windows,
+## and a pool of real street-lamp lights placed at the lamps nearest the camera after dark.
+## "dread" (monster missions) darkens the sky, thickens fog and drains the colour.
+
+var env: Environment
+var env_node: WorldEnvironment
+var sun: DirectionalLight3D
+var sky_mat: ShaderMaterial
+var night := 0.0
+var lamp_lights: Array[OmniLight3D] = []
+var _lamp_t := 0.0
+
+# minute-of-day, sky top, horizon, sun colour, sun energy, ambient energy, night factor
+const KEYS := [
+	[0, "#050912", "#101a2c", "#8fa8d8", 0.16, 0.16, 1.0],
+	[300, "#0b1428", "#2a2a40", "#8fa8d8", 0.16, 0.17, 1.0],
+	[345, "#2b3d66", "#e39a6a", "#ffb070", 0.45, 0.30, 0.6],
+	[420, "#4d8ad0", "#f2d6a4", "#fff0d0", 1.1, 0.55, 0.0],
+	[720, "#3b7fd0", "#e9e2cf", "#ffffff", 1.45, 0.65, 0.0],
+	[1020, "#4c86c8", "#f0d3a0", "#ffe6b8", 1.15, 0.55, 0.0],
+	[1080, "#3a4a7a", "#f08a4a", "#ff9a50", 0.65, 0.38, 0.35],
+	[1125, "#141d3a", "#5a3a50", "#9fb0e0", 0.16, 0.2, 0.85],
+	[1200, "#060b18", "#141c30", "#8fa8d8", 0.16, 0.17, 1.0],
+	[1440, "#050912", "#101a2c", "#8fa8d8", 0.16, 0.16, 1.0],
+]
+
+func setup(parent: Node3D) -> void:
+	env_node = WorldEnvironment.new()
+	env = Environment.new()
+	env.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	sky_mat = ShaderMaterial.new()
+	sky_mat.shader = load("res://assets/shaders/sky.gdshader")
+	sky.sky_material = sky_mat
+	sky.radiance_size = Sky.RADIANCE_SIZE_256
+	sky.process_mode = Sky.PROCESS_MODE_REALTIME
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 1.0
+	env.tonemap_white = 6.0
+	env.glow_enabled = true
+	env.glow_intensity = 0.6
+	env.glow_bloom = 0.04
+	env.glow_hdr_threshold = 1.1
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	env.ssao_enabled = true
+	env.ssao_radius = 1.2
+	env.ssao_intensity = 1.6
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	env.fog_density = 0.0018
+	env.fog_sky_affect = 0.35
+	env.fog_aerial_perspective = 0.25
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.08
+	env.adjustment_contrast = 1.04
+	env_node.environment = env
+	parent.add_child(env_node)
+	sun = DirectionalLight3D.new()
+	sun.name = "Sun"
+	sun.shadow_enabled = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_max_distance = 170
+	sun.shadow_bias = 0.04
+	sun.shadow_normal_bias = 1.2
+	sun.shadow_blur = 1.2
+	parent.add_child(sun)
+	for i in 10:
+		var l := OmniLight3D.new()
+		l.light_color = Color("#ffd9a0")
+		l.omni_range = 16
+		l.omni_attenuation = 1.3
+		l.light_energy = 0
+		l.shadow_enabled = false
+		parent.add_child(l)
+		lamp_lights.append(l)
+
+func update(minute: float, focus: Vector3, dread: float, dt: float) -> float:
+	var m := fposmod(minute, 1440.0)
+	var a: Array = KEYS[0]
+	var b: Array = KEYS[1]
+	for i in KEYS.size() - 1:
+		if m >= KEYS[i][0] and m <= KEYS[i + 1][0]:
+			a = KEYS[i]
+			b = KEYS[i + 1]
+			break
+	var t: float = (m - a[0]) / maxf(1.0, b[0] - a[0])
+	night = lerpf(a[6], b[6], t)
+	var dk := 1.0 - dread * 0.6
+	var top := Color(a[1]).lerp(Color(b[1]), t) * dk
+	var hor := Color(a[2]).lerp(Color(b[2]), t).lerp(Color("#1a1412"), dread * 0.75)
+	var sc := Color(a[3]).lerp(Color(b[3]), t)
+	# sun path: east (+x) at 06:00, overhead at noon, west at 18:00, tilted south (Riyadh ~24.7°N)
+	var ang := ((m - 360.0) / 720.0) * PI
+	var sd := Vector3(cos(ang), sin(ang), 0.42).normalized()
+	var is_night := sd.y < 0.02
+	var ld := Vector3(-cos(ang), -sin(ang), -0.3).normalized() if is_night else sd
+	sky_mat.set_shader_parameter("top_color", top)
+	sky_mat.set_shader_parameter("horizon_color", hor)
+	sky_mat.set_shader_parameter("sun_color", Color.BLACK if is_night else sc)
+	sky_mat.set_shader_parameter("stars", night * (1.0 - dread * 0.5))
+	sky_mat.set_shader_parameter("moon_dir", -sd)
+	sky_mat.set_shader_parameter("moon", 1.0 if is_night else 0.0)
+	# light points from the sun (or moon) toward the focus
+	var up := Vector3.UP if absf(ld.y) < 0.99 else Vector3.FORWARD
+	sun.global_transform = Transform3D(Basis.looking_at(-Vector3(ld.x, maxf(ld.y, 0.15), ld.z).normalized(), up), focus)
+	sun.light_color = sc if not is_night else Color("#9fb4e8")
+	sun.light_energy = lerpf(a[4], b[4], t) * (1.0 - dread * 0.75)
+	env.ambient_light_energy = lerpf(a[5], b[5], t) * 1.6 * (1.0 - dread * 0.7)
+	env.fog_light_color = hor
+	env.fog_density = lerpf(0.0016 + night * 0.0012, 0.03, dread)
+	env.adjustment_saturation = lerpf(1.08, 0.55, dread)
+	env.tonemap_exposure = 1.0 + night * 0.35
+	Game.world.set_night(night, dread)
+	# street lamps nearest the camera become real lights after dark
+	_lamp_t -= dt
+	if _lamp_t <= 0:
+		_lamp_t = 0.4
+		var on := night > 0.3
+		if on:
+			var pts: Array = Game.world.lamp_pts.duplicate()
+			pts.sort_custom(func(p, q): return p.distance_squared_to(focus) < q.distance_squared_to(focus))
+			for i in lamp_lights.size():
+				lamp_lights[i].global_position = pts[i] if i < pts.size() else Vector3(0, -50, 0)
+		for l in lamp_lights:
+			l.light_energy = (1.7 if on else 0.0) * (1.0 - dread * 0.8)
+	return night

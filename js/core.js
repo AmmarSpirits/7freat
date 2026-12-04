@@ -15,7 +15,7 @@
       return d;
     },
     dist: (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz),
-    money: (v) => 'SAR ' + Math.round(v).toLocaleString('en-US'),
+    money: (v) => { const n = Math.round(v).toLocaleString('en-US'); return G.lang === 'ar' ? n + ' ر.س' : 'SAR ' + n; },
     seeded(s) {
       s = s % 2147483647 || 1;
       return () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
