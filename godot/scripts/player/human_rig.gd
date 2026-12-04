@@ -249,9 +249,10 @@ func _build_animations() -> void:
 			"upperarm.L": Vector3(0.0, 0, 0.16), "forearm.L": Vector3(-1.2, 0, 0), "upperarm.R": Vector3(-0.1, 0, 0.14), "forearm.R": Vector3(-1.25, 0, 0),
 			"spine": Vector3(0.12, 0, 0), "chest": Vector3(0.12, 0, 0), "head": Vector3(-0.15, 0, 0), "hipsY": 0.045}],
 	], 1.0)   # one cycle; the playback rate follows ground speed (see GAIT)
+	# turn on the spot: upper-body sway only; FootLock places the feet with real steps
 	A.turn = _cycle([
-		[0.0, {"thigh.L": Vector3(-0.3, 0.1, 0.06), "shin.L": Vector3(0.55, 0, 0), "foot.L": Vector3(0.1, 0, 0), "chest": Vector3(0.02, 0.06, 0), "upperarm.L": Vector3(0.15, 0, 0.14), "upperarm.R": Vector3(-0.1, 0, 0.14), "hipsY": -0.01}],
-		[0.25, {"thigh.L": Vector3(0.0, 0, 0), "shin.L": Vector3(0.06, 0, 0), "hipsY": -0.02}],
+		[0.0, {"chest": Vector3(0.02, 0.06, 0), "upperarm.L": Vector3(0.15, 0, 0.14), "upperarm.R": Vector3(-0.1, 0, 0.14), "hipsY": -0.01}],
+		[0.25, {"hipsY": -0.02}],
 	], 0.7)
 	A.jump = _clip([
 		[0.0, {"thigh.L": Vector3(-0.8, 0, 0.05), "shin.L": Vector3(1.1, 0, 0), "thigh.R": Vector3(-0.15, 0, -0.05), "shin.R": Vector3(0.7, 0, 0), "foot.R": Vector3(0.4, 0, 0),
@@ -484,7 +485,7 @@ func set_locomotion(speed: float, turn: float, airborne: float, dt: float) -> vo
 	tree.set("parameters/loco/blend_position", speed)
 	loco_speed = speed
 	if foot_lock:
-		foot_lock.enabled_w = 1.0 if not foot_lock_disabled and speed > 0.3 and _air < 0.1 and action_w < 0.05 and not oneshot_active() else 0.0
+		foot_lock.enabled_w = 1.0 if not foot_lock_disabled and _air < 0.1 and action_w < 0.05 and not oneshot_active() else 0.0
 	tree.set("parameters/loco_ts/scale", loco_scale_override if loco_scale_override > 0 else gait_rate(speed))
 	tree.set("parameters/turn/blend_amount", _turn * (1.0 - clampf(speed / 1.5, 0, 1)))
 	tree.set("parameters/air/blend_amount", _air)
@@ -538,16 +539,26 @@ class AimModifier:
 		sk.set_bone_pose_rotation(hb, hq * extra)
 
 
-## Foot locking: a foot in stance (moving backwards relative to the body, near the ground) is pinned
-## where it landed and the leg is re-solved with analytic two-bone IK (keeping the animated knee
-## direction and foot rotation), so it does not skate. Released smoothly when the foot lifts.
+## Foot locking. Walking: a foot in stance (moving backwards relative to the body, near the ground)
+## is pinned horizontally where it landed. Standing / turning / starting / stopping: each foot stays
+## planted (position and heading) until the body has turned or moved too far from it, then takes a
+## short arcing step to where the animation wants it, one foot at a time. Legs are re-solved with
+## analytic two-bone IK (animated knee direction kept); blends out for actions, jumps and teleports.
 class FootLock:
 	extends SkeletonModifier3D
+	const STEP_TIME := 0.26
+	const STEP_LIFT := 0.07
+	const STEP_DIST := 0.13
+	const STEP_YAW := 0.45
 	var rig: HumanRig
 	var enabled_w := 0.0
 	var _en := 0.0
 	var _st := [{}, {}]
 	var _prev_root := Vector3.ZERO
+	var _stepping := -1
+
+	static func _yaw_of(b: Basis) -> float:
+		return atan2(b.z.x, b.z.z)
 
 	func _process_modification() -> void:
 		var sk := get_skeleton()
@@ -558,6 +569,7 @@ class FootLock:
 		var jumped := root.distance_to(_prev_root) > 1.0
 		_prev_root = root
 		_en = U.damp(_en, enabled_w, 12, dt)
+		var idle: bool = rig.loco_speed <= 0.3
 		var gx := sk.global_transform
 		var inv := gx.affine_inverse()
 		var sides := [["thigh.L", "shin.L", "foot.L"], ["thigh.R", "shin.R", "foot.R"]]
@@ -572,26 +584,82 @@ class FootLock:
 			var K := Sg.origin
 			var A := Fg.origin
 			var aw := gx * A
+			var abw := (gx.basis * Fg.basis).orthonormalized()
 			var st: Dictionary = _st[f]
 			var prev_a: Vector3 = st.get("pa", A)
 			st.pa = A
-			var stance := (A.z - prev_a.z) / dt < -0.1 and A.y < 0.16 and _en > 0.5
 			var locked: bool = st.get("locked", false)
+			var step_t: float = st.get("step_t", -1.0)
 			if jumped or _en < 0.05:
 				locked = false
 				st.w = 0.0
-			elif stance and not locked:
-				locked = true
-				st.lock = aw
-			elif locked and (not stance or Vector2(aw.x - st.lock.x, aw.z - st.lock.z).length() > 0.45):
-				locked = false
+				step_t = -1.0
+				if _stepping == f:
+					_stepping = -1
+			elif not idle:
+				if step_t >= 0.0:
+					step_t = -1.0
+					_stepping = -1
+				var stance := (A.z - prev_a.z) / dt < -0.1 and A.y < 0.16 and _en > 0.5
+				if stance and not locked:
+					locked = true
+					st.lock = aw
+					st.lb = abw
+				elif locked and (not stance or Vector2(aw.x - st.lock.x, aw.z - st.lock.z).length() > 0.45):
+					locked = false
+			else:
+				if not locked:
+					if A.y < 0.12:
+						locked = true
+						st.lock = aw
+						st.lb = abw
+				elif step_t >= 0.0:
+					step_t += dt / STEP_TIME
+					if step_t >= 1.0:
+						step_t = -1.0
+						st.lock = aw
+						st.lb = abw
+						_stepping = -1
+				else:
+					var err := Vector2(aw.x - st.lock.x, aw.z - st.lock.z).length()
+					var yerr := absf(wrapf(_yaw_of(abw) - _yaw_of(st.lb), -PI, PI))
+					if err > 0.6:
+						# moved far without stepping (vehicle, scripted placement): re-plant, don't fly
+						st.lock = aw
+						st.lb = abw
+						err = 0.0
+						yerr = 0.0
+					if (err > STEP_DIST or yerr > STEP_YAW) and _stepping == -1:
+						# the foot further from where it should be steps first
+						var other: Dictionary = _st[1 - f]
+						var other_err := 0.0
+						if other.get("locked", false) and other.has("err"):
+							other_err = other.err
+						if err + yerr * 0.3 >= other_err:
+							step_t = 0.0
+							_stepping = f
+							st.from = st.lock
+							st.fromb = st.lb
+					st.err = err + yerr * 0.3
 			st.locked = locked
+			st.step_t = step_t
 			st.w = U.damp(float(st.get("w", 0.0)), 1.0 if locked else 0.0, 30 if locked else 18, dt)
 			if st.w < 0.002 or not st.has("lock"):
 				continue
-			# lock the footprint horizontally; height follows the animation (keeps the target in reach)
-			var lk: Vector3 = st.lock
-			var P: Vector3 = inv * aw.lerp(Vector3(lk.x, aw.y, lk.z), float(st.w) * _en)
+			var tgt: Vector3
+			var tb: Basis
+			if idle and step_t >= 0.0:
+				var e := step_t * step_t * (3.0 - 2.0 * step_t)
+				var fr: Vector3 = st.from
+				tgt = Vector3(lerpf(fr.x, aw.x, e), aw.y + STEP_LIFT * sin(PI * step_t), lerpf(fr.z, aw.z, e))
+				tb = Basis(Quaternion(st.fromb).slerp(Quaternion(abw), e))
+			else:
+				var lk: Vector3 = st.lock
+				tgt = Vector3(lk.x, aw.y, lk.z)
+				tb = st.lb if idle else abw
+			var wk := float(st.w) * _en
+			var P: Vector3 = inv * aw.lerp(tgt, wk)
+			var fb := Basis(Quaternion(abw).slerp(Quaternion(tb.orthonormalized()), wk))
 			var l1 := T.distance_to(K)
 			var l2 := K.distance_to(A)
 			var d := P - T
@@ -610,4 +678,4 @@ class FootLock:
 			var shin_dir: Vector3 = (q1 * (A - K)).normalized()
 			var q2 := Quaternion(shin_dir, (p_new - k_new).normalized())
 			sk.set_bone_global_pose(is_, Transform3D(Basis(q2) * Basis(q1) * Sg.basis, k_new))
-			sk.set_bone_global_pose(iff, Transform3D(Fg.basis, p_new))
+			sk.set_bone_global_pose(iff, Transform3D(inv.basis * fb, p_new))

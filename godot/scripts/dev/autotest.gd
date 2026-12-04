@@ -512,12 +512,85 @@ func gait_shots() -> void:
 			if r.global_position.x > cx + 1.6:
 				break
 		r.queue_free()
+	# turning on the spot, seen from the front-right and above
+	var rt := HumanRig.new("worker", "worker")
+	main.add_child(rt)
+	rt.global_position = Vector3(-116.0, 0.0, -104.0)
+	main.cam.free_cam = [Vector3(-113.6, 1.9, -101.6), Vector3(-116.0, 0.4, -104.0)]
+	for k in 130:
+		if k > 30:
+			rt.rotation.y += 3.0 / 60.0
+		rt.set_locomotion(0.0, 0.75 if k > 30 else 0.0, 0.0, 1.0 / 60.0)
+		await frames(1)
+		if k > 30 and k % 4 == 0:
+			await shot("gait_turn_%03d" % k)
+	rt.queue_free()
 	main.cam.free_cam = null
+
+## Turning on the spot / stopping: records the final ankle position and foot yaw; a foot is grounded
+## while within 2 cm of the lowest ankle height. Slide = its horizontal speed, twist = its yaw rate.
+func measure_turn(rate: float, secs: float, stop_from := 0.0) -> Dictionary:
+	var r := HumanRig.new("worker", "worker")
+	main.add_child(r)
+	r.global_position = Vector3(400, 40, 400)
+	var feet := [r.bone_idx["foot.L"], r.bone_idx["foot.R"]]
+	var cap := [Transform3D(), Transform3D()]
+	r.skel.skeleton_updated.connect(func():
+		for f in 2:
+			cap[f] = r.skel.global_transform * r.skel.get_bone_global_pose(feet[f]))
+	var rec := [[], []]
+	var sp := stop_from
+	var dt := 1.0 / 60.0
+	var warm := 90 if stop_from > 0 else 30
+	for k in warm + int(secs * 60):
+		var turning := k >= warm and stop_from == 0.0
+		if turning:
+			r.rotation.y += rate * dt
+		if stop_from > 0 and k >= warm:
+			sp = U.damp(sp, 0.0, 12, dt)
+		r.global_position.z += sp * dt
+		r.set_locomotion(sp, clampf(rate / 4.0, 0, 1) if turning else 0.0, 0.0, dt)
+		await frames(1)
+		if k >= warm:
+			for f in 2:
+				rec[f].append(cap[f])
+	var miny := INF
+	for f in 2:
+		for t in rec[f]:
+			miny = minf(miny, t.origin.y)
+	var slide := 0.0
+	var twist := 0.0
+	var n := 0
+	var lifts := 0
+	for f in 2:
+		var up := false
+		for i in range(1, rec[f].size()):
+			var a: Transform3D = rec[f][i - 1]
+			var b: Transform3D = rec[f][i]
+			var grounded: bool = a.origin.y < miny + 0.02 and b.origin.y < miny + 0.02
+			if grounded:
+				slide += Vector2(b.origin.x - a.origin.x, b.origin.z - a.origin.z).length() * 60.0
+				var ya := atan2(a.basis.z.x, a.basis.z.z)
+				var yb := atan2(b.basis.z.x, b.basis.z.z)
+				twist += absf(wrapf(yb - ya, -PI, PI)) * 60.0
+				n += 1
+			if b.origin.y > miny + 0.04 and not up:
+				lifts += 1
+			up = b.origin.y > miny + 0.04
+	r.queue_free()
+	return {"slide": slide / maxf(n, 1), "twist": twist / maxf(n, 1), "grounded": float(n) / (2 * rec[0].size()), "steps": lifts}
 
 func test_gait() -> void:
 	log_("--- gait")
 	if "--nolock" in OS.get_cmdline_user_args():
 		HumanRig.foot_lock_disabled = true
+	for rate in [1.5, 4.0]:
+		var t: Dictionary = await measure_turn(rate, 2.0)
+		check("Turning on the spot steps instead of swivelling (%.1f rad/s)" % rate, t.twist < 0.4 and t.slide < 0.1 and t.steps >= 2, "twist %.2f rad/s, slide %.2f m/s, %d steps" % [t.twist, t.slide, t.steps])
+		print("[TURN] %.1f rad/s on the spot: grounded-foot slide %.2f m/s, twist %.2f rad/s, grounded %.0f %%, %d steps" % [rate, t.slide, t.twist, t.grounded * 100, t.steps])
+	var st: Dictionary = await measure_turn(0.0, 1.2, 3.3)
+	check("Feet stay planted when stopping from a walk", st.slide < 0.1, "%.2f m/s" % st.slide)
+	print("[STOP] from 3.3 m/s: grounded-foot slide %.2f m/s, %d steps" % [st.slide, st.steps])
 	if "--gaitcal" in OS.get_cmdline_user_args():
 		for g in HumanRig.GAIT:
 			var c: Dictionary = await measure_gait(g[1], 4.0, 1.0, 0.0)
