@@ -707,6 +707,11 @@ class Character:
                 d = smax(d, -face, 0.01)
                 # front peak of the folded cloth
                 d = smin(d, smax(sd_ellipsoid(q, (0, 1.838, 0.08), (0.05, 0.03, 0.05)), 1.8 - q[:, 1], 0.01), 0.025)
+                # the lower back panel lies ON the shoulders: a shell ~9 mm outside the robe across the
+                # shoulder blades, so the robe's shoulders can never poke through the cloth's corners
+                body = np.minimum.reduce([self.g_torso(P), self.g_armL(P), self.g_armR(P)]) - 0.017
+                region = np.maximum.reduce([np.abs(P[:, 0]) - 0.205, P[:, 2] + 0.01, 1.37 - P[:, 1], P[:, 1] - 1.62])
+                d = smin(d, smax(body, region / hs, 0.015) / 1.0, 0.03)
                 d = smax(d, 1.36 - q[:, 1], 0.02)
             # soft vertical folds
             ang = np.arctan2(q[:, 0], q[:, 2])
@@ -760,7 +765,7 @@ class Character:
             top = m & (P[:, 1] > 1.29)
             c[top] = hexc("#0f7a4a")
             return c, 0.5, 0
-        self.add("lanyard", f, paint)
+        self.add("lanyard", f, paint, "torso")
 
     def g_robe(self, col, sleeve_end=0.545, hem=0.1, flare=0.255, female=False, placket=None, folds=1.0):
         """thobe (men) / abaya (women): torso + sleeves + a flowing skirt with vertical drape folds"""
@@ -785,6 +790,11 @@ class Character:
             ang = np.arctan2(P[:, 0], P[:, 2])
             drape = sstep(0.95, 0.35, P[:, 1])
             skirt = skirt - folds * (0.0045 * np.sin(ang * 11 + noise3(P, 9, 1) * 2.5) + 0.0025 * np.sin(ang * 23 + 1)) * drape
+            # the skirt must enclose the hips and thighs: a broad build pushed them up to 4 mm through the
+            # sides of the cone, leaving bare-skin patches (bound to the legs) beside the hands
+            legs = np.minimum(self.g_legL(P), self.g_legR(P)) - 0.012
+            legs = smax(smax(legs, P[:, 1] - 1.02, 0.01), hem - P[:, 1], 0.01)
+            skirt = smin(skirt, legs, 0.02)
             skirt = smax(skirt, hem - P[:, 1], 0.012)
             d = smin(d, skirt, 0.05)
             # mandarin collar
@@ -848,7 +858,7 @@ class Character:
             c[back] = hexc("#0f7a4a")
             flag[back] = 0
             return c, 0.6, flag
-        self.add("vest", vest, vest_paint)
+        self.add("vest", vest, vest_paint, "torso")
         self.g_helmet()
         self.g_hair(self.p["hair"], self.p["hair_col"])
         self.g_beard(self.p["beard"], self.p["beard_col"])
@@ -979,8 +989,10 @@ def max_(a, b):
 
 # ----------------------------------------------------------------------------- meshing
 def evaluate_grid(ch, h=0.003, coarse=4):
-    lo = np.array([-0.46, -0.012, -0.26])
-    hi = np.array([0.46, 2.0, 0.27])
+    # the grid must enclose every layer: the ghutra / shemagh drape hangs back to z ≈ -0.29 and a
+    # bound of -0.26 left the back of the cloth open (a hole at the shoulder blades)
+    lo = np.array([-0.46, -0.012, -0.34])
+    hi = np.array([0.46, 2.0, 0.31])
     hc = h * coarse
     nc = np.ceil((hi - lo) / hc).astype(int) + 1
     gx = [lo[i] + np.arange(nc[i]) * hc for i in range(3)]
@@ -1111,16 +1123,25 @@ def special_weights(kind, P, Wb):
     x = P[:, 0]
     if kind == "head":
         W[:, BI["head"]] = 1
+    elif kind == "torso":
+        # garments that are worn on the trunk only (sleeveless vest, lanyard, badge): no arm influence,
+        # otherwise their shoulder/armhole area rides up with a raised arm
+        arm = [BI[b] for b in ("upperarm.L", "forearm.L", "hand.L", "upperarm.R", "forearm.R", "hand.R")]
+        W = Wb.copy()
+        s = W[:, arm].sum(1)
+        W[:, arm] = 0
+        W[:, BI["chest"]] += s
     elif kind == "drape":
+        # head cloth: the crown follows the head; everything below it uses the body weights of the
+        # garment underneath, so cloth and robe move together and the shoulders never pierce the cloth
         h = sstep(1.42, 1.66, y)
-        W[:, BI["head"]] = h * 0.85
-        W[:, BI["neck"]] = h * 0.15
-        W[:, BI["chest"]] = 1 - h
+        W = Wb * (1 - h)[:, None]
+        W[:, BI["head"]] += h * 0.85
+        W[:, BI["neck"]] += h * 0.15
     elif kind == "hijab":
         h = sstep(1.5, 1.66, y)
-        W[:, BI["head"]] = h
-        W[:, BI["neck"]] = (1 - h) * sstep(1.38, 1.5, y)
-        W[:, BI["chest"]] = (1 - h) * (1 - sstep(1.38, 1.5, y))
+        W = Wb * (1 - h)[:, None]
+        W[:, BI["head"]] += h
     elif kind == "skirt":
         # above the waist: follow the body; the skirt is shared between the hips and the thighs/shins
         below = sstep(1.0, 0.86, y)
@@ -1137,6 +1158,28 @@ def special_weights(kind, P, Wb):
         armish = (Wb[:, [BI[b] for b in ("upperarm.L", "forearm.L", "hand.L", "upperarm.R", "forearm.R", "hand.R")]].sum(1) > 0.5)
         mix = below * (~armish)
         W = Wb * (1 - mix[:, None]) + Wk * mix[:, None]
+    return W
+
+
+def smooth_rule_borders(W, Fc, vtop, rules, rings=4, iters=14):
+    """Where a weight rule changes (vest → sleeve, hair → neck, robe → sleeve…) the weights jump between
+    neighbouring vertices, so the triangles across the border stretch into thin streaks when a joint
+    bends. Diffuse the weights over a band a few rings wide on each side of such borders."""
+    import scipy.sparse as sp
+    rid = np.array([0 if r is None else hash(r) % 997 + 1 for r in rules])[vtop]
+    n = len(W)
+    e = np.concatenate([Fc[:, [0, 1]], Fc[:, [1, 2]], Fc[:, [2, 0]]])
+    A = sp.coo_matrix((np.ones(len(e) * 2), (np.concatenate([e[:, 0], e[:, 1]]), np.concatenate([e[:, 1], e[:, 0]]))), shape=(n, n)).tocsr()
+    A.data[:] = 1.0
+    diff = rid[e[:, 0]] != rid[e[:, 1]]
+    band = np.zeros(n, bool)
+    band[e[diff].reshape(-1)] = True
+    for _ in range(rings):
+        band = band | (A @ band.astype(float) > 0)
+    deg = np.asarray(A.sum(1)).ravel()
+    Ab = A[band]
+    for _ in range(iters):
+        W[band] = 0.5 * W[band] + 0.5 * (Ab @ W) / deg[band][:, None]
     return W
 
 
@@ -1258,8 +1301,32 @@ def build(ch, out_path, h=0.003):
         if rule is None:
             continue
         m = vtop == li
-        if m.any():
-            W[m] = special_weights(rule, V[m], Wb[m])
+        if not m.any():
+            continue
+        Wsrc = Wb[m]
+        if rule in ("drape", "hijab") and "robe" in names:
+            # weight transfer: cloth lying on the robe takes the body weights of the robe surface right
+            # under it (projected along the robe SDF gradient), so both deform identically
+            rf = ch.layers[names.index("robe")][1]
+            Pm = V[m]
+            ch._cache = {}
+            d0 = rf(Pm)
+            g = np.zeros_like(Pm)
+            for ax in range(3):
+                e = np.zeros(3)
+                e[ax] = 0.002
+                ch._cache = {}
+                a = rf(Pm + e)
+                ch._cache = {}
+                b = rf(Pm - e)
+                g[:, ax] = (a - b) / 0.004
+            g /= np.maximum(np.linalg.norm(g, axis=1, keepdims=True), 1e-6)
+            Pp = Pm - g * np.clip(d0, 0, 0.08)[:, None]
+            ch._cache = {}
+            Wsrc = body_weights(ch, Pp)
+            ch._cache = {}
+        W[m] = special_weights(rule, V[m], Wsrc)
+    W = smooth_rule_borders(W, Fc, vtop, [l[3] for l in ch.layers])
     bones, weights = top4(W)
 
     # eyeballs: separate, finely tessellated, rigid on the head

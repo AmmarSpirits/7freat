@@ -20,6 +20,7 @@ The game has also been rebuilt as a native Godot 4 project set in modern-day Riy
   - `--hqonly` runs just the headquarters sequence.
   - Prints `[PASS]`/`[FAIL]` lines and exits with the number of failures.
   - `-- --autotest --perf` measures the frame rate while driving.
+  - `-- --autotest --envshots --shots=DIR` takes a free-camera screenshot tour of the HQ rooms, the plaza and the city's planted areas; `--charshots` takes in-game character pose shots.
 
 ### What's in it
 - **Municipality headquarters (الأمانة):** every shift starts at your desk inside a two-storey government building next to the depot. All of it can be walked through.

@@ -74,11 +74,36 @@ func _ready() -> void:
 	shots.append(["anim_dig", p0 + Vector3(2.0, 1.4, 2.0), p0 + Vector3(0, 0.8, 0), {"rig": e0, "action": "dig", "tool": "shovel"}])
 	shots.append(["anim_swing", p0 + Vector3(2.0, 1.4, 2.0), p0 + Vector3(0, 1.0, 0), {"rig": e0, "action": "swing", "tool": "pickaxe"}])
 	shots.append(["anim_twist", p0 + Vector3(2.0, 1.3, 2.0), p0 + Vector3(0, 0.7, 0), {"rig": e0, "action": "twist", "tool": "wrench", "gloves": true}])
+	# game-distance views (LODs active)
+	for a in ["wave", "climb", "swing", "hands"]:
+		var o2 := {"rig": e0, "action": a, "tool": "pickaxe" if a == "swing" else ""}
+		shots.append(["far_" + a, p0 + Vector3(2.2, 2.6, 4.2), p0 + Vector3(0, 1.1, 0), o2])
+	for a in ["hands", "twist", "wave"]:
+		var og := {"rig": e0, "action": a, "tool": "wrench" if a == "twist" else "", "gloves": true}
+		shots.append(["glove_" + a, p0 + Vector3(0.9, 1.5, 1.5), p0 + Vector3(0, 1.2, 0), og])
+	# close-ups of arm-raising actions (clothing / skin colour consistency)
+	for a in [["climb", ""], ["wave", ""], ["phone", ""], ["swing", "pickaxe"], ["jack", "jackhammer"], ["weld", "welder"], ["hands", ""], ["place", ""]]:
+		var o := {"rig": e0, "action": a[0], "tool": a[1]}
+		shots.append(["arm_" + a[0] + "_f", p0 + Vector3(0.9, 1.5, 1.5), p0 + Vector3(0, 1.25, 0), o])
+		shots.append(["arm_" + a[0] + "_b", p0 + Vector3(-1.1, 1.6, -1.3), p0 + Vector3(0, 1.25, 0), o])
+	# every character with both arms raised, front and back (clothing must follow the arms)
+	for n in list:
+		var pn: Vector3 = rigs[n].position
+		shots.append([n + "_climb_b", pn + Vector3(-1.1, 1.6, -1.6), pn + Vector3(0, 1.2, 0), {"rig": n, "action": "climb"}])
+		shots.append([n + "_wave_f", pn + Vector3(1.0, 1.5, 1.7), pn + Vector3(0, 1.25, 0), {"rig": n, "action": "wave"}])
+		shots.append([n + "_phone_b", pn + Vector3(-0.9, 1.6, -1.5), pn + Vector3(0, 1.3, 0), {"rig": n, "action": "phone"}])
+		shots.append([n + "_talk_b", pn + Vector3(0.9, 1.6, -1.5), pn + Vector3(0, 1.3, 0), {"rig": n, "action": "talk"}])
+		shots.append([n + "_hands_f", pn + Vector3(0.6, 1.6, 1.6), pn + Vector3(0, 1.3, 0), {"rig": n, "action": "hands"}])
+		shots.append([n + "_walk_s", pn + Vector3(1.6, 1.0, 0.4), pn + Vector3(0, 0.85, 0), {"rig": n, "speed": 1.6}])
 	if rigs.size() > 1:
 		var e1: String = list[min(8, list.size() - 1)]
 		var p1: Vector3 = rigs[e1].position
 		shots.append(["anim_walk_robe", p1 + Vector3(2.4, 1.2, 1.2), p1 + Vector3(0, 0.95, 0), {"rig": e1, "speed": 1.6}])
 		shots.append(["anim_talk_robe", p1 + Vector3(1.6, 1.4, 2.2), p1 + Vector3(0, 1.1, 0), {"rig": e1, "action": "talk"}])
+
+func _enter_tree() -> void:
+	if "--nolod" in OS.get_cmdline_user_args():
+		get_viewport().mesh_lod_threshold = 0.0
 
 func _process(dt: float) -> void:
 	t += dt

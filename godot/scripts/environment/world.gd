@@ -407,12 +407,35 @@ func _lot_wall(B: MeshBatch, x0: float, z0: float, x1: float, z1: float, col: Co
 	else:
 		seg.call(x1, z0, x1, z1)
 
+## Planting bed for a street / garden tree: an octagonal stone curb, a mulch disc slightly below the curb
+## top, a root flare and low ground-cover tufts, so the trunk never pierces bare paving or floats on it.
+func tree_bed(B: MeshBatch, x: float, z: float, r := 1.1, base := 0.156) -> float:
+	var curb_h := 0.16
+	var seg := 8
+	var side := 2.0 * r * tan(PI / seg)
+	for k in seg:
+		var a := (k + 0.5) * TAU / seg
+		B.box(M.concrete, Vector3(x + cos(a) * r, base + curb_h / 2 - 0.02, z + sin(a) * r), Vector3(0.16, curb_h + 0.04, side + 0.1), Color("#d6d0c4"), -a)
+	var soil := base + curb_h - 0.05
+	B.add_mesh(U.cyl(r - 0.06, r - 0.06, soil - base + 0.02, seg * 2), M.plain, Transform3D(Basis.IDENTITY, Vector3(x, (soil + base) / 2 - 0.01, z)), Color("#5a4130"))
+	for i in 7:
+		var a := i * 2.4 + x
+		var d := rnd.rr(0.45, r - 0.25)
+		var sz := rnd.rr(0.16, 0.26)
+		B.add_mesh(U.sphere(sz, 8, 5), M.plain, Transform3D(Basis.IDENTITY.scaled(Vector3(1.2, 0.6, 1.2)), Vector3(x + cos(a) * d, soil + sz * 0.35, z + sin(a) * d)), Color("#3f6f2a") if i % 2 else Color("#335f22"))
+	return soil
+
+## palm inside its own planting bed
+func bed_palm(B: MeshBatch, x: float, z: float, base := 0.156, r := 1.1) -> void:
+	palm(B, x, z, tree_bed(B, x, z, r, base))
+
 func palm(B: MeshBatch, x: float, z: float, base := 0.15) -> void:
 	var h := rnd.rr(5, 8.5)
 	var lean := rnd.rr(-0.06, 0.06)
 	for i in 6:
 		var y := base + (h / 6) * (i + 0.5)
 		B.add_mesh(U.cyl(0.2 - i * 0.015, 0.24 - i * 0.015, h / 6 + 0.02, 7), M.plain, Transform3D(Basis.IDENTITY, Vector3(x + lean * y, y, z)), Color("#7b5a3a") if i % 2 else Color("#6d4f33"))
+	B.add_mesh(U.cyl(0.24, 0.36, 0.3, 9), M.plain, Transform3D(Basis.IDENTITY, Vector3(x, base + 0.12, z)), Color("#6d4f33"))
 	var leaf := BoxMesh.new()
 	leaf.size = Vector3(0.55, 0.05, 3.2)
 	var top := Vector3(x + lean * (base + h), base + h, z)
@@ -461,7 +484,7 @@ func _build_block(b: Dictionary) -> void:
 				_lot_wall(B, lx - 11, lz - 11, lx + 11, lz + 11, Color("#e7d8bf"), "n" if q[1] < 0 else "s")
 				_villa(B, lx + rnd.rr(-1, 1), lz + rnd.rr(-1, 1), rnd.rr(11, 14), rnd.rr(10, 13), rnd.rr(6.5, 8.5), col, PI if q[1] < 0 else 0.0)
 				if rnd.next() < 0.85:
-					palm(B, lx + q[0] * 8, lz - q[1] * 8)
+					bed_palm(B, lx + q[0] * 8, lz - q[1] * 8)
 				# parked family SUV by the gate
 				if rnd.next() < 0.55:
 					var gzz: float = lz + (-12.6 if q[1] < 0 else 12.6)
@@ -489,7 +512,7 @@ func _build_block(b: Dictionary) -> void:
 						var nm: Array = names[(b.i + b.j) % names.size()]
 						sign_board(Vector3(x, h + 3.6, z + d / 2 - 1), 0.0, 10, 3.2, nm[0], nm[1], Color("#0d2b3e"), Color("#e9f2f7"))
 			for i in 6:
-				palm(B, cx - 24 + i * 9.6, cz + 25)
+				bed_palm(B, cx - 22 + i * 8.8, cz + 22.3, 0.156, 1.0)
 		"shops":
 			lot.call(Color("#d3c6ae"), M.concrete)
 			for side in [-1, 1]:
@@ -509,8 +532,12 @@ func _build_block(b: Dictionary) -> void:
 			_mosque(B, cx, cz)
 		"park":
 			B.quad_y(M.grass, cx - (S - 7) / 2, cz - (S - 7) / 2, cx + (S - 7) / 2, cz + (S - 7) / 2, 0.157, Color.WHITE, 4.0)
+			var bands := [[5.0, 7.4], [11.0, 13.6], [19.0, 22.0]]
 			for i in 16:
-				palm(B, cx + rnd.rr(-22, 22), cz + rnd.rr(-22, 22))
+				var bd: Array = bands[i % 3] if i < 14 else bands[2]
+				var a := i * 2.399 + rnd.rr(-0.2, 0.2)
+				var rr := rnd.rr(bd[0], bd[1])
+				bed_palm(B, cx + cos(a) * rr, cz + sin(a) * rr, 0.157, 0.95)
 			for i in 6:
 				var ang := (i / 6.0) * TAU
 				B.box(M.plain, Vector3(cx + cos(ang) * 9, 0.6, cz + sin(ang) * 9), Vector3(2.2, 0.15, 0.7), Color("#7b5a3a"), -ang)
@@ -652,7 +679,7 @@ func _mosque(B: MeshBatch, cx: float, cz: float) -> void:
 	add_box(cx - 11, cz - 11, cx + 11, cz + 11, 20)
 	add_box(mx - 1.8, mz - 1.8, mx + 1.8, mz + 1.8, 36)
 	for i in 8:
-		palm(B, cx - 22 + (i % 4) * 14.6, cz + (-22 if i < 4 else 22))
+		bed_palm(B, cx - 22 + (i % 4) * 14.6, cz + (-22 if i < 4 else 22))
 	sign_board(Vector3(cx, 8.5, cz + 11.1), 0.0, 7, 2.2, "جامع العليا", "OLAYA MOSQUE", Color("#f4efe4"), Color("#1f6b4f"), false)
 
 func _depot(B: MeshBatch, cx: float, cz: float) -> void:

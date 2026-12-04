@@ -48,7 +48,14 @@ func update_title(dt: float) -> void:
 	cam.global_position = Vector3(cos(_title_a) * 150, 62, sin(_title_a) * 150)
 	cam.look_at(Vector3(0, 10, 0))
 
+var free_cam = null   # dev: [position, look_at] overrides the follow camera (screenshot tours)
+
 func update(dt: float) -> void:
+	if free_cam != null:
+		cam.global_position = free_cam[0]
+		cam.look_at(free_cam[1])
+		dir = (free_cam[1] - free_cam[0]).normalized()
+		return
 	var P: Player = Game.player
 	var T = Game.truck
 	last_mouse += dt

@@ -84,6 +84,14 @@ func _run() -> void:
 	main.start_game(true)
 	P = main.player
 	check("New career starts in the morning at the HQ", Game.S.clock < 9 * 60, U.clock(Game.S.clock))
+	if "--envshots" in OS.get_cmdline_user_args():
+		await env_shots()
+		get_tree().quit(0)
+		return
+	if "--charshots" in OS.get_cmdline_user_args():
+		await char_shots()
+		get_tree().quit(0)
+		return
 	if "--perf" in OS.get_cmdline_user_args():
 		await perf_test()
 		get_tree().quit(0)
@@ -832,3 +840,86 @@ func perf_test() -> void:
 		fn += 1
 	print("[PERF] HQ lobby: %.1f fps average over 6 s on foot, worst frame %.1f ms, draw calls %d, primitives %d" % [fn / 6.0, worst2,
 		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)])
+
+
+## In-game screenshots of the engineer in tool poses, front and back, under real lighting.
+func char_shots() -> void:
+	var H: HQ = main.world.hq
+	main.cam.zoom = 0.85
+	var spot := H.wp(-12.0, 0.17, 29.0)
+	P.place_at(spot, 0.3)
+	P.rig.visible = false
+	var r := HumanRig.new("engineer", "engineer")
+	main.add_child(r)
+	r.global_position = Vector3(spot.x, 0.155, spot.z)
+	r.rotation.y = 0.3
+	var pos_arr := [["idle", ""], ["swing", "pickaxe"], ["dig", "shovel"], ["jack", "jackhammer"], ["measure", "tape"], ["hands", ""], ["weld", "welder"], ["climb", ""], ["wave", ""], ["place", ""]]
+	if "--gloves" in OS.get_cmdline_user_args():
+		r.set_gloves(true)
+	for tm in [["noon", 12 * 60]]:
+		Game.S.clock = tm[1]
+		for a in pos_arr:
+			r.hold(a[1])
+			for side in [["f", 0.0], ["b", PI]]:
+				main.cam.yaw = 0.3 + side[1] + 0.35
+				main.cam.pitch = 0.12
+				main.cam.last_mouse = 0.0
+				for k in 70:
+					r.set_action(a[0] if a[0] != "idle" else "", 1.0 / 60.0)
+					r.set_locomotion(0, 0, 0, 1.0 / 60.0)
+					await frames(1)
+				await shot("ch_%s_%s_%s" % [tm[0], a[0], side[0]])
+	r.queue_free()
+
+
+## Free-camera screenshot tour of the HQ interior and grounds (furniture contact, landscaping).
+## Each view: [name, camera local x, y-above-floor, z, look local x, y, z, floor]
+func env_shots() -> void:
+	var H: HQ = main.world.hq
+	Game.S.clock = 11 * 60
+	P.place_at(H.wp(0, HQ.F0 + 0.05, 9.0), PI)
+	main.hud.hud_layer.visible = false
+	var f0 := HQ.F0
+	var f1 := HQ.F1
+	var views := [
+		["e01_eng_office", -11.6, 1.3, 9.8, -14.5, 0.5, 7.2, f1],
+		["e02_eng_chair_low", -13.0, 0.45, 9.6, -14.5, 0.3, 8.0, f1],
+		["e03_meeting", -7.0, 1.5, -2.6, -12.0, 0.4, -6.5, f1],
+		["e04_meeting_low", -10.0, 0.5, -4.2, -12.0, 0.3, -6.5, f1],
+		["e05_open_office", 6.8, 1.5, 9.8, 11.0, 0.5, 2.0, f0],
+		["e06_open_office_low", 9.0, 0.5, 5.0, 9.5, 0.3, 3.2, f0],
+		["e07_reception", 0.0, 1.5, 7.5, 0.0, 0.8, 2.5, f0],
+		["e08_waiting", 1.0, 1.0, 6.0, 4.5, 0.4, 8.5, f0],
+		["e09_lounge", -6.6, 1.5, 2.0, -8.5, 0.4, 7.0, f1],
+		["e10_planning", 7.0, 1.5, 10.2, 11.0, 0.5, 4.0, f1],
+		["e11_security", -7.0, 1.5, 9.8, -12.0, 0.5, 6.5, f0],
+		["e12_director", 13.6, 1.4, -5.6, 16.0, 0.5, -8.5, f1],
+		["e13_gallery", 4.5, 1.6, -1.0, -3.0, 0.6, -6.0, f1],
+		["e14_restroom", -9.0, 1.5, -2.6, -9.0, 0.6, -9.5, f0],
+	]
+	for v in views:
+		var fl: float = v[7]
+		main.cam.free_cam = [H.wp(v[1], fl + v[2], v[3]), H.wp(v[4], fl + v[5], v[6])]
+		await wait(0.6)
+		await shot(v[0])
+	# grounds
+	var outs := [
+		["o01_plaza", Vector3(H.cx - 4, 1.7, H.cz + 14), Vector3(H.cx - 4, 1.0, H.cz - 4)],
+		["o02_planter", Vector3(H.cx + 11, 1.6, H.cz + 7.5), Vector3(H.cx + 8, 0.3, H.cz + 3.5)],
+		["o11_mosque_bed", Vector3(-18.5, 1.5, 25.5), Vector3(-22, 0.2, 22)],
+		["o12_lawn_edge", Vector3(H.cx + 17.5, 1.4, H.cz - 0.5), Vector3(H.cx + 21, 0.0, H.cz - 7)],
+		["o13_res_bed", Vector3(-17.5, 1.5, -141.5), Vector3(-20.5, 0.2, -144.5)],
+		["o03_lawn_west", Vector3(H.cx - 18, 1.7, H.cz + 2), Vector3(H.cx - 25, 0.3, H.cz - 12)],
+		["o04_lawn_east", Vector3(H.cx + 12, 1.7, H.cz + 2), Vector3(H.cx + 21, 0.3, H.cz - 12)],
+		["o05_street", Vector3(H.cx + 20, 1.7, H.cz + 33), Vector3(H.cx - 5, 1.0, H.cz + 26)],
+		["o06_gate", Vector3(H.cx - 20, 1.7, H.cz + 16), Vector3(H.cx - 30, 1.0, H.cz + 16)],
+		["o07_depot", Vector3(-140 + 20, 1.7, -140 + 20), Vector3(-140, 1.0, -140)],
+		["o08_park", Vector3(105 + 20, 1.7, -140 + 24), Vector3(105, 0.5, -140)],
+		["o09_street_res", Vector3(-35 + 9, 1.7, 0), Vector3(-35 - 20, 1.0, 10)],
+		["o10_mosque", Vector3(0 + 22, 1.7, 0 + 26), Vector3(0, 2.0, 0)],
+	]
+	for v in outs:
+		main.cam.free_cam = [v[1], v[2]]
+		await wait(0.6)
+		await shot(v[0])
+	main.cam.free_cam = null

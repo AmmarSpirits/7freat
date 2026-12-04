@@ -43,6 +43,7 @@ var barrier: Node3D
 var barrier_t := 0.0
 var gate := Vector3.ZERO
 var tex := {}
+var windows: Array = []    # [axis, c, out_sign, a0, a1, y0, y1] for blinds
 
 # ------------------------------------------------------------------ helpers (local → world)
 func wp(x: float, y: float, z: float) -> Vector3:
@@ -141,6 +142,7 @@ func ext_wall(axis: String, c: float, out_sign: float, a0: float, a1: float, y0:
 					blocked = true
 			if not blocked:
 				holes.append([m - ww / 2, m + ww / 2, y0 + sill, y0 + head, "win"])
+				windows.append([axis, c, out_sign, m - ww / 2, m + ww / 2, y0 + sill, y0 + head])
 	var co := c + out_sign * 0.08
 	var ci := c - out_sign * 0.1
 	wall(BX, M.cladding, Color("#e8dcc4"), axis, co, a0, a1, y0, y1, 0.17, holes, true, true, Vector2(2.5, 2.5))
@@ -304,6 +306,11 @@ func _materials() -> void:
 	tex.plan = _plan_tex()
 	tex.slide = _slide_tex()
 	tex.info = _info_tex()
+	for k in ["dunes", "skyline", "najdi", "pattern", "palms"]:
+		M["art_" + k] = _paper_mat(_art_tex(k))
+	M.blind = _blind_mat()
+	M.cork = _noise_mat(Color("#b98d5e"), 0.95)
+	M.marble_dk = _tile_mat(Color("#6b5a48"), Color("#5a4b3c"), 0.18, 48)
 	M.screen = _emit_mat(tex.screen, 0.9)
 	M.map = _paper_mat(tex.map)
 	M.plan = _paper_mat(tex.plan)
@@ -469,6 +476,8 @@ func build(world, bcx: float, bcz: float) -> void:
 	_stairs()
 	_lift()
 	_roof()
+	_decor()
+	_interior_light()
 	_people()
 	BX.build(self, true, "HQExterior")
 	BI.build(self, true, "HQInterior")
@@ -477,12 +486,14 @@ func build(world, bcx: float, bcz: float) -> void:
 func _shell() -> void:
 	# ground floor slab (sits on the raised block) and its collider
 	coll(-HX, -HZ, HX, HZ, 0.0, F0)
-	bx(BX, M.cladding, 0, 0.3, 0, HX * 2 + 0.4, 0.6, HZ * 2 + 0.4, Color("#bfae8e"), Vector2(2.5, 2.5))   # plinth
+	# plinth / base course: stops just under the finished ground-floor level (it used to rise 0.43 m
+	# above it, swallowing the floor finishes, chair legs and sofa bases on the whole ground floor)
+	bx(BX, M.cladding, 0, (F0 - 0.004) / 2, 0, HX * 2 + 0.4, F0 - 0.004, HZ * 2 + 0.4, Color("#bfae8e"), Vector2(2.5, 2.5))
 	# --- exterior walls, ground floor
 	var gx_parts := [-12.0, -6.0, 6.0]     # partitions meeting the front/back walls (west wing rooms, lobby, east office)
 	ext_wall("x", HZ, 1, -HX, -6.0, F0, F1, [-11.0], 0.9, 3.4)
 	ext_wall("x", HZ, 1, 6.0, HX, F0, F1, [], 0.9, 3.4)
-	ext_wall("x", -HZ, -1, -HX, HX, F0, F1, [-12.0, -6.0, 6.0, 13.0], 1.6, 3.4, [], [[1.6, 5.0]])
+	ext_wall("x", -HZ, -1, -HX, HX, F0, F1, [-12.0, -6.0, 6.0, 13.0], 1.6, 3.4, [], [[-6.0, 6.0]])
 	ext_wall("z", -HX, -1, -HZ, HZ, F0, F1, [-2.0, 1.0], 1.0, 3.4)
 	ext_wall("z", HX, 1, -HZ, HZ, F0, F1, [-5.0], 0.9, 3.4)
 	# --- first floor: ribbon windows behind vertical sun fins
@@ -598,7 +609,7 @@ func _lobby() -> void:
 	Furniture.water_cooler(BI, M, wp(5.6, y, 4.2), -PI / 2)
 	coll(5.4, 4.0, 5.8, 4.4, y, y + 1.4)
 	# information screens on the back wall of the atrium + queue display
-	var sx := wp(-2.2, y + 3.0, -HZ + 0.18)
+	var sx := wp(-2.2, y + 3.0, -HZ + 0.3)
 	Furniture.screen_tv(BI, M, sx, 0.0, 2.6, 1.45, M.info)
 	var t1: Label3D = W._label("مرحباً بكم في أمانة منطقة الرياض", sx + Vector3(0, 0.38, 0.05), 0.0, 64, Color.WHITE, Color(0, 0, 0, 0), self)
 	t1.pixel_size = 0.0034
@@ -1000,15 +1011,48 @@ func _site() -> void:
 			x += 2.8
 	for k in 8:
 		B.box(M.mark, Vector3(cx - 22.0 + k * 6.0, y + 0.008, cz + 16.0), Vector3(2.6, 0.01, 0.15), Color("#f4f4f2"))
-	# planters with palms along the plaza
+	# raised planters along the plaza: hollow stone walls with a coping, soil set 8 cm below the coping,
+	# low shrubs around the palm's root flare (was: a solid block with a grass sheet laid on top)
 	for px in [-24.0, -16.0, 8.0, 16.0, 24.0]:
-		B.box(M.cladding, Vector3(cx + px, y + 0.25, cz + 3.5), Vector3(3.0, 0.5, 2.0), Color("#d9cbb0"), 0.0, Vector2(2.5, 2.5))
-		B.quad_y(M.grass, cx + px - 1.35, cz + 3.5 - 0.85, cx + px + 1.35, cz + 3.5 + 0.85, y + 0.51, Color.WHITE, 2.0)
-		W.palm(B, cx + px, cz + 3.5, y + 0.5)
-		W.add_box(cx + px - 1.5, cz + 2.5, cx + px + 1.5, cz + 4.5, y + 0.5)
-	# lawn strips along the sides of the building
+		var pc := Vector3(cx + px, y, cz + 3.5)
+		for e in [[0.0, -0.92, 3.0, 0.16], [0.0, 0.92, 3.0, 0.16], [-1.42, 0.0, 0.16, 2.0], [1.42, 0.0, 0.16, 2.0]]:
+			B.box(M.cladding, pc + Vector3(e[0], 0.24, e[1]), Vector3(e[2], 0.48, e[3]), Color("#d9cbb0"), 0.0, Vector2(2.5, 2.5))
+		for e in [[0.0, -0.92, 3.12, 0.24], [0.0, 0.92, 3.12, 0.24], [-1.42, 0.0, 0.24, 2.08], [1.42, 0.0, 0.24, 2.08]]:
+			B.box(M.stone_top, pc + Vector3(e[0], 0.5, e[1]), Vector3(e[2], 0.05, e[3]), Color("#e6dccb"))
+		B.box(M.plain, pc + Vector3(0, 0.21, 0), Vector3(2.7, 0.42, 1.7), Color("#4e3a2b"))
+		var rs := U.Seeded.new(int(px * 3 + 50))
+		for i in 9:
+			var sxp := rs.rr(-1.1, 1.1)
+			var szp := rs.rr(-0.6, 0.6)
+			if absf(sxp) < 0.45 and absf(szp) < 0.4:
+				sxp += 0.6 * signf(sxp + 0.01)
+			var sr := rs.rr(0.2, 0.32)
+			B.add_mesh(Furniture.sph(sr, 10), M.leaf, Transform3D(Basis.IDENTITY.scaled(Vector3(1.15, 0.75, 1.15)), pc + Vector3(sxp, 0.42 + sr * 0.5, szp)), Color("#3a6e2a") if i % 2 else Color("#4a7d33"))
+		W.palm(B, cx + px, cz + 3.5, y + 0.42)
+		W.add_box(cx + px - 1.5, cz + 2.5, cx + px + 1.5, cz + 4.5, y + 0.53)
+	# lawns along the sides of the building: concrete edging kerb, lawn set flush inside, a soil strip
+	# along the building wall, shrub rows and two palms in beds, kept clear of the side paths
 	for gx in [[cx - 27.5, cx - 22.6], [cx + 14.6, cx + 27.5]]:
-		B.quad_y(M.grass, gx[0], cz - 26.5, gx[1], cz - 3.0, y + 0.01, Color.WHITE, 2.0)
+		var x0: float = gx[0] + 0.12
+		var x1: float = gx[1] - 0.12
+		var z0 := cz - 26.4
+		var z1 := cz - 3.12
+		B.quad_y(M.grass, x0, z0, x1, z1, y + 0.03, Color.WHITE, 2.0)
+		for e in [[(x0 + x1) / 2, z0 - 0.06, x1 - x0 + 0.24, 0.12], [(x0 + x1) / 2, z1 + 0.06, x1 - x0 + 0.24, 0.12], [x0 - 0.06, (z0 + z1) / 2, 0.12, z1 - z0], [x1 + 0.06, (z0 + z1) / 2, 0.12, z1 - z0]]:
+			B.box(W.M.concrete, Vector3(e[0], y + 0.05, e[1]), Vector3(e[2], 0.1, e[3]), Color("#d6d0c4"))
+		var inner: float = x1 if gx[0] < cx else x0
+		var sgn := -1.0 if gx[0] < cx else 1.0
+		B.quad_y(M.plain, minf(inner, inner + sgn * 0.9), z0, maxf(inner, inner + sgn * 0.9), z1, y + 0.033, Color("#5a4130"), 2.0)
+		var rs := U.Seeded.new(int(gx[0]))
+		var zz := z0 + 0.6
+		while zz < z1 - 0.5:
+			var sr := rs.rr(0.28, 0.4)
+			B.add_mesh(Furniture.sph(sr, 10), M.leaf, Transform3D(Basis.IDENTITY.scaled(Vector3(1.1, 0.8, 1.1)), Vector3(inner + sgn * 0.45, y + 0.03 + sr * 0.6, zz)), Color("#3a6e2a") if int(zz) % 2 else Color("#457a30"))
+			zz += 0.85
+		var mx: float = (x0 + x1) / 2 - sgn * 0.4
+		for pz in [cz - 21.0, cz - 10.0]:
+			W.palm(B, mx, pz, y + 0.03)
+			W.add_cyl(mx, pz, 0.3, 4)
 	# flag poles
 	for i in 3:
 		var fx := cx - 20.0 + i * 2.2
@@ -1155,7 +1199,7 @@ func _people() -> void:
 		"Engineer! Good. King Abdullah Road can't wait — get your truck and go.",
 		"Grade S on every job and I'll put you up for promotion."])
 	mgr.set_path([wp(14.5, y0, -6.4), wp(16.8, y0, -6.4), wp(16.8, y0, -9.8), wp(14.5, y0, -9.8)], [2.0, 3.0, 2.0, 3.0], 0.55)
-	npc.call("citizen_elder", "desk", wp(4.25, y0, 7.3), -PI / 2, "Visitor", [
+	npc.call("citizen_elder", "desk", wp(4.6, y0 + 0.02, 7.3), -PI / 2, "Visitor", [
 		"I am waiting to complain about the hole on my street. Third time this month!"])
 	var vis: OfficeNPC = npc.call("citizen_young", "walk", wp(-1.0, y0, 8.5), PI, "Visitor", [
 		"Is this where I report a water leak?"])
@@ -1236,3 +1280,240 @@ func options(pp: Vector3) -> Array:
 	if elevator.inside(pp) and elevator.state == "idle":
 		out.append({"d": 0.5, "label": "Ride the lift", "act": "lift"})
 	return out
+
+
+# ------------------------------------------------------------------ interior finish: art, clocks, blinds, inlays
+## generated wall art (no real logos or photographs): dunes, a city skyline, Najdi mud architecture,
+## an eight-point geometric pattern and a palm grove — framed prints for offices and corridors
+func _art_tex(kind: String) -> Texture2D:
+	var w := 192
+	var h := 144
+	var img := Image.create(w, h, true, Image.FORMAT_RGB8)
+	var r := U.Seeded.new(kind.length() * 7)
+	match kind:
+		"dunes":
+			for y in h:
+				for x in w:
+					var sky := Color("#f3d9a8").lerp(Color("#e9a865"), float(y) / h)
+					img.set_pixel(x, y, sky)
+			for layer in 4:
+				var base := 70 + layer * 20
+				var col := Color("#d9a066").darkened(layer * 0.12)
+				for x in w:
+					var top := base + int(10 * sin(x * 0.035 + layer * 1.7) + 6 * sin(x * 0.09 + layer))
+					for y in range(clampi(top, 0, h), h):
+						img.set_pixel(x, y, col.lerp(col.darkened(0.2), float(y - top) / 40.0))
+			_rect(img, 150, 24, 14, 14, Color("#fff3d6"))
+		"skyline":
+			for y in h:
+				for x in w:
+					img.set_pixel(x, y, Color("#2b3a55").lerp(Color("#e8956a"), float(y) / h))
+			for i in 16:
+				var bw := int(r.rr(8, 18))
+				var bh := int(r.rr(20, 70))
+				var bx0 := int(r.rr(0, w - bw))
+				_rect(img, bx0, h - 30 - bh, bw, bh + 30, Color("#1d2433"))
+				for k in 6:
+					_rect(img, bx0 + 2 + (k % 2) * (bw / 2), h - 26 - bh + (k / 2) * 9, 2, 3, Color("#f2c27a"))
+			# two landmark towers (generic shapes)
+			_rect(img, 60, 22, 14, 92, Color("#141a26"))
+			for y in range(8, 22):
+				_rect(img, 67 - (y - 8) / 3, y, 1 + (y - 8) * 2 / 3, 1, Color("#141a26"))
+			_rect(img, 120, 30, 18, 84, Color("#141a26"))
+			_rect(img, 126, 36, 6, 16, Color("#e8956a"))
+			_rect(img, 0, h - 30, w, 30, Color("#11151d"))
+		"najdi":
+			img.fill(Color("#f0e2c4"))
+			_rect(img, 0, 100, w, 44, Color("#d8b98a"))
+			for b in 3:
+				var x0 := 18 + b * 58
+				var top := 40 + (b % 2) * 14
+				_rect(img, x0, top, 50, 100 - top, Color("#c48a55"))
+				for k in 6:
+					var tx := x0 + 2 + k * 8
+					for t in 6:
+						_rect(img, tx + t / 2, top - t, 6 - t, 1, Color("#c48a55"))
+				for k in 3:
+					_rect(img, x0 + 8 + k * 14, top + 14, 5, 5, Color("#5b3b22"))
+					_rect(img, x0 + 8 + k * 14, top + 34, 3, 6, Color("#5b3b22"))
+				_rect(img, x0 + 20, 82, 10, 18, Color("#6b4a2a"))
+		"pattern":
+			img.fill(Color("#0f5a3c"))
+			for y in h:
+				for x in w:
+					var u := fposmod(x, 32.0) - 16.0
+					var v := fposmod(y, 32.0) - 16.0
+					var d1 := maxf(absf(u), absf(v))
+					var d2 := (absf(u) + absf(v)) * 0.7071
+					var d := maxf(d1, d2)
+					if absf(d - 9.0) < 1.2 or absf(d - 13.5) < 0.8:
+						img.set_pixel(x, y, Color("#d9b65c"))
+		"palms":
+			for y in h:
+				for x in w:
+					img.set_pixel(x, y, Color("#bfe1ef").lerp(Color("#f6e7c8"), float(y) / h))
+			_rect(img, 0, 110, w, 34, Color("#d9bf8c"))
+			for i in 5:
+				var px := 20 + i * 38
+				var top := 40 + (i % 2) * 12
+				for y in range(top, 112):
+					_rect(img, px + (y - top) / 20, y, 3, 1, Color("#7b5a3a"))
+				for k in 7:
+					var a := k * 0.9
+					for t in 22:
+						var xx := px + int(cos(a) * t)
+						var yy := top + int(-sin(a) * t * 0.5 + t * t * 0.02)
+						if xx >= 0 and xx < w and yy >= 0 and yy < h:
+							img.set_pixel(xx, yy, Color("#4f7a2e"))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+func _blind_mat() -> StandardMaterial3D:
+	var img := Image.create(8, 64, true, Image.FORMAT_RGB8)
+	for y in 64:
+		var c := Color("#ece6da") if y % 8 < 6 else Color("#b9b1a3")
+		for x in 8:
+			img.set_pixel(x, y, c)
+	img.generate_mipmaps()
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = ImageTexture.create_from_image(img)
+	m.roughness = 0.6
+	m.uv1_scale = Vector3(1, 6, 1)
+	return m
+
+func art(kind: String, x: float, y: float, z: float, ry: float, w := 1.0, h := 0.75) -> void:
+	Furniture.poster(BI, M, M["art_" + kind], wp(x, y, z), ry, w, h, Color("#3b2f25"))
+	# passe-partout
+	var b := Basis(Vector3.UP, ry)
+	BI.box(M.plain, wp(x, y, z) - b * Vector3(0, 0, 0.002), Vector3(w + 0.14, h + 0.14, 0.008), Color("#f4f1ea"), ry)
+
+func clock(x: float, y: float, z: float, ry: float) -> void:
+	var b := Basis(Vector3.UP, ry) * Basis(Vector3.RIGHT, PI / 2)
+	BI.add_mesh(Furniture.cyl(0.2, 0.2, 0.05, 24), M.plain, Transform3D(b, wp(x, y, z)), Color("#2b2f33"))
+	BI.add_mesh(Furniture.cyl(0.18, 0.18, 0.052, 24), M.plain, Transform3D(b, wp(x, y, z) + Basis(Vector3.UP, ry) * Vector3(0, 0, 0.002)), Color("#f7f5f0"))
+	var fwd := Basis(Vector3.UP, ry) * Vector3(0, 0, 0.03)
+	for k in 12:
+		var a := k * TAU / 12
+		var o := Basis(Vector3.UP, ry) * Vector3(sin(a) * 0.15, cos(a) * 0.15, 0)
+		BI.box(M.plain, wp(x, y, z) + o + fwd, Vector3(0.012, 0.03 if k % 3 == 0 else 0.015, 0.004), Color("#2b2f33"), ry, Vector2.ZERO, Basis(Vector3.FORWARD, -a))
+	BI.box(M.plain, wp(x, y, z) + fwd * 1.2 + Basis(Vector3.UP, ry) * Vector3(0.03, 0.04, 0), Vector3(0.012, 0.11, 0.004), Color("#151515"), ry, Vector2.ZERO, Basis(Vector3.FORWARD, -0.6))
+	BI.box(M.plain, wp(x, y, z) + fwd * 1.3 + Basis(Vector3.UP, ry) * Vector3(-0.05, -0.02, 0), Vector3(0.008, 0.14, 0.004), Color("#151515"), ry, Vector2.ZERO, Basis(Vector3.FORWARD, 1.9))
+
+func notice_board(x: float, y: float, z: float, ry: float, w := 1.4, h := 0.9) -> void:
+	var b := Basis(Vector3.UP, ry)
+	BI.box(M.wood, wp(x, y, z), Vector3(w + 0.06, h + 0.06, 0.03), Color("#6d4c35"), ry)
+	BI.box(M.cork, wp(x, y, z) + b * Vector3(0, 0, 0.017), Vector3(w, h, 0.006), Color.WHITE, ry)
+	var r := U.Seeded.new(int(x * 13 + z * 7))
+	for i in 7:
+		var px := r.rr(-w / 2 + 0.15, w / 2 - 0.15)
+		var py := r.rr(-h / 2 + 0.15, h / 2 - 0.15)
+		var col: Color = [Color("#fbfaf6"), Color("#fff5b8"), Color("#dff0e6"), Color("#fbfaf6")][i % 4]
+		BI.box(M.plain, wp(x, y, z) + b * Vector3(px, py, 0.022), Vector3(0.21, 0.28, 0.003), col, ry, Vector2.ZERO, Basis(Vector3.FORWARD, r.rr(-0.08, 0.08)))
+		BI.box(M.plain, wp(x, y, z) + b * Vector3(px, py + 0.12, 0.026), Vector3(0.02, 0.02, 0.006), Color("#d23a2a"), ry)
+
+## framed wall art, clocks, notice boards, blinds, the lobby feature wall and marble inlays
+func _decor() -> void:
+	var y0 := F0
+	var y1 := F1
+	# --- lobby: wood-slat feature wall behind the information screens, marble border + 8-point star inlay
+	var slat := Color("#8a5a36")
+	BI.box(M.wood, wp(-2.0, y0 + 2.1, -HZ + 0.17), Vector3(7.6, 4.0, 0.03), Color("#5e3d24"))
+	var xs := -5.75
+	while xs < 1.75:
+		BI.box(M.wood, wp(xs, y0 + 2.1, -HZ + 0.2), Vector3(0.09, 4.0, 0.05), slat)
+		xs += 0.18
+	BI.box(M.metal, wp(-2.0, y0 + 4.12, -HZ + 0.22), Vector3(7.7, 0.06, 0.08), Color("#2b2f33"))
+	var lg: Label3D = W._label("أمانة منطقة الرياض", wp(-2.2, y0 + 1.25, -HZ + 0.25), 0.0, 90, Color("#f3e7cf"), Color(0, 0, 0, 0), self, W.font_kufi)
+	lg.pixel_size = 0.005
+	_fit(lg, 4.0)
+	for e in [[-5.6, -HZ + 0.6, 5.6, -HZ + 0.85], [-5.6, 10.15, 5.6, 10.4], [-5.6, -HZ + 0.6, -5.35, 10.4], [5.35, -HZ + 0.6, 5.6, 10.4]]:
+		BI.quad_y(M.marble_dk, ox + e[0], oz + e[1], ox + e[2], oz + e[3], y0 + 0.006, Color.WHITE, 1.2)
+	var sc := wp(0.0, y0 + 0.007, 6.6)
+	BI.add_mesh(Furniture.cyl(1.55, 1.55, 0.004, 40), M.marble_dk, Transform3D(Basis.IDENTITY, sc), Color.WHITE)
+	BI.add_mesh(Furniture.cyl(1.4, 1.4, 0.004, 40), M.tile, Transform3D(Basis.IDENTITY, sc + Vector3(0, 0.002, 0)), Color("#f6efe2"))
+	for a in [0.0, PI / 4]:
+		BI.box(M.plain, sc + Vector3(0, 0.004, 0), Vector3(1.75, 0.003, 1.75), Color("#0f7a4a"), a)
+	BI.add_mesh(Furniture.cyl(0.55, 0.55, 0.004, 32), M.tile, Transform3D(Basis.IDENTITY, sc + Vector3(0, 0.006, 0)), Color("#e9dcc3"))
+	# --- framed art & clocks
+	art("dunes", -6.08, y0 + 1.75, 6.5, -PI / 2, 1.3, 0.9)                      # security office
+	clock(-6.09, y0 + 2.7, 3.2, -PI / 2)
+	clock(6.08, y0 + 3.3, -3.0, PI / 2)                                           # open office
+	art("skyline", -10.92, y1 + 1.65, 3.6, PI / 2, 1.5, 1.0)                     # lounge, above the sofa
+	clock(-6.09, y1 + 2.4, 7.2, -PI / 2)
+	notice_board(-6.09, y1 + 1.5, 4.4, -PI / 2)
+	art("najdi", -6.09, y1 + 1.7, -8.8, -PI / 2, 1.2, 0.85)                       # meeting room
+	clock(-6.09, y1 + 2.5, -4.4, -PI / 2)
+	art("pattern", -5.92, y1 + 1.7, -5.2, PI / 2, 1.0, 1.0)                       # gallery
+	art("palms", -5.92, y1 + 1.7, -8.6, PI / 2, 1.3, 0.9)
+	clock(-11.08, y1 + 2.45, 3.2, -PI / 2)                                        # engineer's office
+	art("najdi", -11.08, y1 + 1.7, 9.7, -PI / 2, 0.9, 0.65)
+	# --- blinds on the office windows (not the lobby): partly lowered, varied heights
+	var rr := U.Seeded.new(3)
+	for wv in windows:
+		var axis: String = wv[0]
+		var c: float = wv[1]
+		var o: float = wv[2]
+		var a0: float = wv[3]
+		var a1: float = wv[4]
+		var v0: float = wv[5]
+		var v1: float = wv[6]
+		if axis == "x" and absf(c) > HZ - 0.5 and (a0 + a1) / 2 > -6.0 and (a0 + a1) / 2 < 6.0:
+			continue
+		var drop := (v1 - v0) * rr.rr(0.18, 0.55)
+		var ci := c - o * 0.22
+		var mid := (a0 + a1) / 2
+		var ww := a1 - a0 + 0.08
+		var yc := v1 - drop / 2
+		if axis == "x":
+			BI.box(M.blind, wp(mid, yc, ci), Vector3(ww, drop, 0.012), Color.WHITE)
+			BI.box(M.plain, wp(mid, v1 + 0.03, ci), Vector3(ww + 0.04, 0.06, 0.05), Color("#e6e1d6"))
+		else:
+			BI.box(M.blind, wp(ci, yc, mid), Vector3(0.012, drop, ww), Color.WHITE)
+			BI.box(M.plain, wp(ci, v1 + 0.03, mid), Vector3(0.05, 0.06, ww + 0.04), Color("#e6e1d6"))
+	# --- restrooms: tiled walls to 1.5 m
+	var tl := Color("#eef1f2")
+	var wt := func(axis: String, c: float, a0: float, a1: float, holes: Array) -> void:
+		var cuts := [a0]
+		for h in holes:
+			cuts.append(h[0])
+			cuts.append(h[1])
+		cuts.append(a1)
+		for i in range(0, cuts.size(), 2):
+			var p0: float = cuts[i]
+			var p1: float = cuts[i + 1]
+			if p1 - p0 < 0.05:
+				continue
+			if axis == "x":
+				BI.box(M.wc_tile, wp((p0 + p1) / 2, y0 + 0.75, c), Vector3(p1 - p0, 1.5, 0.012), tl, 0.0, Vector2(p1 - p0, 1.5))
+			else:
+				BI.box(M.wc_tile, wp(c, y0 + 0.75, (p0 + p1) / 2), Vector3(0.012, 1.5, p1 - p0), tl, 0.0, Vector2(p1 - p0, 1.5))
+	wt.call("x", -HZ + 0.162, -HX + 0.16, -12.07, [])
+	wt.call("x", -HZ + 0.162, -11.93, -6.07, [])
+	wt.call("z", -HX + 0.162, -HZ + 0.16, -2.07, [])
+	wt.call("z", -12.077, -HZ + 0.16, -2.07, [])
+	wt.call("z", -11.923, -HZ + 0.16, -2.07, [])
+	wt.call("z", -6.077, -HZ + 0.16, -2.07, [])
+	wt.call("x", -2.077, -HX + 0.16, -12.07, [[-15.6, -14.5]])
+	wt.call("x", -2.077, -11.93, -6.07, [[-9.6, -8.5]])
+	# --- rugs: waiting lounge, director, lounge
+	BI.box(M.fabric, wp(3.4, y0 + 0.008, 8.2), Vector3(3.0, 0.01, 3.4), Color("#7a3b2e"))
+	BI.box(M.fabric, wp(3.4, y0 + 0.011, 8.2), Vector3(2.6, 0.01, 3.0), Color("#a8553f"))
+	BI.box(M.fabric, wp(16.3, y1 + 0.008, -6.0), Vector3(1.8, 0.01, 2.4), Color("#5a4636"))
+	BI.box(M.fabric, wp(-8.4, y1 + 0.008, 6.0), Vector3(2.6, 0.01, 2.6), Color("#c9b48a"))
+
+## Indoor ambient: the sky's ambient light would flood the interior (washed-out walls and floors).
+## One interior reflection probe per storey supplies a warm, lower indoor ambient and local reflections.
+func _interior_light() -> void:
+	for fl in [[F0, FH], [F1, FH]]:
+		var pr := ReflectionProbe.new()
+		add_child(pr)
+		pr.position = wp(0, fl[0] + fl[1] / 2, 0)
+		pr.size = Vector3(HX * 2 - 0.3, fl[1], HZ * 2 - 0.3)
+		pr.interior = true
+		pr.box_projection = true
+		pr.update_mode = ReflectionProbe.UPDATE_ONCE
+		pr.ambient_mode = ReflectionProbe.AMBIENT_COLOR
+		pr.ambient_color = Color("#e9dcc6")
+		pr.ambient_color_energy = 0.55
+		pr.intensity = 0.5
+		pr.blend_distance = 0.5
