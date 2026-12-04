@@ -65,4 +65,4 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
 - Shaded areas take a strong blue tint from sky ambient (city-wide lighting choice).
 
 ## Latest commit
-- (iteration 6 – see git log)
+- a11de2e (iteration 6, HQ geometry budget)
