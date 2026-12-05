@@ -808,7 +808,7 @@ func _engineer_office() -> void:
 	var cap: Label3D = W._label("خريطة الرياض · مواقع البلاغات", wp(-HX + 0.21, y + 3.0, 5.5), PI / 2, 40, Color("#14201b"), Color(0, 0, 0, 0), self)
 	cap.pixel_size = 0.004
 	_fit(cap, 2.1)
-	Furniture.poster(BI, M, M.plan, wp(-12.5, y + 1.7, 1.0 + 0.09), 0.0, 1.5, 1.05, Color("#e8e4dc"))
+	Furniture.poster(BI, M, M.plan, wp(-14.65, y + 1.7, 1.0 + 0.09), 0.0, 1.5, 1.05, Color("#e8e4dc"))   # between the door and the second plan
 	Furniture.poster(BI, M, M.plan, wp(-16.4, y + 1.7, 1.0 + 0.09), 0.0, 1.3, 0.9, Color("#e8e4dc"))
 	Furniture.drafting_table(BI, M, wp(-12.2, y, 4.0), -PI / 2, M.plan)
 	coll(-12.7, 3.3, -11.7, 4.7, y, y + 1.0)
