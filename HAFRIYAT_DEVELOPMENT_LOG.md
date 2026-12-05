@@ -262,7 +262,7 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
   - The cone "mountains" became rounded rocky hills, sunk so that only the dome shows.
   - New capture views: c10_west (horizon) and c9_contact (player beside the truck, to check contact shadows; they look correct, so no change was made).
   - Perf (A/B, two pairs): GPU street 2.34 → 2.37 ms; lobby 4.66 → 4.58 ms (unchanged).
-    - Driving fps averaged 205 → 188 (day) and 210 → 181 (night). Both are driven by one unusually fast base run (234 / 241); in the second pair the new build was faster by day (187.5 vs 175.3) and only about 7 % slower at night (190.6 vs 178.4 base, i.e. faster).
+    - Driving fps averaged 205 → 188 (day) and 210 → 181 (night). Both are driven by one unusually fast base run (234 / 241); in the second pair the new build was faster both by day (187.5 vs 175.3) and at night (190.6 vs 178.4).
     - Primitives are up about 10k. Treated as noise.
   - Tests: 186/186.
 
