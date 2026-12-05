@@ -494,11 +494,50 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
     - Boss intro title card restyle.
     - There is no loading screen; the world builds behind the title.
 
+- **2-hour loop, iteration 2: UI redesign part 2** (dispatch, report card, map, depot, boss title card):
+  - **Dispatch → Reports** (`scripts/ui/panels.gd`):
+    - Each report is one row: a priority-coloured strip on the reading-start edge, the title with its time, the report number and street, and the distance from you. The selected row has a green tint.
+    - The selected report (or the first one) is always open beside the list, so there is no longer an empty "Select a report" half-screen. An empty list shows a short card instead of a bare line.
+  - **Report card:**
+    - Header with title and priority pill, then report number and place.
+    - Citizen quote, then four figures (max payment, XP, distance, time reported) instead of the six-line key/value table.
+    - Objective, then the information as bullet rows. The missing-crew warning is a red bullet.
+    - Tools and materials are chips; anything missing is red.
+    - Accept is the only green button; "Show on map" opens the map with this report selected.
+  - **Work order tab:** numbered step markers (green done, white current, faint upcoming) replace the bold/colour-only BBCode list; the current hint sits under the steps in sand; Abandon moved to the far end.
+  - **Career tab:** rank as a title with a thin XP bar, three figures (balance, reputation, orders closed), the level unlocks as bullets, and history rows with a grade coloured by result.
+  - **City map:** the empty side column is now a "Route" panel (active job, or the waypoint with Clear, or the hint) and a "Places" list: the depot (click to route) and every report with distance (click to read). The legend is small swatches that wrap. With a report selected the side shows its card plus a back link.
+  - **Depot:**
+    - Materials and upgrades are full-width rows: swatch, name and description, aligned price and stock figures, then the buttons. A capacity line with a meter and the balance sits on top.
+    - Upgrades show level as pips, with one "Buy · price" button.
+    - Tools are tiles with a 40 px icon, name, description and an "Owned" pill, a "Buy · price" button or the unlock level.
+    - "+1/+5" buttons are forced LTR so Arabic doesn't show "5+".
+  - **Boss title card** (`scripts/ui/combat_hud.gd`):
+    - The box and stripe are gone. Now: the name in the current language (58 px) over a soft dark band, then an amber rule that draws out, the other language small, and the subtitle in sand. It rises 14 px as it fades in.
+    - Bug fixed: the fade used a hard-coded 3.6 s, so 2.6 s phase cards and the 4 s victory card popped in at full opacity. The fade now uses the card's own duration.
+  - **i18n** (`scripts/core/i18n.gd`): 20 new Arabic strings (Distance, Steps, Route, Places, Max payment, the level-unlock lines, empty states).
+  - **Tests** (`scripts/dev/autotest.gd`):
+    - New screenshots: depot tabs, reports with the open card, the work-order and career tabs, the map with a selected report, and the active work order in Arabic and English.
+    - `--displaytest` now also opens Dispatch and Depot at every window size and checks they fit (10 new checks). `_ui_inside()` no longer flags content that is clipped inside a ScrollContainer.
+    - Full GPU suite (Windows, `--pauseen`): **248 passed, 0 failed**, run twice. Quick GPU suite: 186/186. `--displaytest`: **42/42**.
+    - Checked by eye: all the screens above in Arabic, the work order in English, the depot and dispatch at 1024×768, and the boss intro card.
+  - **Bugs found while testing:**
+    - "حتى" before the payment read badly at tile size; it became a "Max payment" caption.
+    - The "XP base" figure crowded the distance figure.
+    - "م1" level labels were reordered by BiDi; they now say "المستوى 1".
+    - The ✓ step glyph rendered like a "V"; done steps now keep their number on green.
+  - **Performance baseline** (GPU exe, `--perf --perfdiag`):
+    - Driving 235 fps by day and 244 at night. HQ lobby 200 fps.
+    - GPU: lobby 4.36 / 3.49 / 1.95 ms (High / Medium / Low); street 2.32 / 1.66 / 0.94 ms.
+    - Lobby render: 0.64 ms CPU, 4.40 ms GPU.
+    - These are in line with earlier sessions. The HQ staff, the bank queue and the drive-through are already distance-gated, so no distance-gating changes were made this iteration. UI changes don't touch the 3D frame.
+  - **Remaining UI work:** truck-storage sheet (old grid), work-order result screen polish, and a loading screen (the world still builds behind the title).
+
 ## Next priorities
-1. UI part 2: dispatch reports and report card, map panel, depot grids, boss title card (same design system).
-2. Performance pass: profile driving and lobby (fps and GPU ms), distance-based update rates for traffic and NPCs.
-3. Traffic behaviour: stopping at red lights, gentle turns through junctions, lane spacing at junctions.
-4. Seated driver visible in the truck cab; door animation on enter and exit.
+1. UI part 3: truck-storage sheet in the row style, result screen polish, a real loading screen.
+2. Traffic behaviour: stopping at red lights, gentle turns through junctions, lane spacing at junctions.
+3. Seated driver visible in the truck cab; door animation on enter and exit.
+4. Lobby primitives (1.8M, more than the street): find what the HQ interior draws from inside and cull it.
 5. Remaining AAA stages: facades, characters (receptionist face), road wear, dig VFX, HQ polish.
 
 ## Known issues

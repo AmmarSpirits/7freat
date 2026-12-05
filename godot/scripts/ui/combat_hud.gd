@@ -4,8 +4,8 @@ extends Control
 ## - rifle crosshair that opens with the current spread, hit marker (white body / amber weak spot / red kill)
 ## - ammo panel: magazine / unlimited reserve (30 / ∞), fire mode, reload progress, "empty" warning
 ## - weapon slot hint (key 7) when the rifle is holstered
-## - boss bar: Arabic + English name, health with damage trail, three phase pips and the phase title
-## - cinematic letterbox and title card for the boss intro
+## - boss bar: name in the current language, health with damage trail, phase ticks and the phase title
+## - cinematic letterbox and title card (boss intro, phase changes, victory)
 
 var font: Font
 var boss_name_ar := ""
@@ -19,6 +19,7 @@ var card_t := -1.0             # title card timer (< 0 hidden)
 var card_ar := ""
 var card_en := ""
 var card_sub := ""
+var card_len := 3.6
 var _bar_a := 0.0
 
 func _ready() -> void:
@@ -40,6 +41,7 @@ func title_card(ar: String, en: String, sub: String, dur := 3.6) -> void:
 	card_en = en
 	card_sub = sub
 	card_t = dur
+	card_len = dur
 
 func _process(dt: float) -> void:
 	if card_t >= 0.0:
@@ -73,13 +75,22 @@ func _draw() -> void:
 		draw_rect(Rect2(0, 0, vs.x, h), Color(0, 0, 0, 0.96))
 		draw_rect(Rect2(0, vs.y - h, vs.x, h), Color(0, 0, 0, 0.96))
 	if card_t >= 0.0:
-		var a := clampf(minf(card_t, 3.6 - card_t) / 0.5, 0.0, 1.0)
-		var c := vs * Vector2(0.5, 0.42)
-		draw_rect(Rect2(c.x - vs.x * 0.32, c.y - 70, vs.x * 0.64, 150), Color(0.05, 0.04, 0.03, 0.55 * a))
-		draw_rect(Rect2(c.x - vs.x * 0.3, c.y + 52, vs.x * 0.6, 3), Color(0.95, 0.72, 0.1, a))
-		_txt(card_ar, Vector2(0, c.y + 8), 64, Color(1.0, 0.86, 0.25, a), HORIZONTAL_ALIGNMENT_CENTER, vs.x, 10)
-		_txt(card_en.to_upper(), Vector2(0, c.y + 44), 22, Color(1, 1, 1, 0.9 * a), HORIZONTAL_ALIGNMENT_CENTER, vs.x, 5)
-		_txt(card_sub, Vector2(0, c.y + 82), 18, Color(0.9, 0.85, 0.78, 0.85 * a), HORIZONTAL_ALIGNMENT_CENTER, vs.x, 4)
+		# title card: the name in the current language, a thin amber rule that draws out, the other
+		# language and a subtitle underneath. A soft dark band (stacked, fading rows) keeps it readable.
+		var a := clampf(minf(card_t, card_len - card_t) / 0.45, 0.0, 1.0)
+		var e := 1.0 - pow(1.0 - a, 3.0)
+		var c := vs * Vector2(0.5, 0.42) + Vector2(0, (1.0 - e) * 14.0)
+		for i in 8:
+			var hh := 120.0 + i * 16.0
+			draw_rect(Rect2(0, c.y - hh * 0.5, vs.x, hh), Color(0, 0, 0, 0.09 * a))
+		var main_s := card_ar if I18n.lang == "ar" else card_en
+		var other := card_en.to_upper() if I18n.lang == "ar" else card_ar
+		_txt(main_s, Vector2(0, c.y - 4), 58, Color(1, 1, 1, a), HORIZONTAL_ALIGNMENT_CENTER, vs.x, 6)
+		var lw := 260.0 * e
+		draw_rect(Rect2(c.x - lw / 2.0, c.y + 18, lw, 2), Color(UIKit.AMBER, a))
+		_txt(other, Vector2(0, c.y + 50), 16, Color(1, 1, 1, 0.6 * a), HORIZONTAL_ALIGNMENT_CENTER, vs.x, 4)
+		if card_sub != "":
+			_txt(card_sub, Vector2(0, c.y + 80), 17, Color(UIKit.SAND, 0.95 * a), HORIZONTAL_ALIGNMENT_CENTER, vs.x, 4)
 	if not hud_on:
 		return
 	# ---- boss bar: the name in the current language, one slim bar with a damage trail, phase ticks

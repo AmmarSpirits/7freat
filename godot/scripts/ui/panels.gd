@@ -79,6 +79,113 @@ static func _pill(text: String, col: Color) -> PanelContainer:
 	p.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	return p
 
+# ------------------------------------------------------------------ list rows, tiles, steps
+## distance from the player (or the truck) to a world point, formatted "350 m" / "1.2 km"
+static func _dist_to(x: float, z: float) -> String:
+	var P = Game.player
+	var me: Vector3 = Game.truck.global_position if P.in_vehicle else P.global_position
+	var d := Vector2(me.x, me.z).distance_to(Vector2(x, z))
+	if d < 25:
+		return I18n.t("Here")
+	if d >= 1000:
+		return I18n.t("{n} km", {"n": "%.1f" % (d / 1000.0)})
+	return I18n.t("{n} m", {"n": roundi(d / 10.0) * 10})
+
+## a selectable list row: a coloured accent strip at the reading-start edge, a bold first line with a
+## right-aligned detail, and a quieter second line. The whole row is one button.
+static func _list_row(title: String, detail: String, sub: String, sub2: String, accent: Color, on: bool, cb: Callable) -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.custom_minimum_size = Vector2(0, 62)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var base := Color(UIKit.GREEN, 0.18) if on else UIKit.RAISED
+	var hov := Color(UIKit.GREEN, 0.24) if on else Color(1, 1, 1, 0.09)
+	for st in [["normal", base], ["hover", hov], ["pressed", hov], ["focus", base]]:
+		var s := UIKit.sb(st[1], UIKit.R, 0, Color.TRANSPARENT, 0)
+		s.border_color = accent
+		if UIKit.rtl():
+			s.border_width_right = 3
+		else:
+			s.border_width_left = 3
+		b.add_theme_stylebox_override(st[0], s)
+	var t1 := UIKit.raw(title, UIKit.BODY, UIKit.INK, true)
+	t1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	t1.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var d1 := UIKit.raw(detail, UIKit.SMALL, UIKit.MUTED)
+	var t2 := UIKit.raw(sub, UIKit.SMALL, UIKit.SAND)
+	t2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	t2.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var d2 := UIKit.raw(sub2, UIKit.SMALL, UIKit.MUTED)
+	var box := UIKit.vb([UIKit.hb([t1, d1], 10), UIKit.hb([t2, d2], 10)], 2)
+	var m := MarginContainer.new()
+	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for k in ["left", "right"]:
+		m.add_theme_constant_override("margin_" + k, 16)
+	m.add_theme_constant_override("margin_top", 9)
+	m.add_theme_constant_override("margin_bottom", 9)
+	m.add_child(box)
+	for c in [m, box, t1, d1, t2, d2, box.get_child(0), box.get_child(1)]:
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(m)
+	b.pressed.connect(func():
+		Sfx.play("click", null, 0.35)
+		cb.call())
+	return b
+
+static func _report_row(h, r: Dictionary, on: bool) -> Button:
+	return _list_row(I18n.t(r.title), U.clock(r.time), "%s · %s" % [r.no, I18n.place(r.site.street)], _dist_to(r.site.x, r.site.z),
+		Color(Missions.PRI[r.pri][2]), on, func():
+			h.sel = r
+			h.render_panel())
+
+## a small figure: quiet caption above a bold value
+static func _tile(caption: String, value: String, col := UIKit.INK) -> Control:
+	var v := UIKit.vb([UIKit.lbl(caption, UIKit.SMALL, UIKit.MUTED), UIKit.raw(value, UIKit.HEAD, col, true)], 2)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return v
+
+## one bullet line (a dot and wrapped text; mirrors for RTL)
+static func _bullet(text: String, col := UIKit.INK, dot := UIKit.MUTED) -> Control:
+	var d := UIKit.swatch(dot, 5)
+	d.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_top", 9)
+	m.add_child(d)
+	return UIKit.hb([m, UIKit.para(text, 14, col)], 10)
+
+## a requirement chip: icon or colour swatch, name, and a state colour
+static func _chip(icon: Control, text: String, ok: bool) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", UIKit.sb(Color(1, 1, 1, 0.06) if ok else Color(UIKit.RED, 0.14), 6, 0, Color.TRANSPARENT, 8))
+	p.add_child(UIKit.hb([icon, UIKit.raw(text, UIKit.SMALL, UIKit.INK if ok else UIKit.RED)], 6))
+	return p
+
+static func _flow(children: Array) -> HFlowContainer:
+	var f := HFlowContainer.new()
+	f.add_theme_constant_override("h_separation", 6)
+	f.add_theme_constant_override("v_separation", 6)
+	for c in children:
+		f.add_child(c)
+	return f
+
+## numbered step: a round marker (done = green / current = white / upcoming = faint) and its text
+static func _step(n: int, text: String, state: String) -> Control:
+	var bg := UIKit.GREEN if state == "done" else (Color(1, 1, 1, 0.92) if state == "now" else Color(1, 1, 1, 0.07))
+	var fg := Color.WHITE if state == "done" else (UIKit.PAPER if state == "now" else UIKit.MUTED)
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", UIKit.sb(bg, 12, 0, Color.TRANSPARENT, 0))
+	p.custom_minimum_size = Vector2(24, 24)
+	p.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	var l := UIKit.raw(str(n), 12, fg, true)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	p.add_child(l)
+	var t := UIKit.para(text, 15, UIKit.INK if state == "now" else (UIKit.MUTED if state == "done" else Color(1, 1, 1, 0.55)))
+	if state == "now":
+		t.add_theme_font_override("font", UIKit.font_bold)
+	return UIKit.hb([p, t], 12)
+
 # ------------------------------------------------------------------ dispatch
 static func dispatch(h) -> Control:
 	var M = Game.missions
@@ -89,36 +196,34 @@ static func dispatch(h) -> Control:
 			h.render_panel())
 	var body: Control
 	if h.tab == "reports":
-		var list := UIKit.vb([], 6)
 		if M.pending.is_empty():
-			list.add_child(UIKit.para("No reports right now. New citizen reports arrive every minute or so.", 15, UIKit.MUTED))
-		for r in M.pending:
-			var rr: Dictionary = r
-			var b := UIKit.btn("", func():
-				h.sel = rr
-				h.render_panel(), "sand" if h.sel != rr else "")
-			b.text = "●  %s   ·   %s\n%s · %s" % [I18n.t(rr.title), U.clock(rr.time), rr.no, I18n.place(rr.site.street)]
-			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			b.add_theme_color_override("icon_normal_color", Color(Missions.PRI[rr.pri][2]))
-			var dot := UIKit.swatch(Color(Missions.PRI[rr.pri][2]), 12)
-			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			list.add_child(UIKit.hb([dot, b]))
-		var right: Control = report_card(h, h.sel) if h.sel != null and M.pending.has(h.sel) else UIKit.para("Select a report to read it.", 15, UIKit.MUTED)
-		body = _cols(_scroll(list), _scroll(right))
+			body = _top(UIKit.card([UIKit.lbl("No reports right now", UIKit.HEAD, UIKit.INK, true),
+				UIKit.para("New citizen reports arrive every minute or so.", 14, UIKit.MUTED)]))
+		else:
+			# the selected report, or the first one, is always open: no empty half-screen
+			var cur: Dictionary = h.sel if h.sel != null and M.pending.has(h.sel) else M.pending[0]
+			var list := UIKit.vb([], 6)
+			for r in M.pending:
+				list.add_child(_report_row(h, r, r == cur))
+			body = _cols(_scroll(list), _scroll(report_card(h, cur)), 0.85, 1.15)
 	elif h.tab == "order":
 		if m == null:
-			body = _top(UIKit.para("No active work order. Accept a report from the Reports tab.", 15, UIKit.MUTED))
+			body = _top(UIKit.card([UIKit.lbl("No active work order", UIKit.HEAD, UIKit.INK, true),
+				UIKit.para("Accept a report from the Reports tab.", 14, UIKit.MUTED)]))
 		else:
-			var steps := "[ol]"
-			steps += "[color=%s]%s[/color]\n" % [UIKit.hx(UIKit.GREEN_L) if m.arrived else UIKit.hx(UIKit.INK), I18n.t("Reach the report location")]
+			var steps := UIKit.vb([], 10)
+			steps.add_child(_step(1, I18n.t("Reach the report location"), "done" if m.arrived else "now"))
 			for i in m.steps.size():
 				var s: Dictionary = m.steps[i]
-				var col := UIKit.hx(UIKit.GREEN_L) if i < m.i or m.complete else ("#ffffff" if i == m.i else UIKit.hx(UIKit.MUTED))
-				steps += "[color=%s]%s%s[/color]\n" % [col, "[b]" if i == m.i and not m.complete else "", I18n.t(s.text, s.get("tp", {})) + ("[/b]" if i == m.i and not m.complete else "")]
-			steps += "[/ol]"
-			var hint := ""
-			if not m.complete and m.i < m.steps.size():
-				hint = I18n.t("Current step hint:") + " " + I18n.t(m.steps[m.i].get("hint", ""))
+				var st := "done" if i < m.i or m.complete else ("now" if i == m.i and m.arrived else "next")
+				steps.add_child(_step(i + 2, I18n.t(s.text, s.get("tp", {})), st))
+			var note: Control
+			if m.complete:
+				note = UIKit.para(I18n.t("All repair steps complete.") + " " + I18n.t("Submit to close the work order and receive payment."), 14, UIKit.GREEN_L)
+			elif m.i < m.steps.size() and str(m.steps[m.i].get("hint", "")) != "":
+				note = UIKit.para(I18n.t(m.steps[m.i].hint), 14, UIKit.SAND)
+			else:
+				note = Control.new()
 			var abandon := UIKit.btn("Click again to abandon (−5 rep)" if h.confirm_ab else "Abandon", func():
 				if h.confirm_ab:
 					h.confirm_ab = false
@@ -126,36 +231,52 @@ static func dispatch(h) -> Control:
 				else:
 					h.confirm_ab = true
 				h.render_panel(), "danger")
-			body = UIKit.card([
-				UIKit.hb([UIKit.lbl(m.r.title, 20, UIKit.INK, true), _pill(I18n.t(Missions.PRI[m.r.pri][0]), Color(Missions.PRI[m.r.pri][2]))]),
-				UIKit.raw("%s · %s" % [m.r.no, I18n.place(m.site.site_name)], 13, UIKit.MUTED),
-				UIKit.rich("[b]%s:[/b] %s" % [I18n.t("Main objective"), I18n.t(m.T.goal)]),
-				UIKit.rich(steps, 14),
-				UIKit.rich(("[b]%s[/b] %s" % [I18n.t("All repair steps complete."), I18n.t("Submit to close the work order and receive payment.")]) if m.complete else "[color=%s]%s[/color]" % [UIKit.hx(UIKit.SAND), hint], 14),
-				UIKit.hb([UIKit.btn("Submit work order", func(): submit(h), "", not m.complete), UIKit.btn("Show on map", func(): h.open("map"), "sand"), abandon]),
-			])
-			body = _scroll(body)
+			var title := UIKit.lbl(m.r.title, UIKit.TITLE, UIKit.INK, true)
+			title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var head := UIKit.vb([UIKit.hb([title, _pill(I18n.t(Missions.PRI[m.r.pri][0]), Color(Missions.PRI[m.r.pri][2]))], 10),
+				UIKit.raw("%s · %s" % [m.r.no, I18n.place(m.site.site_name)], UIKit.SMALL, UIKit.SAND),
+				UIKit.para(I18n.t(m.T.goal), 15, UIKit.INK)], 6)
+			var left := UIKit.card([head, UIKit.section("Steps"), steps, note,
+				UIKit.hb([UIKit.btn("Submit work order", func(): submit(h), "", not m.complete), UIKit.btn("Show on map", func(): h.open("map"), "sand"), UIKit.spacer(), abandon])])
+			left.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			body = _scroll(left)
 	else:
 		var S := Game.S
-		var b := Game.xp_for(int(S.level) + 1)
-		var hist := UIKit.vb([], 4)
+		var need := Game.xp_for(int(S.level) + 1)
+		var prev := Game.xp_for(int(S.level))
+		var k := clampf(float(int(S.xp) - prev) / maxf(1.0, need - prev), 0.0, 1.0)
+		var xpb := UIKit.bar(k * 100.0, UIKit.GREEN_L, 200, 6)
+		xpb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var left := UIKit.card([
+			UIKit.lbl("Municipal Engineer, level {n}", UIKit.TITLE, UIKit.INK, true, {"n": int(S.level)}),
+			UIKit.vb([xpb, UIKit.lbl("{xp} XP · {need} to level {n}", UIKit.SMALL, UIKit.MUTED, false, {"xp": int(S.xp), "need": need - int(S.xp), "n": int(S.level) + 1})], 6),
+			UIKit.hb([_tile("Balance", U.money(int(S.money))), _tile("Reputation", str(int(S.rep))), _tile("Work orders closed", str(int(S.done)))], 16),
+			UIKit.section("Unlocks"),
+			_bullet(I18n.t("L1 road collapse & strange noises")), _bullet(I18n.t("L2 water pipes & electrical")),
+			_bullet(I18n.t("L3 unstable excavations")), _bullet(I18n.t("L4 the night-watchman case"))])
+		left.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		var hist := UIKit.vb([], 0)
 		if S.history.is_empty():
 			hist.add_child(UIKit.lbl("No closed work orders yet.", 14, UIKit.MUTED))
 		var hs: Array = S.history.slice(-10)
 		hs.reverse()
 		for x in hs:
-			hist.add_child(UIKit.raw("%s   %s   [%s]   %s" % [x.no, I18n.t(M.TYPES[x.type].title), x.grade, U.money(int(x.pay))], 14))
-		var left := UIKit.card([_kv([
-			[I18n.t("Rank"), I18n.t("Municipal Engineer, level {n}", {"n": int(S.level)})],
-			[I18n.t("Experience"), I18n.t("{xp} XP · {need} to level {n}", {"xp": int(S.xp), "need": b - int(S.xp), "n": int(S.level) + 1})],
-			[I18n.t("Balance"), U.money(int(S.money))], [I18n.t("Reputation"), int(S.rep)], [I18n.t("Work orders closed"), int(S.done)]]),
-			UIKit.para("Unlocks: L1 road collapse & strange noises · L2 water pipes & electrical · L3 unstable excavations · L4 the night-watchman case.", 13, UIKit.MUTED)])
-		var right := UIKit.card([UIKit.lbl("History", 17, UIKit.INK, true), hist])
-		left.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			var gcol: Color = UIKit.GREEN_L if x.grade in ["S", "A", "B"] else (UIKit.AMBER if x.grade == "C" else UIKit.RED)
+			var g := UIKit.raw(str(x.grade), UIKit.HEAD, gcol, true)
+			g.custom_minimum_size = Vector2(26, 0)
+			var nm := UIKit.vb([UIKit.raw(I18n.t(M.TYPES[x.type].title), 14, UIKit.INK, true), UIKit.raw(str(x.no), 12, UIKit.MUTED)], 0)
+			nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var row := UIKit.hb([g, nm, UIKit.raw(U.money(int(x.pay)), 14, UIKit.GREEN_L, true)], 12)
+			var rm := MarginContainer.new()
+			rm.add_theme_constant_override("margin_top", 6)
+			rm.add_theme_constant_override("margin_bottom", 6)
+			rm.add_child(row)
+			hist.add_child(rm)
+		var right := UIKit.card([UIKit.lbl("History", UIKit.HEAD, UIKit.INK, true), hist])
 		right.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-		body = _cols(left, right)
+		body = _cols(_top(left), _scroll(right))
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	return UIKit.vb([_head(h, "Balady Field · Dispatch", "بلدي ميداني · البلاغات"), tabs, body], 12)
+	return UIKit.vb([_head(h, "Balady Field · Dispatch", "بلدي ميداني · البلاغات"), tabs, body], 14)
 
 static func submit(h) -> void:
 	var r = Game.missions.submit()
@@ -167,45 +288,56 @@ static func report_card(h, r: Dictionary) -> Control:
 	var M = Game.missions
 	var S := Game.S
 	var T: Dictionary = M.TYPES[r.type]
-	var tools := UIKit.vb([], 2)
+	var title := UIKit.lbl(r.title, UIKit.TITLE, UIKit.INK, true)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var pc := Color(Missions.PRI[r.pri][2])
+	var items: Array = [
+		UIKit.hb([title, _pill(I18n.t("{p} priority", {"p": I18n.t(Missions.PRI[r.pri][0])}), pc)], 10),
+		UIKit.raw("%s · %s" % [r.no, I18n.place(r.site.site_name)], UIKit.SMALL, UIKit.SAND),
+		UIKit.para("«%s»" % I18n.t(r.desc), 15, UIKit.INK),
+		UIKit.hb([_tile("Max payment", U.money(roundi(r.pay * 1.3)), UIKit.GREEN_L), _tile("Experience", I18n.t("{n} XP", {"n": r.xp})),
+			_tile("Distance", _dist_to(r.site.x, r.site.z)), _tile("Reported", U.clock(r.time))], 12),
+		UIKit.section("Objective"), UIKit.para(I18n.t(T.goal), 14, UIKit.INK),
+	]
+	if T.get("monster", false):
+		items.append(_bullet(I18n.t("Previous crew report missing"), UIKit.RED, UIKit.RED))
+	if not r.info.is_empty():
+		items.append(UIKit.section("Available information"))
+		for i in r.info:
+			items.append(_bullet(I18n.t(i)))
+	var need := []
 	for t in r.tools:
 		var own: bool = S.owned.has(t)
-		tools.add_child(UIKit.hb([UIKit.icon_rect(t, 22), UIKit.raw(Items.tool_name(t) + ("" if own else " — " + I18n.t("not owned")), 14, UIKit.INK if own else UIKit.RED)]))
-	var mats := UIKit.vb([], 2)
+		need.append(_chip(UIKit.icon_rect(t, 20), Items.tool_name(t) + ("" if own else " · " + I18n.t("not owned")), own))
 	for k in r.mats:
 		var have: int = int(S.stock[k]) + int(S.carry[k])
 		var n: int = r.mats[k]
-		mats.add_child(UIKit.hb([UIKit.swatch(Items.MATS[k].color), UIKit.raw("%d× %s (%s)" % [n, Items.mat_name(k), I18n.t("have {n}", {"n": have})], 14, UIKit.INK if have >= n else UIKit.RED)]))
-	var info := ""
-	for i in r.info:
-		info += "• %s\n" % I18n.t(i)
-	var rows := [[I18n.t("Report no."), r.no], [I18n.t("Location"), I18n.place(r.site.site_name)], [I18n.t("Reported"), U.clock(r.time)],
-		[I18n.t("Payment"), I18n.t("up to {v}", {"v": U.money(roundi(r.pay * 1.3))})], [I18n.t("Experience"), I18n.t("{n} XP base", {"n": r.xp})], [I18n.t("Objective"), I18n.t(T.goal)]]
-	if T.get("monster", false):
-		rows.append([I18n.t("Note"), I18n.t("Previous crew report missing"), UIKit.RED])
+		need.append(_chip(UIKit.swatch(Items.MATS[k].color, 12), "%d× %s · %s" % [n, Items.mat_name(k), I18n.t("have {n}", {"n": have})], have >= n))
+	if not need.is_empty():
+		items.append(UIKit.section("Tools & materials"))
+		items.append(_flow(need))
 	var accept := UIKit.btn("Finish current order first" if M.active else "Accept work order", func():
 		M.accept(r)
 		h.sel = null
 		h.tab = "order"
 		h.close(), "", M.active != null)
-	return UIKit.card([
-		UIKit.lbl(r.title, 20, UIKit.INK, true),
-		_pill(I18n.t("{p} priority", {"p": I18n.t(Missions.PRI[r.pri][0])}), Color(Missions.PRI[r.pri][2])),
-		UIKit.para("«%s»" % I18n.t(r.desc), 15, UIKit.INK),
-		_kv(rows),
-		UIKit.lbl("Available information", 13, UIKit.INK, true), UIKit.para(info.strip_edges(), 14),
-		UIKit.lbl("Tools", 13, UIKit.INK, true), tools,
-		UIKit.lbl("Materials", 13, UIKit.INK, true), mats,
-		UIKit.hb([accept, UIKit.btn("Show on map", func(): h.open("map"), "sand")]),
-	])
+	items.append(UIKit.hb([accept, UIKit.btn("Show on map", func():
+		h.sel = r
+		h.open("map"), "ghost")]))
+	var c := UIKit.card(items)
+	c.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	return c
 
 # ------------------------------------------------------------------ map
 static func map_panel(h) -> Control:
+	var M = Game.missions
 	var mv := MapView.new()
 	mv.mode = "big"
-	mv.custom_minimum_size = Vector2(620, 620)
+	mv.custom_minimum_size = Vector2(560, 560)
+	mv.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	mv.clicked.connect(func(w: Vector2):
-		for r in Game.missions.pending:
+		for r in M.pending:
 			if Vector2(r.site.x, r.site.z).distance_to(w) < 14:
 				h.sel = r
 				h.render_panel()
@@ -214,21 +346,44 @@ static func map_panel(h) -> Control:
 		h.waypoint = {"x": w.x, "z": w.y, "name": Game.world.describe(w.x, w.y), "kind": "wp"}
 		h.toast(I18n.t("Waypoint set: {n}", {"n": I18n.place(h.waypoint.name)}), "info")
 		h.render_panel())
-	var legend := UIKit.rich("[color=#2fbf7a]●[/color] %s   [color=#e2672b]●[/color] %s   [color=#3fd68f]■[/color] %s   [color=#ff7a1a]▲[/color] %s   [color=#1e7bff]●[/color] %s" % [
-		I18n.t("Active job"), I18n.t("Reports (by priority)"), I18n.t("Depot (restock, upgrades)"), I18n.t("You"), I18n.t("Waypoint")], 13)
-	var right: Control
-	if h.sel != null and Game.missions.pending.has(h.sel):
-		right = _scroll(report_card(h, h.sel))
+	var key := func(col: Color, text: String) -> Control:
+		return UIKit.hb([UIKit.swatch(col, 8), UIKit.raw(I18n.t(text), 12, UIKit.MUTED)], 6)
+	var legend := _flow([key.call(Color("#2fbf7a"), "Active job"), key.call(Color("#e2672b"), "Reports (by priority)"),
+		key.call(Color("#3fd68f"), "Depot (restock, upgrades)"), key.call(Color("#ff7a1a"), "You"), key.call(Color("#1e7bff"), "Waypoint")])
+	legend.add_theme_constant_override("h_separation", 18)
+	var side: Control
+	if h.sel != null and M.pending.has(h.sel):
+		var back := UIKit.btn(("›  " if UIKit.rtl() else "‹  ") + I18n.t("All places"), func():
+			h.sel = null
+			h.render_panel(), "ghost")
+		back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		side = _scroll(UIKit.vb([back, report_card(h, h.sel)], 8))
 	else:
-		right = UIKit.card([UIKit.rich(I18n.t("<b>Click a report marker</b> to read it, or <b>click any road</b> to set a GPS waypoint.").replace("<b>", "[b]").replace("</b>", "[/b]")),
-			UIKit.hb([UIKit.btn("Route to depot", func():
-				h.waypoint = {"x": Game.world.depot.x, "z": Game.world.depot.z, "name": "Maintenance depot", "kind": "wp"}
-				h.toast("Route set to the depot.", "info")
-				h.render_panel(), "sand"),
-				UIKit.btn("Clear waypoint", func():
-					h.waypoint = null
-					h.render_panel(), "ghost")])])
-	return UIKit.vb([_head(h, "City map · Al Rimal", "خريطة الرمال"), _cols(UIKit.vb([mv, legend]), right, 1.6, 1.0)], 10)
+		var v := UIKit.vb([], 8)
+		# the current GPS route: the active job always wins over a waypoint (see HUD.nav_target)
+		v.add_child(UIKit.section("Route"))
+		var job = M.active if M.active != null and not M.active.complete else null
+		if job != null:
+			v.add_child(_list_row(I18n.t(job.r.title), _dist_to(job.site.x, job.site.z), I18n.place(job.site.site_name), I18n.t("Active job"), Color("#2fbf7a"), true, func(): pass))
+		elif h.waypoint != null:
+			v.add_child(_list_row(I18n.place(str(h.waypoint.name)), _dist_to(h.waypoint.x, h.waypoint.z), I18n.t("Waypoint"), "", Color("#1e7bff"), true, func(): pass))
+			v.add_child(UIKit.hb([UIKit.btn("Clear waypoint", func():
+				h.waypoint = null
+				h.render_panel(), "ghost")]))
+		else:
+			v.add_child(UIKit.para("Click a report marker to read it, or click any road to set a GPS waypoint.", 14, UIKit.MUTED))
+		v.add_child(UIKit.section("Places"))
+		var dp: Vector3 = Game.world.depot
+		v.add_child(_list_row(I18n.t("Maintenance depot"), _dist_to(dp.x, dp.z), I18n.t("Restock, tools and upgrades"), "", UIKit.GREEN_L, false, func():
+			h.waypoint = {"x": dp.x, "z": dp.z, "name": "Maintenance depot", "kind": "wp"}
+			h.toast("Route set to the depot.", "info")
+			h.render_panel()))
+		for r in M.pending:
+			v.add_child(_report_row(h, r, false))
+		side = _scroll(v)
+	var cols := _cols(UIKit.vb([mv, legend], 10), side, 1.55, 1.0)
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	return UIKit.vb([_head(h, "City map · Al Rimal", "خريطة الرمال"), cols], 14)
 
 # ------------------------------------------------------------------ truck storage
 static func load_kit(h) -> void:
@@ -357,6 +512,46 @@ static func truck(h) -> Control:
 	return UIKit.vb([_head(h, "Unit 07 · Truck storage", "مخزن المركبة · الوحدة 07"), top, cols], 12)
 
 # ------------------------------------------------------------------ depot
+## one shop row: a lead visual, the name with a quiet description, then figures and actions at the end
+static func _shop_row(lead: Control, title: String, desc: String, tail: Array) -> PanelContainer:
+	var t := UIKit.vb([UIKit.lbl(title, UIKit.BODY, UIKit.INK, true), UIKit.para(desc, 12, UIKit.MUTED)], 2)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var row := UIKit.hb([lead, t], 14)
+	for c in tail:
+		c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(c)
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", UIKit.sb(UIKit.RAISED, UIKit.R, 0, Color.TRANSPARENT, 14))
+	p.add_child(row)
+	return p
+
+## a figure column of fixed width so rows line up: caption above value
+static func _fig(caption: String, value: String, w := 88.0, col := UIKit.INK) -> Control:
+	var v := UIKit.vb([UIKit.lbl(caption, UIKit.TINY, UIKit.MUTED), UIKit.raw(value, UIKit.BODY, col, true)], 0)
+	v.custom_minimum_size = Vector2(w, 0)
+	return v
+
+## upgrade level as filled pips
+static func _pips(lv: int, mx: int) -> Control:
+	var row := UIKit.hb([], 4)
+	for i in mx:
+		var r := ColorRect.new()
+		r.color = UIKit.GREEN_L if i < lv else Color(1, 1, 1, 0.14)
+		r.custom_minimum_size = Vector2(18, 6)
+		r.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(r)
+	row.custom_minimum_size = Vector2(66, 0)
+	return row
+
+## capacity line under the tabs: a label, a thin meter and the balance
+static func _capacity(label: String, a: int, b: int) -> Control:
+	var k := float(a) / maxf(1.0, b)
+	var br := UIKit.bar(k * 100.0, UIKit.AMBER if k > 0.85 else UIKit.GREEN_L, 180, 6)
+	br.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var bal := UIKit.raw(U.money(int(Game.S.money)), UIKit.HEAD, UIKit.INK, true)
+	return UIKit.hb([UIKit.lbl(label, UIKit.SMALL, UIKit.MUTED), br, UIKit.raw("%d/%d" % [a, b], UIKit.SMALL, UIKit.INK, true), UIKit.spacer(),
+		UIKit.lbl("Balance", UIKit.SMALL, UIKit.MUTED), bal], 10)
+
 static func depot(h) -> Control:
 	var S := Game.S
 	var re := func(): Game.changed()
@@ -368,80 +563,74 @@ static func depot(h) -> Control:
 	var cap: int = Items.truck_cap()
 	match h.dtab:
 		"mats":
-			var g := GridContainer.new()
-			g.columns = 5
-			g.add_theme_constant_override("h_separation", 12)
-			g.add_theme_constant_override("v_separation", 6)
-			for hdr in ["Material", "Price", "In truck", "", ""]:
-				g.add_child(UIKit.lbl(hdr, 13, UIKit.MUTED, true))
+			var list := UIKit.vb([], 6)
 			for k in Items.MATS:
 				var mk: String = k
 				var price: int = Items.MATS[k].price
-				var nm := UIKit.vb([UIKit.hb([UIKit.swatch(Items.MATS[k].color), UIKit.raw(Items.mat_name(k), 15, UIKit.INK, true)]), UIKit.para(Items.MATS[k].desc, 12, UIKit.MUTED)], 0)
-				nm.custom_minimum_size = Vector2(380, 0)
-				g.add_child(nm)
-				g.add_child(UIKit.raw(U.money(price), 14))
-				g.add_child(UIKit.raw(str(int(S.stock[k])), 15, UIKit.INK, true))
+				var tail := [_fig("Price", U.money(price), 96), _fig("In truck", str(int(S.stock[k])), 64)]
 				for n in [1, 5]:
 					var nn: int = n
-					g.add_child(UIKit.btn("+%d" % n, func():
+					var b := UIKit.btn("+%d" % n, func():
 						if int(S.money) >= price * nn and Items.count(S.stock) + nn <= Items.truck_cap():
 							S.money = int(S.money) - price * nn
 							S.stock[mk] = int(S.stock[mk]) + nn
 							Game.truck.refresh_cargo()
 							Sfx.play("cone")
 							Game.save()
-						re.call(), "sand", not (int(S.money) >= price * n and used + n <= cap)))
-			body = UIKit.vb([UIKit.rich(I18n.t("Truck storage <b>{a}/{b}</b> · Balance <b>{m}</b>", {"a": used, "b": cap, "m": U.money(int(S.money))}).replace("<b>", "[b]").replace("</b>", "[/b]")), _scroll(g)])
+						re.call(), "sand", not (int(S.money) >= price * n and used + n <= cap))
+					b.custom_minimum_size.x = 56
+					b.text_direction = Control.TEXT_DIRECTION_LTR   # "+5" must not become "5+" in Arabic
+					tail.append(b)
+				list.add_child(_shop_row(UIKit.swatch(Items.MATS[k].color, 16), Items.mat_name(k), I18n.t(Items.MATS[k].desc), tail))
+			body = UIKit.vb([_capacity(I18n.t("Truck storage"), used, cap), _scroll(list)], 12)
 		"tools":
 			var g := GridContainer.new()
 			g.columns = 3
-			g.add_theme_constant_override("h_separation", 10)
-			g.add_theme_constant_override("v_separation", 10)
+			g.add_theme_constant_override("h_separation", 8)
+			g.add_theme_constant_override("v_separation", 8)
 			for k in Items.TOOLS:
 				var tid: String = k
 				var t: Dictionary = Items.TOOLS[k]
 				var own: bool = S.owned.has(k)
 				var lock: bool = t.level > int(S.level)
-				var status := I18n.t("Owned") if own else (I18n.t("Unlocks at level {n}", {"n": t.level}) if lock else U.money(t.price))
-				var b := UIKit.btn("", func():
-					if not S.owned.has(tid) and int(S.money) >= t.price and t.level <= int(S.level):
-						S.money = int(S.money) - t.price
-						S.owned[tid] = 1
-						if S.belt.size() < Items.belt_cap():
-							S.belt.append(tid)
-						Sfx.play("ok")
-						h.toast(I18n.t("{t} purchased and stored in the truck.", {"t": Items.tool_name(tid)}), "ok")
-						Game.truck.refresh_cargo()
-						Game.save()
-					re.call(), "ghost" if own else "sand", own or lock or int(S.money) < t.price)
-				b.text = "%s\n%s" % [Items.tool_name(k), status]
-				b.icon = Items.icon(k)
-				b.add_theme_constant_override("icon_max_width", 36)
-				b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-				b.tooltip_text = I18n.t(t.desc)
-				b.custom_minimum_size = Vector2(330, 64)
-				g.add_child(b)
+				var state: Control
+				if own:
+					state = _pill(I18n.t("Owned"), UIKit.GREEN)
+				elif lock:
+					state = UIKit.lbl("Unlocks at level {n}", UIKit.SMALL, UIKit.MUTED, false, {"n": t.level})
+				else:
+					state = UIKit.btn(I18n.t("Buy") + " · " + U.money(t.price), func():
+						if not S.owned.has(tid) and int(S.money) >= t.price and t.level <= int(S.level):
+							S.money = int(S.money) - t.price
+							S.owned[tid] = 1
+							if S.belt.size() < Items.belt_cap():
+								S.belt.append(tid)
+							Sfx.play("ok")
+							h.toast(I18n.t("{t} purchased and stored in the truck.", {"t": Items.tool_name(tid)}), "ok")
+							Game.truck.refresh_cargo()
+							Game.save()
+						re.call(), "sand", int(S.money) < t.price)
+				state.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+				var ic := UIKit.icon_rect(k, 40)
+				ic.modulate.a = 0.45 if lock else 1.0
+				var nm := UIKit.vb([UIKit.lbl(Items.tool_name(k), UIKit.BODY, UIKit.INK if not lock else UIKit.MUTED, true), UIKit.para(t.desc, 12, UIKit.MUTED), state], 6)
+				nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				var p := PanelContainer.new()
+				p.add_theme_stylebox_override("panel", UIKit.sb(UIKit.RAISED, UIKit.R, 0, Color.TRANSPARENT, 14))
+				p.add_child(UIKit.hb([ic, nm], 12))
+				p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				ic.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+				g.add_child(p)
 			body = _scroll(g)
 		"upg":
-			var g := GridContainer.new()
-			g.columns = 4
-			g.add_theme_constant_override("h_separation", 14)
-			g.add_theme_constant_override("v_separation", 8)
-			for hdr in ["Upgrade", "Level", "Cost", ""]:
-				g.add_child(UIKit.lbl(hdr, 13, UIKit.MUTED, true))
+			var list := UIKit.vb([], 6)
 			for k in Items.UPGRADES:
 				var uk: String = k
 				var u: Dictionary = Items.UPGRADES[k]
 				var lv := int(S.upg[k])
 				var mx: bool = lv >= u.max
 				var c: int = 0 if mx else u.cost[lv]
-				var nm := UIKit.vb([UIKit.lbl(u.name, 15, UIKit.INK, true), UIKit.para(u.desc, 12, UIKit.MUTED)], 0)
-				nm.custom_minimum_size = Vector2(520, 0)
-				g.add_child(nm)
-				g.add_child(UIKit.raw("%d/%d" % [lv, u.max], 15))
-				g.add_child(UIKit.raw("—" if mx else U.money(c), 14))
-				g.add_child(UIKit.btn("Maxed" if mx else "Buy", func():
+				var b := UIKit.btn(I18n.t("Maxed") if mx else I18n.t("Buy") + " · " + U.money(c), func():
 					var l2 := int(S.upg[uk])
 					if l2 < u.max and int(S.money) >= u.cost[l2]:
 						S.money = int(S.money) - u.cost[l2]
@@ -449,10 +638,13 @@ static func depot(h) -> Control:
 						Sfx.play("ok")
 						h.toast(I18n.t("{u} installed.", {"u": I18n.t(u.name)}), "ok")
 						Game.save()
-					re.call(), "sand", mx or int(S.money) < c))
-			body = _scroll(g)
+					re.call(), "ghost" if mx else "sand", mx or int(S.money) < c)
+				b.custom_minimum_size.x = 150
+				list.add_child(_shop_row(Control.new(), I18n.t(u.name), I18n.t(u.desc), [_pips(lv, u.max), b]))
+			body = UIKit.vb([_capacity(I18n.t("Truck storage"), used, cap), _scroll(list)], 12)
 		_:
-			body = UIKit.card([UIKit.para("Tea, dates and a working air conditioner. Rest to restore full health and stamina. The crew also re-parks your truck in the bay.", 15),
+			body = UIKit.card([UIKit.lbl("Crew room", UIKit.HEAD, UIKit.INK, true),
+				UIKit.para("Tea, dates and a working air conditioner. Rest to restore full health and stamina. The crew also re-parks your truck in the bay.", 15),
 				UIKit.hb([UIKit.btn("Rest (free)", func():
 					Game.player.hp = 100
 					Game.player.st = 100
@@ -463,7 +655,7 @@ static func depot(h) -> Control:
 				UIKit.para("Your progress is saved automatically after every work order and purchase.", 13, UIKit.MUTED)])
 			body = _top(body)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	return UIKit.vb([_head(h, "Maintenance depot", "مستودع الصيانة"), tabs, body], 12)
+	return UIKit.vb([_head(h, "Maintenance depot", "مستودع الصيانة"), tabs, body], 14)
 
 # ------------------------------------------------------------------ results
 static func result(h) -> Control:

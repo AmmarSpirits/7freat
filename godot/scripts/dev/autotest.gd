@@ -251,6 +251,9 @@ func _ui_inside() -> Array:
 			var gr := (n as Control).get_global_rect()
 			if not r.encloses(gr) and (n is Button or n is Label):
 				out.append("%s %s" % [n.get_class(), str(gr)])
+		# a scroll container clips its content on purpose: check the container, not what scrolls inside it
+		if n is ScrollContainer:
+			continue
 		for c in n.get_children():
 			stack.append(c)
 	return out
@@ -302,6 +305,15 @@ func display_test() -> void:
 		var outside := _ui_inside()
 		check("Settings UI fits at %dx%d" % [sz.x, sz.y], outside.is_empty(), str(outside.slice(0, 3)))
 		await shot("display_pause_%dx%d" % [sz.x, sz.y])
+		# the two densest sheets: dispatch (report list + card) and the depot materials list
+		for pn in ["dispatch", "depot"]:
+			main.hud.tab = "reports"
+			main.hud.dtab = "mats"
+			main.hud.open(pn)
+			await wait(0.3)
+			var o3 := _ui_inside()
+			check("%s sheet fits at %dx%d" % [pn.capitalize(), sz.x, sz.y], o3.is_empty(), str(o3.slice(0, 3)))
+			await shot("display_%s_%dx%d" % [pn, sz.x, sz.y])
 		main.hud.close()
 		await wait(0.4)
 		await shot("display_hud_%dx%d" % [sz.x, sz.y])
@@ -1328,11 +1340,36 @@ func test_rtl_final() -> void:
 	main.hud.open("depot")
 	await frames(3)
 	await shot("20_depot_ar")
+	for tb in ["mats", "tools", "upg"]:
+		main.hud.dtab = tb
+		main.hud.render_panel()
+		await frames(3)
+		await shot("20_depot_" + tb)
+	main.hud.dtab = "mats"
 	main.hud.close()
 	main.hud.open("map")
 	await frames(3)
 	await shot("21_map_ar")
 	main.hud.close()
+	# dispatch: report list + open report card, work order, career (Arabic)
+	main.hud.tab = "reports"
+	main.hud.open("dispatch")
+	await frames(3)
+	await shot("23_reports_ar")
+	for tb in ["order", "career"]:
+		main.hud.tab = tb
+		main.hud.render_panel()
+		await frames(3)
+		await shot("23_" + tb + "_ar")
+	main.hud.tab = "reports"
+	main.hud.close()
+	if not Game.missions.pending.is_empty():
+		main.hud.sel = Game.missions.pending[0]
+		main.hud.open("map")
+		await frames(3)
+		await shot("21_map_report_ar")
+		main.hud.sel = null
+		main.hud.close()
 	main.hud.open("pause")
 	await frames(3)
 	await shot("22_pause_ar")
@@ -1520,7 +1557,16 @@ func test_mission(type: String) -> void:
 		I18n.set_lang("en")
 		await wait(0.3)
 		await shot("hud_mission_en")
+		main.hud.tab = "order"
+		main.hud.open("dispatch")
+		await frames(3)
+		await shot("23_order_active_en")
 		I18n.set_lang("ar")
+		main.hud.render_panel()
+		await frames(3)
+		await shot("23_order_active_ar")
+		main.hud.tab = "reports"
+		main.hud.close()
 		await frames(3)
 	var guard := 0
 	var ladder_tested := false
