@@ -526,6 +526,25 @@ static func pause(h) -> Control:
 			Game.sky.set_quality(q[0])
 			h.render_panel(), "tab_on" if gq == q[0] else "tab"))
 	var lang := UIKit.hb([UIKit.btn("العربية", func(): I18n.set_lang("ar"), "tab_on" if I18n.lang == "ar" else "tab"), UIKit.btn("English", func(): I18n.set_lang("en"), "tab_on" if I18n.lang == "en" else "tab")])
+	# display mode: applied at once and saved; window sizes only matter (and only show) in windowed mode
+	var cur_mode := Display.current_mode()
+	var disp := UIKit.hb([])
+	disp.name = "DisplayModes"
+	for m in Display.MODES:
+		var b := UIKit.btn(Display.MODE_NAMES[m], func():
+			Display.set_mode(m)
+			h.render_panel.call_deferred(), "tab_on" if cur_mode == m else "tab")
+		b.set_meta("mode", m)
+		disp.add_child(b)
+	var sizes := UIKit.hb([])
+	sizes.name = "WindowSizes"
+	sizes.visible = cur_mode == "windowed"
+	var win := DisplayServer.window_get_size()
+	for sz in Display.sizes():
+		var b := UIKit.btn("%d × %d" % [sz.x, sz.y], func():
+			Display.set_size(sz)
+			h.render_panel.call_deferred(), "tab_on" if win == sz else "tab")
+		sizes.add_child(b)
 	var reset := UIKit.btn("Click again: erase career" if h.confirm_reset else "Start a new career", func():
 		if h.confirm_reset:
 			Game.main.new_career()
@@ -535,6 +554,7 @@ static func pause(h) -> Control:
 	var settings := UIKit.card([UIKit.lbl("Settings", 18, UIKit.INK, true), UIKit.lbl("Language", 14, UIKit.INK, true), lang,
 		UIKit.lbl("Volume", 14, UIKit.INK, true), vol, UIKit.lbl("Mouse sensitivity", 14, UIKit.INK, true), sens,
 		UIKit.lbl("Graphics quality", 14, UIKit.INK, true), gfx,
+		UIKit.lbl("Display", 14, UIKit.INK, true), disp, sizes,
 		UIKit.para("Tip: missing a tool? Walk to the back of the truck and press E. Missing a material? The depot (green D on the map) sells everything.", 13, UIKit.MUTED),
 		UIKit.hb([UIKit.btn("Resume", func(): h.close()), reset, UIKit.btn("Quit", func(): Game.main.quit_game(), "ghost")])])
 	return UIKit.vb([_head(h, "Paused", "استراحة"), _cols(UIKit.card([UIKit.lbl("Controls", 18, UIKit.INK, true), g]), settings)], 12)

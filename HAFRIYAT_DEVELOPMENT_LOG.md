@@ -392,6 +392,53 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
       - strafe, back-pedal and walk mid-stride;
       - the gameplay HUD with the selected AK slot and `30 / ∞`.
 
+- **Display settings (Fullscreen / Borderless / Windowed) and a game-wide visual-defect pass**
+  - **Display mode** (`scripts/core/display.gd`, Settings → Display):
+    - Windowed, Borderless (Godot's borderless fullscreen) and Fullscreen (exclusive), applied immediately with no restart.
+    - Windowed sizes 1280×720, 1600×900, 1920×1080 and 2560×1440; only sizes that fit the screen are listed, and the size row shows only in windowed mode.
+    - Saved in `settings.cfg` (`[display]`) and restored at start-up. The first run keeps the project default, a maximised window.
+    - F11 or Alt+Enter toggles fullscreen.
+    - The mouse capture is restored after every switch (Windows drops it when the window is recreated) and the cursor is centred.
+    - The UI keeps the 1600×900 `canvas_items` / `expand` stretch, so other aspect ratios gain room instead of being stretched. Anchors and RTL are unchanged.
+  - **Root causes found and fixed:**
+    - **See-through car bodies.**
+      - `TruckModel.extrude` builds each body from a side outline with a chamfer. The chamfer's inner outline was offset along each corner's bisector without limit.
+      - At the sharp corners where a wheel arch meets the sill, the outline crossed itself, `triangulate_polygon` returned nothing, and both side faces of the body were never built.
+      - Affected: 4 of the 6 car kinds (sedan, taxi, SUV, hatch; parked cars too). You could see straight through them.
+      - Fix: the offset is clamped to the neighbouring edges, and only vertices whose inset edges still cross are pulled in. All 59 extrusions now have complete sides with the full chamfer.
+    - **Inside-out lamps and trims.**
+      - `Furniture.rbox` with a corner radius larger than half the smallest side produced negative face offsets. The box turned inside out: outer faces culled, so the part looked hollow.
+      - Affected: car headlights and tail lights, the car grille, truck headlights, indicators and grille trim, the HQ toilet lid.
+      - Fix: the radius is clamped.
+    - **Lamps sticking out of the body.** Car head and tail lights overhung the bevelled corners and stood out like horns. They are now inboard, on the sloped nose and the tail.
+    - **Rear chevron panels lit from behind.** `TruckModel._flat_poly` wound both copies of its double-sided sheet backwards. Each triangle is now wound to match its normal, whatever the polygon's orientation.
+    - **Sheared parts on trees and plants.**
+      - `Basis.scaled()` scales along world axes after the rotation. Leaning palm trunks and boots, tilted tree limbs, potted-plant leaves and the shawarma display were sheared, so tops and limbs missed the crown.
+      - Fix: scale along the part's own axes (`basis * Basis.from_scale`).
+    - **MeshBatch mirroring (preventive).** A mirroring transform (negative determinant) and negative box sizes now keep the correct winding. Nothing used them yet.
+    - **HQ black at night.** Beyond 90 m the HQ switches its interior lights off for performance, so at night it stood as a black block among lit buildings and popped on as you approached. While far away, the windows now glow with warm office light.
+    - **Jackhammer pose.** The tool followed the wrist angle and hung diagonally with the bit in the air, in the pickaxe's split stance. The operator now stands square with soft knees, the jackhammer stays upright with its bit on the ground, and the T-handle is centred between both hands.
+    - **Excavation dirt texture.** Square speckles read as pixel blocks up close on pit walls. They are replaced by round, soft-edged pebbles of three sizes plus a fine grain, which also feed the normal map (`tools/gen_textures.py … dirt` regenerates only this texture).
+    - **Missing Arabic.** The Quit button, the title-screen tagline, the headphones hint and "New career started" showed in English in the Arabic UI.
+  - **Checked and fine:**
+    - Every transparent material is real glass (car, truck, HQ, drive-through) or a glow effect; no solid part uses alpha.
+    - No surface without a material, no shader texture left unset, no degenerate mesh.
+    - The sculpted characters have about 0.1 % sliver triangles in seams, 2–3 cm² per character.
+  - **New automated checks** (`scripts/dev/visual_audit.gd`, run in the full suite and with `--visaudit`):
+    - Every extrusion is closed.
+    - No mesh is inside out (triangle winding vs normals; double-sided materials excluded). `MeshBatch` also records the calling script line of any inverted piece.
+    - Transparency only on glass and effects.
+    - Every surface has a material and every shader texture is set.
+    - Every UI string has an Arabic translation.
+  - **Tests:**
+    - `--displaytest` on the Windows GPU (2560×1440 screen), 32/32 checks:
+      - Each mode via the real Settings buttons: window mode, saved value, covers the screen, mouse stays captured, Settings UI inside the screen.
+      - Windowed 1280×720, 1280×1024 (5:4), 1024×768 (4:3), 1920×820 (21:9) and 1600×900: size applied, Settings UI and HUD inside the screen, in Arabic and English.
+      - F11 on and off.
+    - `--displayboot`: the next launch starts in the saved mode (borderless). The player's own setting is restored afterwards.
+    - Full headless suite: 248 passed, 0 failed, including the five new visual-audit checks. The audit caught one regression during this work (night-glow emission left enabled but black by day), which is now fixed.
+    - GPU capture tour checked by eye, about 170 shots across cars (new lineup in a live traffic lane), truck, HQ interiors and grounds, streets, drive-throughs, Aramco, the four times of day, characters and tools, rifle, creatures and boss.
+
 ## Next priorities
 1. Traffic behaviour: stopping at red lights, gentle turns through junctions, lane spacing at junctions.
 2. Seated driver visible in the truck cab; door animation on enter and exit.

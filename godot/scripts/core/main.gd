@@ -22,6 +22,11 @@ var _report_timers: Array = []
 
 func _ready() -> void:
 	Game.main = self
+	# the saved display mode (windowed / borderless / fullscreen); test runs keep their --resolution window
+	if not Game.autotest or "--displayboot" in OS.get_cmdline_user_args():
+		Display.apply_saved()
+	else:
+		Display.load_settings()
 	saved_career = Game.load_save()
 	world = World.new()
 	world.name = "World"
@@ -217,6 +222,13 @@ func knockout(kind: String) -> void:
 
 # ------------------------------------------------------------------ input
 func _unhandled_input(e: InputEvent) -> void:
+	# F11 or Alt+Enter toggles fullscreen anywhere (title screen included)
+	if e is InputEventKey and e.pressed and not e.echo and (e.keycode == KEY_F11 or (e.keycode == KEY_ENTER and e.alt_pressed)):
+		Display.toggle_fullscreen()
+		if hud.panel == "pause":
+			hud.render_panel()
+		get_viewport().set_input_as_handled()
+		return
 	if not Game.started:
 		return
 	if e is InputEventMouseButton and e.pressed and not Game.ui_open and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:

@@ -692,7 +692,7 @@ static func shawaya(W, B: MeshBatch, p: Vector3, ry: float) -> void:
 	for r in 3:
 		_bx(B, F, W.M.metal, Vector3(-1.2, 1.4 + r * 0.42, cz), Vector3(4.0, 0.03, 0.03), Color("#c9ced2"))
 		for k in 5:
-			B.add_mesh(U.sphere(0.15, 10, 6), W.M.plain, Transform3D(bas.scaled(Vector3(1.35, 0.9, 1.0)), F.xf * Vector3(-2.8 + k * 0.8, 1.4 + r * 0.42, cz)), Color("#b5651d") if (k + r) % 2 else Color("#9a5218"))
+			B.add_mesh(U.sphere(0.15, 10, 6), W.M.plain, Transform3D(bas * Basis.from_scale(Vector3(1.35, 0.9, 1.0)), F.xf * Vector3(-2.8 + k * 0.8, 1.4 + r * 0.42, cz)), Color("#b5651d") if (k + r) % 2 else Color("#9a5218"))
 	for x in [-3.3, 0.9]:
 		_bx(B, F, W.M.metal, Vector3(x, 1.95, cz + 0.4), Vector3(0.05, 1.8, 0.05), Color("#c9ced2"))
 	_bx(B, F, W.M.metal, Vector3(-1.2, 2.88, cz + 0.05), Vector3(4.3, 0.12, 0.95), Color("#a9b0b5"))   # hood

@@ -271,9 +271,15 @@ static func kind_meshes(kind: String) -> Dictionary:
 	# lights (shared emissive materials)
 	var L := MeshBatch.new()
 	var lights := {}
+	# lamps stay inside the flat front / rear faces: their outer ends used to overhang the bevelled
+	# corners and stick out of the body like horns. The headlight sits on the sloped nose (z of the
+	# front face at its height), the tail light on the tail.
+	var ly: float = hood_y - 0.08
+	var k := clampf((ly - lower[1].y) / maxf(0.001, lower[2].y - lower[1].y), 0.0, 1.0)
+	var face_z: float = lerpf(lower[1].x, lower[2].x, k)
 	for s in [-1.0, 1.0]:
-		L.add_mesh(Furniture.rbox(0.36, 0.1, 0.05, 0.03), M.head, Transform3D(Basis(Vector3.UP, s * -0.15), Vector3(s * (hw - 0.24), hood_y - 0.08, lower[1].x - 0.02)), white)
-		L.add_mesh(Furniture.rbox(0.3, 0.12, 0.05, 0.03), M.tail, Transform3D(Basis(Vector3.UP, s * 0.15), Vector3(s * (hw - 0.2), lower[lower.size() - 2].y - 0.1, bx + 0.03)), white)
+		L.add_mesh(Furniture.rbox(0.32, 0.1, 0.05, 0.03), M.head, Transform3D(Basis(Vector3.UP, s * -0.08), Vector3(s * (hw - 0.3), ly, face_z - 0.005)), white)
+		L.add_mesh(Furniture.rbox(0.28, 0.12, 0.05, 0.03), M.tail, Transform3D(Basis(Vector3.UP, s * 0.08), Vector3(s * (hw - 0.27), lower[lower.size() - 2].y - 0.1, bx + 0.012)), white)
 	lights = _extract(L)
 	var Pb := MeshBatch.new()
 	Pb.add_mesh(TruckModel.extrude(prof, -hw, hw, 0.0), M.paint, Transform3D.IDENTITY, white)

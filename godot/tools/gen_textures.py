@@ -93,7 +93,57 @@ def base(n, col, var=18, scale=6, seed=1):
     return a, nz
 
 
+def pebbles(arr, hm, r, count, cols, rmin, rmax):
+    """round, soft-edged stones (tileable): lit from above, shadowed below, raised in the height map.
+    Replaces square speckles for close-up surfaces (excavation walls), which read as pixel blocks."""
+    h, w = arr.shape[:2]
+    for i in range(count):
+        c = cols[i % len(cols)] * r.uniform(0.85, 1.15)
+        rad = r.uniform(rmin, rmax)
+        cx, cy = r.uniform(0, w), r.uniform(0, h)
+        ex = r.uniform(0.7, 1.3)                       # slightly oval
+        R = int(np.ceil(rad * 1.6)) + 2
+        xs = np.arange(int(cx) - R, int(cx) + R + 1)
+        ys = np.arange(int(cy) - R, int(cy) + R + 1)
+        X, Y = np.meshgrid(xs, ys)
+        d = np.sqrt(((X - cx) / ex) ** 2 + ((Y - cy) * ex) ** 2) / rad
+        m = np.clip(1.6 - d * 1.6, 0, 1) ** 1.5          # soft edge
+        if m.max() <= 0:
+            continue
+        shade = 1.0 + 0.22 * np.clip(-(Y - cy) / rad, -1, 1)   # top lighter, bottom darker
+        yi, xi = Y % h, X % w
+        arr[yi, xi] = arr[yi, xi] * (1 - m[..., None]) + (c * shade[..., None]) * m[..., None]
+        hm[yi, xi] = np.maximum(hm[yi, xi], m * 0.9)
+
+
+def make_dirt(out, N=512):
+    # excavation dirt: horizontal soil strata (wall texture is mapped with v = depth), fine grain and round
+    # pebbles of a few sizes (soft-edged; the earlier square speckles looked like pixel blocks up close)
+    r = np.random.default_rng(606)
+    a, nz = base(N, '#7a5a3c', 22, 6, 6)
+    grad = np.linspace(0, 1, N)[:, None]
+    strata = np.interp(grad, [0, 0.3, 0.7, 1], [0, -18, -34, -52])
+    a += strata[..., None]
+    for i in range(7):
+        y = int(i * N / 7 + r.uniform(0, 30))
+        th = int(r.uniform(3, 9))
+        ramp = np.sin(np.linspace(0, np.pi, th))[:, None, None]
+        a[y:y + th] *= 1 - 0.14 * ramp[: a[y:y + th].shape[0]]
+    grain = tile_noise(N, 96, 2, 66)
+    a += (grain[..., None] - 0.5) * 26
+    hm = nz * 0.35 + grain * 0.25
+    stones = [hexc('#4b3a2a'), hexc('#9a7a58'), hexc('#7d6448'), hexc('#a08f7a'), hexc('#b8a48a')]
+    pebbles(a, hm, r, 2600, stones, 0.8, 2.0)
+    pebbles(a, hm, r, 420, stones, 2.2, 4.5)
+    pebbles(a, hm, r, 40, stones, 5.0, 8.0)
+    a = np.asarray(Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(0.4)), dtype=float)
+    save(out, 'dirt', a, hm, 3)
+
+
 def main():
+    if len(sys.argv) > 2 and sys.argv[2] == 'dirt':
+        make_dirt(sys.argv[1])
+        return
     out = sys.argv[1] if len(sys.argv) > 1 else 'assets/textures'
     os.makedirs(out, exist_ok=True)
     N = 512
@@ -140,16 +190,7 @@ def main():
     speckle(a, 12000, [hexc('#cfae7e'), hexc('#e2c597'), hexc('#c9a473'), hexc('#e8cfa5')], 1, 3, 0.7)
     save(out, 'sand', a, nz * 0.5 + rip * 0.35, 2)
 
-    # excavation dirt: horizontal soil strata (wall texture is mapped with v = depth)
-    a, nz = base(N, '#7a5a3c', 22, 6, 6)
-    grad = np.linspace(0, 1, N)[:, None]
-    strata = np.interp(grad, [0, 0.3, 0.7, 1], [0, -18, -34, -52])
-    a += strata[..., None]
-    for i in range(7):
-        y = int(i * N / 7 + rng.uniform(0, 30))
-        a[y:y + int(rng.uniform(3, 9))] *= 0.86
-    speckle(a, 6000, [hexc('#4b3a2a'), hexc('#9a7a58'), hexc('#7d6448'), hexc('#a08f7a')], 1, 5)
-    save(out, 'dirt', a, nz, 3)
+    make_dirt(out, N)
 
     a, nz = base(256, '#8d8a84', 16, 8, 7)
     hm = np.zeros((256, 256))

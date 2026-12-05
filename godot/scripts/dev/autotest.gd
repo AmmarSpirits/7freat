@@ -98,6 +98,46 @@ func _run() -> void:
 		await street_shots()
 		get_tree().quit(0)
 		return
+	if "--visaudit" in OS.get_cmdline_user_args():
+		await wait(1.0)
+		print(load("res://scripts/dev/visual_audit.gd").unit())
+		test_visual_audit()
+		print(load("res://scripts/dev/visual_audit.gd").report(load("res://scripts/dev/visual_audit.gd").run(get_tree().root)))
+		get_tree().quit(0)
+		return
+	if "--displaytest" in OS.get_cmdline_user_args():
+		await display_test()
+		print("==== AUTOTEST: %d passed, %d failed ====" % [passed, failed])
+		for f in fails:
+			print("  FAILED: ", f)
+		get_tree().quit(failed)
+		return
+	if "--displayboot" in OS.get_cmdline_user_args():
+		# second launch of the display test: the saved mode must be back on start-up
+		var want := String(OS.get_environment("HAF_EXPECT_MODE"))
+		await wait(1.0)
+		check("Start-up restores the saved display mode (%s)" % want, Display.current_mode() == want, "window mode %s, %s" % [Display.current_mode(), str(DisplayServer.window_get_size())])
+		await shot("display_boot_" + want)
+		Display.apply("windowed", Vector2i(1600, 900), false)
+		# put the player's own display setting back (the test overwrote it)
+		var rf := FileAccess.open("user://display_restore.json", FileAccess.READ)
+		if rf:
+			var keep = JSON.parse_string(rf.get_as_text())
+			rf.close()
+			var cfg := ConfigFile.new()
+			cfg.load(I18n.SETTINGS)
+			if keep is Array and keep[0] is String and keep[0] != "":
+				cfg.set_value("display", "mode", keep[0])
+				cfg.set_value("display", "width", int(keep[1]))
+				cfg.set_value("display", "height", int(keep[2]))
+			elif cfg.has_section("display"):
+				cfg.erase_section("display")
+			cfg.save(I18n.SETTINGS)
+			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://display_restore.json"))
+			log_("  restored the player's display setting: %s" % str(keep))
+		print("==== AUTOTEST: %d passed, %d failed ====" % [passed, failed])
+		get_tree().quit(failed)
+		return
 	if "--carmodels" in OS.get_cmdline_user_args():
 		await car_model_shots()
 		get_tree().quit(0)
@@ -182,6 +222,7 @@ func _run() -> void:
 	await test_aramco()
 	await test_daynight()
 	await test_ui()
+	test_visual_audit()
 	var types := ["collapse", "noise", "pipe", "cable", "structural", "nest", "speedbump"]
 	if "--quick" in OS.get_cmdline_user_args():
 		types = ["collapse", "noise"]
@@ -198,6 +239,114 @@ func _run() -> void:
 	for f in fails:
 		print("  FAILED: ", f)
 	get_tree().quit(failed)
+
+## every visible control of the open panel lies inside the window's visible rect
+func _ui_inside() -> Array:
+	var r := get_viewport().get_visible_rect().grow(1.0)
+	var out := []
+	var stack: Array = [main.hud.root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is Control and (n as Control).is_visible_in_tree() and (n as Control).size.x > 0:
+			var gr := (n as Control).get_global_rect()
+			if not r.encloses(gr) and (n is Button or n is Label):
+				out.append("%s %s" % [n.get_class(), str(gr)])
+		for c in n.get_children():
+			stack.append(c)
+	return out
+
+func display_test() -> void:
+	var cfg0 := ConfigFile.new()
+	cfg0.load(I18n.SETTINGS)
+	var keep: Array = [cfg0.get_value("display", "mode", ""), cfg0.get_value("display", "width", -1), cfg0.get_value("display", "height", -1)]
+	var scr := Display.screen_size()
+	log_("  screen %s, window %s, driver %s" % [str(scr), str(DisplayServer.window_get_size()), DisplayServer.get_name()])
+	Game.S.clock = 12 * 60
+	await wait(0.5)
+	main.hud.open("pause")
+	await wait(0.4)
+	await shot("display_pause_windowed_1600")
+	var modes_row: Node = main.hud.find_child("DisplayModes", true, false)
+	check("Settings menu has a Display row (Windowed / Borderless / Fullscreen)", modes_row != null and modes_row.get_child_count() == 3)
+	# switch through the modes by pressing the actual buttons
+	for m in ["borderless", "fullscreen", "windowed"]:
+		modes_row = main.hud.find_child("DisplayModes", true, false)
+		var btn: Button = null
+		for b in modes_row.get_children():
+			if b.get_meta("mode") == m:
+				btn = b
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		btn.pressed.emit()
+		await wait(1.2)
+		var ws := DisplayServer.window_get_size()
+		var expect := {"borderless": DisplayServer.WINDOW_MODE_FULLSCREEN, "fullscreen": DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN, "windowed": DisplayServer.WINDOW_MODE_WINDOWED}
+		var cfg := ConfigFile.new()
+		cfg.load(I18n.SETTINGS)
+		check("Display mode %s applies at once and is saved" % m, DisplayServer.window_get_mode() == expect[m] and String(cfg.get_value("display", "mode", "")) == m, "window %s, viewport %s" % [str(ws), str(get_viewport().get_visible_rect().size)])
+		if m != "windowed":
+			check("%s covers the screen" % m, ws.x >= scr.x and ws.y >= scr.y - 2, "%s vs screen %s" % [str(ws), str(scr)])
+		check("Mouse capture survives switching to %s" % m, Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		var outside := _ui_inside()
+		check("Settings UI fits inside the screen (%s)" % m, outside.is_empty(), str(outside.slice(0, 3)))
+		await shot("display_pause_" + m)
+	# window sizes and aspect ratios (16:9 small, 5:4, 21:9 and 4:3 if they fit), HUD and pause menu
+	for sz in [Vector2i(1280, 720), Vector2i(1280, 1024), Vector2i(1024, 768), Vector2i(1920, 820), Vector2i(1600, 900)]:
+		if sz.x > scr.x or sz.y > scr.y:
+			log_("  skip %s (screen %s)" % [str(sz), str(scr)])
+			continue
+		Display.set_size(sz)
+		await wait(1.0)
+		var ws := DisplayServer.window_get_size()
+		check("Windowed %dx%d applies" % [sz.x, sz.y], ws == sz, str(ws))
+		var outside := _ui_inside()
+		check("Settings UI fits at %dx%d" % [sz.x, sz.y], outside.is_empty(), str(outside.slice(0, 3)))
+		await shot("display_pause_%dx%d" % [sz.x, sz.y])
+		main.hud.close()
+		await wait(0.4)
+		await shot("display_hud_%dx%d" % [sz.x, sz.y])
+		# HUD corners: minimap top-left, money top-right, belt bottom centre all inside
+		var out2 := _ui_inside()
+		check("HUD fits at %dx%d (no element off-screen)" % [sz.x, sz.y], out2.is_empty(), str(out2.slice(0, 3)))
+		I18n.set_lang("en")
+		await wait(0.3)
+		await shot("display_hud_en_%dx%d" % [sz.x, sz.y])
+		I18n.set_lang("ar")
+		main.hud.open("pause")
+		await wait(0.3)
+	# F11 toggles
+	var ev := InputEventKey.new()
+	ev.keycode = KEY_F11
+	ev.pressed = true
+	Input.parse_input_event(ev)
+	await wait(1.2)
+	check("F11 toggles to borderless fullscreen", Display.current_mode() == "borderless")
+	ev = ev.duplicate()
+	Input.parse_input_event(ev)
+	await wait(1.2)
+	check("F11 again returns to the window", Display.current_mode() == "windowed")
+	# leave borderless saved for the start-up check (the caller restarts the game), then restore later
+	Display.set_mode("borderless")
+	await wait(0.5)
+	var f := FileAccess.open("user://display_restore.json", FileAccess.WRITE)
+	f.store_string(JSON.stringify(keep))
+	f.close()
+	main.hud.close()
+
+## Data-driven visual audit of everything built (see visual_audit.gd): no holes in extruded bodies,
+## no inside-out parts, no solid part with a see-through material, no surface without a material,
+## no shader texture left unset
+func test_visual_audit() -> void:
+	var VA = load("res://scripts/dev/visual_audit.gd")
+	var r: Dictionary = VA.run(get_tree().root)
+	if not r.ok:
+		print(VA.report(r))
+	check("Visual audit: every vehicle/building side face present (extrusions closed)", r.extrude_holes == 0, "%d extrusions" % r.extrusions)
+	check("Visual audit: no inside-out meshes (winding vs normals)", r.flipped.is_empty() and r.batch_flips == 0, "%d meshes, %d surfaces" % [r.meshes, r.surfaces])
+	check("Visual audit: transparency only on glass and effects", r.solid_alpha.is_empty(), "%d alpha material uses" % r.alpha.size())
+	var untr: Array = VA.untranslated()
+	check("Every UI string has an Arabic translation", untr.is_empty(), str(untr.slice(0, 4)))
+	check("Visual audit: every surface has a material and every shader texture is set", r.no_material.is_empty() and r.unset_sampler.is_empty() and r.empty_slot.is_empty() and r.degenerate.is_empty())
 
 # ------------------------------------------------------------------ headquarters (opening sequence)
 ## Walk to a point by holding W and steering the camera, like a player would. Returns true when reached.
@@ -335,7 +484,10 @@ func test_hq() -> void:
 	await wait(2.0)
 	Input.action_release("move_forward")
 	await wait(0.5)
-	check("Truck drives out through the vehicle gate", T.global_position.x < g.x - 3.0, str(T.global_position))
+	check("Truck drives out through the vehicle gate", T.global_position.x < g.x - 3.0, "%s g=%s in_veh=%s ui=%s panel=%s paused=%s kmh=%.1f" % [T.global_position, g, P.in_vehicle, Game.ui_open, main.hud.panel, get_tree().paused, T.velocity.length() * 3.6])
+	if "--gatequit" in OS.get_cmdline_user_args():
+		get_tree().quit()
+		return
 	await tap("interact")
 	await wait(0.5)
 	if shots != "":
@@ -631,36 +783,44 @@ func street_shots() -> void:
 ## then a parked car from a villa gate (merged into the block batch) and live traffic.
 func car_model_shots() -> void:
 	main.hud.hud_layer.visible = false
-	await clear_traffic(Vector3(-102, 0, -160), 90.0)
-	P.place_at(Vector3(-90.0, 0.2, -140.0), 0.0)
+	# line the six kinds up nose-to-tail in a real traffic lane (where a traffic car is driving now)
+	var tc: Node3D = main.world.traffic.cars[0].node
+	var p0: Vector3 = tc.global_position
+	var fwd: Vector3 = tc.global_basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	var side := fwd.cross(Vector3.UP).normalized()
+	var other: Node3D = main.world.traffic.cars[8].node
+	await clear_traffic(p0, 45.0)
+	P.place_at(p0 + side * 12.0, 0.0)
 	var root := Node3D.new()
 	main.add_child(root)
-	var x0 := -110.0
+	var ps := []
 	for i in CarModel.KINDS.size():
 		var car := CarModel.make(Color(["#2b4a7a", "#8c1c1c", "#d9d9d9", "#1b1b1b", "#f4f4f4", "#c9b28a"][i]), CarModel.KINDS[i])
 		root.add_child(car)
-		car.global_position = Vector3(x0 + i * 3.2, 0.02, -160.0 + (i % 2) * 0.6)
+		var p := p0 + fwd * (i * 6.5)
+		p.y = Game.world.ground_height(p.x, p.z) + 0.02
+		car.global_transform = Transform3D(Basis.looking_at(-fwd, Vector3.UP), p)
+		ps.append(p)
 	Game.S.clock = 12 * 60 + 30
 	await wait(1.0)
-	var c := Vector3(x0 + 8.0, 0, -160.0)
-	for v in [["cm01_front", Vector3(-2.0, 2.6, 10.0), Vector3(0, 0.8, 0)], ["cm02_rear", Vector3(2.0, 2.6, -10.0), Vector3(0, 0.8, 0)],
-			["cm03_near_front", Vector3(-9.0, 1.4, 5.0), Vector3(-6.0, 0.8, 0)], ["cm04_near_rear", Vector3(9.0, 1.4, -5.0), Vector3(6.0, 0.8, 0)],
-			["cm05_wheel", Vector3(-9.4, 0.55, 3.0), Vector3(-6.9, 0.35, 1.4)]]:
-		main.cam.free_cam = [c + v[1], c + v[2]]
+	var c: Vector3 = (ps[0] + ps[5]) / 2
+	var up := Vector3.UP
+	for v in [["cm01_side", c + side * 10.0 + up * 2.2, c + up * 0.8], ["cm02_front34", ps[5] + fwd * 6.0 + side * 3.5 + up * 1.5, ps[5] + up * 0.8],
+			["cm03_rear34", ps[0] - fwd * 6.0 - side * 3.5 + up * 1.5, ps[0] + up * 0.8], ["cm04_near_side", ps[2] + side * 3.2 + fwd * 1.0 + up * 1.2, ps[2] + up * 0.8],
+			["cm05_wheel", ps[1] + side * 2.3 + fwd * 2.6 + up * 0.55, ps[1] + fwd * 1.4 + side * 0.9 + up * 0.35], ["cm07_top", c + up * 12.0 + side * 4.0, c]]:
+		main.cam.free_cam = [v[1], v[2]]
 		await wait(0.5)
 		await shot(v[0])
 	root.queue_free()
-	# a villa gate with a parked car (static batch)
-	var W = main.world
-	var best := Vector3.ZERO
-	for n in W.get_children():
-		if n is MeshInstance3D and n.mesh and n.mesh.get_surface_count() > 0 and n.mesh.surface_get_material(0) == CarModel.mats().paint:
-			best = n.get_aabb().get_center() + n.global_position
-			break
-	print("[CARS] parked batch near ", best)
-	# live traffic from a street corner
-	main.cam.free_cam = null
+	# live traffic: just behind another moving car
+	await wait(0.5)
+	var ob := other.global_basis.z
+	main.cam.free_cam = [other.global_position - ob * 9.0 + Vector3(0, 2.4, 0), other.global_position + ob * 20.0]
+	await wait(0.2)
 	await shot("cm06_traffic")
+	main.cam.free_cam = null
 
 ## Turntable of the player's truck on an open road: 3/4 front and rear, side, front, rear, wheel
 ## close-up, cab interior through the side window, roof; then night with lights and beacons on.
@@ -1587,6 +1747,12 @@ func char_shots() -> void:
 	for tm in [["noon", 12 * 60]]:
 		Game.S.clock = tm[1]
 		for a in pos_arr:
+			var only := ""
+			for arg in OS.get_cmdline_user_args():
+				if arg.begins_with("--charonly="):
+					only = arg.substr(11)
+			if only != "" and a[0] != only:
+				continue
 			r.hold(a[1])
 			for side in [["f", 0.0], ["b", PI]]:
 				main.cam.yaw = 0.3 + side[1] + 0.35

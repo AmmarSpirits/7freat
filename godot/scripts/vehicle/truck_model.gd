@@ -57,17 +57,19 @@ func _materials() -> void:
 # ------------------------------------------------------------------ mesh helpers
 ## Extrude a side profile (points are (z, y), any winding) across x0..x1 with a chamfer of `bev`
 ## on both faces. Flat-shaded quads, triangulated caps.
-static func extrude(profile: PackedVector2Array, x0: float, x1: float, bev: float) -> ArrayMesh:
+## [vertex count, cap triangles] of every extrusion built (autotest checks no side face is missing)
+static var extrude_stats := []
+
+static func _inset(profile: PackedVector2Array, bev: float) -> PackedVector2Array:
 	var n := profile.size()
-	if Geometry2D.is_polygon_clockwise(profile):
-		profile.reverse()
-	var inset := PackedVector2Array()
+	var dirs := PackedVector2Array()
+	var dist := PackedFloat32Array()
 	for i in n:
 		var p := profile[i]
 		var a := profile[(i - 1 + n) % n]
-		var b := profile[(i + 1) % n]
+		var c := profile[(i + 1) % n]
 		var e1 := (p - a).normalized()
-		var e2 := (b - p).normalized()
+		var e2 := (c - p).normalized()
 		# inward normals of a counter-clockwise polygon
 		var n1 := Vector2(-e1.y, e1.x)
 		var n2 := Vector2(-e2.y, e2.x)
@@ -75,8 +77,52 @@ static func extrude(profile: PackedVector2Array, x0: float, x1: float, bev: floa
 		if bis.length() < 0.001:
 			bis = n1
 		bis = bis.normalized()
-		var d := bev / maxf(0.35, bis.dot(n1))
-		inset.append(p + bis * d)
+		dirs.append(bis)
+		dist.append(minf(bev / maxf(0.35, bis.dot(n1)), 0.45 * minf(p.distance_to(a), p.distance_to(c))))
+	var inset := PackedVector2Array()
+	inset.resize(n)
+	# pull in only the vertices whose inset edges cross another inset edge (the rest keep the full chamfer)
+	for it in 10:
+		for i in n:
+			inset[i] = profile[i] + dirs[i] * dist[i]
+		var bad := {}
+		for i in n:
+			var i2 := (i + 1) % n
+			for k in range(i + 2, n):
+				var k2 := (k + 1) % n
+				if k2 == i:
+					continue
+				if Geometry2D.segment_intersects_segment(inset[i], inset[i2], inset[k], inset[k2]) != null:
+					bad[i] = true; bad[i2] = true; bad[k] = true; bad[k2] = true
+		if bad.is_empty():
+			break
+		for i in bad:
+			dist[i] *= 0.5
+	return inset
+
+static func extrude(profile: PackedVector2Array, x0: float, x1: float, bev: float) -> ArrayMesh:
+	var n := profile.size()
+	if Geometry2D.is_polygon_clockwise(profile):
+		profile.reverse()
+	# the chamfer's inner outline. Each vertex moves along its corner bisector, but never further than
+	# a fraction of its shorter neighbouring edge: at sharp concave corners (wheel arches meeting the
+	# sill) an unclamped miter crossed the next edge, the outline self-intersected, the side faces
+	# failed to triangulate and the whole body side was missing (see-through cars). If the outline
+	# still folds, the bevel is reduced until it triangulates.
+	var inset := PackedVector2Array()
+	var tri := PackedInt32Array()
+	var b := bev
+	for attempt in 8:
+		inset = _inset(profile, b)
+		tri = Geometry2D.triangulate_polygon(inset)
+		if tri.size() == (n - 2) * 3:
+			break
+		b *= 0.6
+	if tri.size() != (n - 2) * 3:
+		inset = profile.duplicate()
+		tri = Geometry2D.triangulate_polygon(profile)
+		b = 0.0
+	bev = b
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var layers := [[inset, x0], [profile, x0 + bev], [profile, x1 - bev], [inset, x1]]
@@ -97,7 +143,7 @@ static func extrude(profile: PackedVector2Array, x0: float, x1: float, bev: floa
 					st.set_normal(nrm)
 					st.set_uv(Vector2(q[k].z, q[k].y))
 					st.add_vertex(q[k])
-	var tri := Geometry2D.triangulate_polygon(inset)
+	extrude_stats.append([n, tri.size() / 3])
 	for side in [[x0, -1.0], [x1, 1.0]]:
 		for t in range(0, tri.size(), 3):
 			var idx := [tri[t], tri[t + 1], tri[t + 2]]
@@ -177,7 +223,10 @@ static func _flat_poly(B: MeshBatch, mat: Material, poly: PackedVector2Array, z:
 	for facing in [-1.0, 1.0]:
 		for t in range(0, tri.size(), 3):
 			var idx := [tri[t], tri[t + 1], tri[t + 2]]
-			if facing < 0:
+			# wind each copy so its front side is the one its normal points to (clockwise seen from
+			# +facing): the polygon's own orientation doesn't matter then
+			var e := (poly[idx[1]] - poly[idx[0]]).cross(poly[idx[2]] - poly[idx[0]])
+			if (e > 0.0) == (facing > 0.0):
 				idx.reverse()
 			for k in idx:
 				st.set_normal(Vector3(0, 0, facing))

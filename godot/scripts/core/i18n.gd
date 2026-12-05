@@ -31,6 +31,7 @@ const EXTRA := {
 	"Quit to desktop": "الخروج إلى سطح المكتب",
 	"Mouse sensitivity": "حساسية الفأرة",
 	"Fullscreen": "ملء الشاشة",
+	"Display": "وضع العرض", "Windowed": "نافذة", "Borderless": "ملء الشاشة بلا إطار",
 	"Graphics quality": "جودة الرسوميات", "High": "عالية", "Medium": "متوسطة", "Low": "منخفضة",
 	"Exit the truck": "الخروج من الشاحنة",
 	"Press E": "اضغط E",
@@ -156,6 +157,10 @@ const EXTRA := {
 	"{n} defeated! Bounty +{m}, +{x} XP": "هُزم {n}! مكافأة +{m}، +{x} خبرة",
 	"Level up! You are now level {n}.": "ترقية! أنت الآن في المستوى {n}.",
 	"Bounty {m} · +{x} XP": "مكافأة {m} · +{x} خبرة",
+	"Quit": "خروج",
+	"Municipal engineering in Al Rimal. Fix the city. Don't dig after Maghrib.": "هندسة بلدية في الرمال. أصلح المدينة. ولا تحفر بعد المغرب.",
+	"Best with headphones. Progress saves automatically.": "الأفضل مع سماعات الرأس. يُحفظ تقدمك تلقائيًا.",
+	"New career started.": "بدأت مسيرة جديدة.",
 }
 
 func _ready() -> void:

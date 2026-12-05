@@ -13,7 +13,10 @@ static func _cm(key: String, ctor: Callable) -> Mesh:
 	return _meshes[key]
 
 static func rbox(w: float, h: float, d: float, r := 0.03) -> Mesh:
-	## rounded box (bevelled cushion / desk edge look)
+	## rounded box (bevelled cushion / desk edge look). The corner radius can't exceed half the
+	## smallest side: beyond that the flat-face offsets went negative and the box turned inside out
+	## (outer faces culled: hollow-looking head/tail lights, grilles, thin trims)
+	r = minf(r, minf(w, minf(h, d)) * 0.5)
 	return _cm("rb%.3f_%.3f_%.3f_%.3f" % [w, h, d, r], func():
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -158,7 +161,7 @@ static func plant(B: MeshBatch, M: Dictionary, p: Vector3, size := 1.0, pot := C
 		var tilt := 0.35 + (i % 3) * 0.18
 		var leaf := Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, tilt)
 		var base := p + Vector3(0, 0.42 * size, 0)
-		B.add_mesh(sph(0.11 * size, 8), M.leaf, Transform3D(leaf.scaled(Vector3(0.45, 2.6, 0.18) * size), base + leaf * Vector3(0, 0.26 * size, 0)), Color("#3f7d3a") if i % 2 else Color("#4f9445"))
+		B.add_mesh(sph(0.11 * size, 8), M.leaf, Transform3D(leaf * Basis.from_scale(Vector3(0.45, 2.6, 0.18) * size), base + leaf * Vector3(0, 0.26 * size, 0)), Color("#3f7d3a") if i % 2 else Color("#4f9445"))
 	put(B, cyl(0.012, 0.018, h * 0.6, 6), M.plain, p, 0, Vector3(0, 0.42 * size + h * 0.3, 0), Color("#5b4a2e"))
 
 static func palm_pot(B: MeshBatch, M: Dictionary, p: Vector3) -> void:
@@ -170,7 +173,7 @@ static func palm_pot(B: MeshBatch, M: Dictionary, p: Vector3) -> void:
 	for i in 9:
 		var ang := i * TAU / 9.0
 		var bas := Basis(Vector3.UP, ang) * Basis(Vector3.RIGHT, 0.5 + (i % 2) * 0.25)
-		B.add_mesh(sph(0.2, 8), M.leaf, Transform3D(bas.scaled(Vector3(0.7, 0.08, 4.0)), top + bas * Vector3(0, 0, 0.75)), Color("#4f7a2e") if i % 2 else Color("#64903a"))
+		B.add_mesh(sph(0.2, 8), M.leaf, Transform3D(bas * Basis.from_scale(Vector3(0.7, 0.08, 4.0)), top + bas * Vector3(0, 0, 0.75)), Color("#4f7a2e") if i % 2 else Color("#64903a"))
 
 static func filing_cabinet(B: MeshBatch, M: Dictionary, p: Vector3, ry: float, drawers := 4, col := Color("#b9bec3")) -> void:
 	var h := drawers * 0.33 + 0.04

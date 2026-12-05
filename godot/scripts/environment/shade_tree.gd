@@ -93,7 +93,7 @@ static func build(B: MeshBatch, M: Dictionary, rnd: U.Seeded, base: Vector3) -> 
 		var tilt := rnd.rr(0.45, 0.7)
 		var b := Basis(Vector3.UP, ang) * Basis(Vector3.RIGHT, tilt)
 		var L := rnd.rr(1.1, 1.5)
-		B.add_mesh(_limb, M.plain, Transform3D(b.scaled(Vector3(0.08, L, 0.08)), fork + b.y * (L / 2)), bark)
+		B.add_mesh(_limb, M.plain, Transform3D(b * Basis.from_scale(Vector3(0.08, L, 0.08)), fork + b.y * (L / 2)), bark)
 	var r := rnd.rr(1.7, 2.1)
 	var tint := Color(rnd.rr(0.9, 1.05), rnd.rr(0.95, 1.1), rnd.rr(0.9, 1.0))
 	var cb := Basis(Vector3.UP, rnd.rr(0, TAU)).scaled(Vector3(r, r, r))

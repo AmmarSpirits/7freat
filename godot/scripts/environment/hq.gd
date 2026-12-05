@@ -279,6 +279,7 @@ func _materials() -> void:
 	g.roughness = 0.04
 	g.specular = 0.9
 	g.cull_mode = BaseMaterial3D.CULL_DISABLED
+	g.emission = Color("#ffd9a0")      # far-away night glow, switched on in update()
 	M.glass = g
 	var gd := g.duplicate()
 	gd.albedo_color = Color(0.7, 0.85, 0.9, 0.2)
@@ -1238,8 +1239,17 @@ func inside(p: Vector3) -> bool:
 func floor_of(p: Vector3) -> int:
 	return 1 if p.y > F1 - 0.5 else 0
 
+var _glow := -1.0
 func update(dt: float, player_pos: Vector3, truck_pos: Vector3, minute: float) -> void:
 	var near := Vector2(player_pos.x - ox, player_pos.z - oz).length() < 90.0
+	# beyond 90 m the interior lights are switched off (cost); at night the windows then glow with a warm
+	# office light instead, so the HQ doesn't stand black among lit buildings or pop on when you approach
+	var glow: float = 0.0 if near or Game.sky == null else clampf(Game.sky.night, 0.0, 1.0)
+	if absf(glow - _glow) > 0.02 or (glow == 0.0) != (_glow == 0.0):
+		_glow = glow
+		var gm: StandardMaterial3D = M.glass
+		gm.emission_enabled = glow > 0.0
+		gm.emission_energy_multiplier = 0.9 * glow
 	if near != lights_on:
 		lights_on = near
 		for l in lights:

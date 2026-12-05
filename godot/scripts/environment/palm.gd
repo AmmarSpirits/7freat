@@ -119,9 +119,9 @@ static func build(B: MeshBatch, M: Dictionary, rnd: U.Seeded, base: Vector3, h: 
 	var tb := Basis(Vector3.UP.cross(axis).normalized(), Vector3.UP.angle_to(axis)) if lean.length() > 0.001 else Basis.IDENTITY
 	var tone := rnd.rr(0.9, 1.08)
 	var bark := Color(tone, tone, tone)
-	B.add_mesh(_trunk, M.palm_bark, Transform3D(tb.scaled(Vector3(1, h, 1)), base + axis * (h / 2)), bark, Vector2(3, h * 1.6))
+	B.add_mesh(_trunk, M.palm_bark, Transform3D(tb * Basis.from_scale(Vector3(1, h, 1)), base + axis * (h / 2)), bark, Vector2(3, h * 1.6))
 	var top := base + axis * h
-	B.add_mesh(_boot, M.palm_bark, Transform3D(tb.scaled(Vector3(1, 0.7, 1)), top - axis * 0.15), bark * Color(0.85, 0.8, 0.75), Vector2(3, 1.2))
+	B.add_mesh(_boot, M.palm_bark, Transform3D(tb * Basis.from_scale(Vector3(1, 0.7, 1)), top - axis * 0.15), bark * Color(0.85, 0.8, 0.75), Vector2(3, 1.2))
 	var frond := frond_mesh()
 	var green := Color(rnd.rr(0.9, 1.05), rnd.rr(0.95, 1.08), rnd.rr(0.9, 1.0))
 	var spin := rnd.rr(0, TAU)

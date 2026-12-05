@@ -5,6 +5,9 @@ extends RefCounted
 
 var lists := {}            # material -> {v, n, uv, c, i}
 static var profile := false   # dev (--meshprof): attribute triangles to the calling script line
+static var flip_audit := {}   # dev (--visaudit): caller line -> [flipped, triangles] of pieces added with inverted faces
+static var flip_on := "--autotest" in OS.get_cmdline_user_args()
+static var _fsign := 0.0
 var prof := {}
 
 func _note(tris: int) -> void:
@@ -49,20 +52,33 @@ func add_mesh(mesh: Mesh, mat: Material, xf: Transform3D, color := Color.WHITE, 
 	var idx = a[Mesh.ARRAY_INDEX]
 	if profile:
 		_note((idx.size() if idx != null and idx.size() > 0 else verts.size()) / 3)
+	# a mirroring transform (negative determinant, e.g. scale -1 for a left/right pair) flips the
+	# winding: without swapping two corners of every triangle the part renders inside out (its outer
+	# faces culled, so it looks hollow / see-through)
+	var mirror := basis.determinant() < 0.0
+	var i_start: int = b.i.size()
 	if idx != null and idx.size() > 0:
-		for k in idx.size():
+		for k in range(0, idx.size() - 2, 3):
 			b.i.append(base + idx[k])
+			b.i.append(base + idx[k + 2 if mirror else k + 1])
+			b.i.append(base + idx[k + 1 if mirror else k + 2])
 	else:
-		for k in verts.size():
+		for k in range(0, verts.size() - 2, 3):
 			b.i.append(base + k)
+			b.i.append(base + (k + 2 if mirror else k + 1))
+			b.i.append(base + (k + 1 if mirror else k + 2))
+	if flip_on and not (mat is BaseMaterial3D and (mat as BaseMaterial3D).cull_mode != BaseMaterial3D.CULL_BACK):
+		_flip_check(b, i_start)
 
 ## Box with UVs in metres / tile (so facade windows and paving keep their real size).
 func box(mat: Material, pos: Vector3, size: Vector3, color := Color.WHITE, ry := 0.0, tile := Vector2.ZERO, basis_extra := Basis.IDENTITY) -> void:
 	var b := _bucket(mat)
-	var hx := size.x * 0.5
-	var hy := size.y * 0.5
-	var hz := size.z * 0.5
+	# negative sizes would turn the box inside out (normals out, winding in): use the magnitude
+	var hx := absf(size.x) * 0.5
+	var hy := absf(size.y) * 0.5
+	var hz := absf(size.z) * 0.5
 	var basis := Basis(Vector3.UP, ry) * basis_extra
+	var mirror := basis.determinant() < 0.0
 	var xf := Transform3D(basis, pos)
 	# faces: normal, u axis, v axis (v points down so textures are upright)
 	var faces := [
@@ -92,7 +108,10 @@ func box(mat: Material, pos: Vector3, size: Vector3, color := Color.WHITE, ry :=
 			b.uv.append(Vector2(t.x / tile.x, t.y / tile.y) if tile.x > 0 else t / Vector2(hu * 2, hv * 2))
 			b.c.append(color)
 		# Godot front faces are clockwise as seen from outside
-		b.i.append_array(PackedInt32Array([base, base + 1, base + 2, base, base + 2, base + 3]))
+		if mirror:
+			b.i.append_array(PackedInt32Array([base, base + 2, base + 1, base, base + 3, base + 2]))
+		else:
+			b.i.append_array(PackedInt32Array([base, base + 1, base + 2, base, base + 2, base + 3]))
 
 ## Horizontal quad (top face only), UV in world metres / tile.
 func quad_y(mat: Material, x0: float, z0: float, x1: float, z1: float, y: float, color := Color.WHITE, tile := 4.0) -> void:
@@ -104,6 +123,34 @@ func quad_y(mat: Material, x0: float, z0: float, x1: float, z1: float, y: float,
 		b.uv.append(Vector2(p.x, p.z) / tile)
 		b.c.append(color)
 	b.i.append_array(PackedInt32Array([base, base + 1, base + 2, base, base + 2, base + 3]))
+
+func _flip_check(b: Dictionary, i0: int) -> void:
+	if _fsign == 0.0:
+		var bm := BoxMesh.new()
+		var a := bm.get_mesh_arrays()
+		var ii: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		var vv: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var nv: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+		_fsign = signf((vv[ii[1]] - vv[ii[0]]).cross(vv[ii[2]] - vv[ii[0]]).dot(nv[ii[0]]))
+	var bad := 0
+	var n := 0
+	for t in range(i0, b.i.size() - 2, 3):
+		var p0: Vector3 = b.v[b.i[t]]
+		var g: Vector3 = (b.v[b.i[t + 1]] - p0).cross(b.v[b.i[t + 2]] - p0)
+		if g.length_squared() < 1e-12:
+			continue
+		n += 1
+		var vn: Vector3 = b.n[b.i[t]] + b.n[b.i[t + 1]] + b.n[b.i[t + 2]]
+		if g.normalized().dot(vn.normalized()) * _fsign < -0.2:
+			bad += 1
+	if bad > 0:
+		var st := get_stack()
+		var k := 2
+		while k < st.size() - 1 and (str(st[k].source).ends_with("mesh_batch.gd") or st[k].function in ["put", "bx", "rbox"]):
+			k += 1
+		var key := "%s:%d %s" % [str(st[k].source).get_file(), st[k].line, st[k].function] if k < st.size() else "?"
+		var e: Array = flip_audit.get(key, [0, 0])
+		flip_audit[key] = [e[0] + bad, e[1] + n]
 
 func is_empty() -> bool:
 	return lists.is_empty()

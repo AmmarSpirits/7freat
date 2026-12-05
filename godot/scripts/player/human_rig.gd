@@ -327,8 +327,10 @@ func _build_animations() -> void:
 		[0.7, _with(stance, {"upperarm.R": Vector3(-0.4, 0, 0.05), "upperarm.L": Vector3(-0.35, 0, 0.05), "forearm.R": Vector3(-0.1, 0, 0), "forearm.L": Vector3(-0.15, 0, 0), "spine": Vector3(0.42, 0, 0), "chest": Vector3(0.3, 0, 0), "head": Vector3(0.15, 0, 0), "hipsY": -0.12})],
 		[1.0, _with(stance, {"upperarm.R": Vector3(-0.55, 0, 0.05), "upperarm.L": Vector3(-0.5, 0, 0.05), "forearm.R": Vector3(-0.3, 0, 0), "forearm.L": Vector3(-0.35, 0, 0), "spine": Vector3(0.15, 0, 0), "chest": Vector3(0.1, 0, 0), "hipsY": -0.04})],
 	], 1.0)
-	var jackp := _with(stance, {"upperarm.R": Vector3(-0.6, 0, 0.18), "upperarm.L": Vector3(-0.6, 0, 0.18), "forearm.R": Vector3(-0.45, 0, 0), "forearm.L": Vector3(-0.45, 0, 0), "spine": Vector3(0.18, 0, 0), "chest": Vector3(0.12, 0, 0), "head": Vector3(0.2, 0, 0), "hipsY": -0.06})
-	A.jack = _clip([[0.0, jackp], [0.05, _with(jackp, {"hipsY": -0.085, "upperarm.R": Vector3(-0.55, 0, 0.2), "upperarm.L": Vector3(-0.55, 0, 0.2), "head": Vector3(0.24, 0, 0.02)})], [0.1, jackp]], 0.1)
+	# jackhammer: feet square and apart, knees soft, both hands on the T-handle at waist height
+	var jack_legs := {"thigh.L": Vector3(-0.16, 0, 0.12), "shin.L": Vector3(0.3, 0, 0), "foot.L": Vector3(-0.12, 0, 0), "thigh.R": Vector3(-0.16, 0, 0.12), "shin.R": Vector3(0.3, 0, 0), "foot.R": Vector3(-0.12, 0, 0)}
+	var jackp := _with(jack_legs, {"upperarm.R": Vector3(-0.38, 0, -0.12), "upperarm.L": Vector3(-0.38, 0, -0.12), "forearm.R": Vector3(-0.95, 0, 0), "forearm.L": Vector3(-0.95, 0, 0), "spine": Vector3(0.2, 0, 0), "chest": Vector3(0.12, 0, 0), "head": Vector3(0.25, 0, 0), "hipsY": -0.07})
+	A.jack = _clip([[0.0, jackp], [0.05, _with(jackp, {"hipsY": -0.085, "upperarm.R": Vector3(-0.35, 0, -0.1), "upperarm.L": Vector3(-0.35, 0, -0.1), "head": Vector3(0.28, 0, 0.02)})], [0.1, jackp]], 0.1)
 	var squat := {"thigh.L": Vector3(-1.35, 0, 0.15), "shin.L": Vector3(2.0, 0, 0), "foot.L": Vector3(-0.6, 0, 0), "thigh.R": Vector3(-1.25, 0, -0.15), "shin.R": Vector3(2.0, 0, 0), "foot.R": Vector3(-0.7, 0, 0), "hipsY": -0.42, "hipsZ": -0.12}
 	A.measure = _clip([
 		[0.0, _with(squat, {"upperarm.R": Vector3(-1.15, 0, -0.15), "forearm.R": Vector3(-0.25, 0, 0), "upperarm.L": Vector3(-1.0, 0, -0.1), "forearm.L": Vector3(-0.35, 0, 0), "spine": Vector3(0.35, 0, 0), "chest": Vector3(0.2, 0, 0), "head": Vector3(0.35, 0, 0)})],
@@ -463,11 +465,11 @@ func _build_tree() -> void:
 	bt.add_node("loco_ts", AnimationNodeTimeScale.new(), Vector2(120, 0))
 	bt.connect_node("loco_ts", 0, "loco")
 	var dir2 := AnimationNodeBlendSpace2D.new()
-	dir2.add_blend_point(_anim_node("idle"), Vector2.ZERO)
-	dir2.add_blend_point(_anim_node("walk"), Vector2(0, 1))
-	dir2.add_blend_point(_anim_node("walk_back"), Vector2(0, -1))
-	dir2.add_blend_point(_anim_node("strafe_l"), Vector2(1, 0))
-	dir2.add_blend_point(_anim_node("strafe_r"), Vector2(-1, 0))
+	dir2.add_blend_point(_anim_node("idle"), Vector2.ZERO, -1, "idle")
+	dir2.add_blend_point(_anim_node("walk"), Vector2(0, 1), -1, "walk")
+	dir2.add_blend_point(_anim_node("walk_back"), Vector2(0, -1), -1, "walk_back")
+	dir2.add_blend_point(_anim_node("strafe_l"), Vector2(1, 0), -1, "strafe_l")
+	dir2.add_blend_point(_anim_node("strafe_r"), Vector2(-1, 0), -1, "strafe_r")
 	dir2.min_space = Vector2(-1, -1)
 	dir2.max_space = Vector2(1, 1)
 	dir2.sync = true      # all directional cycles are 1 s long with the left foot landing at t = 0
@@ -545,10 +547,33 @@ func _process(dt: float) -> void:
 			tree.advance(_anim_acc)
 			_anim_acc = 0.0
 			_anim_skip = 0
+	_upright_tool()
 	# reflective tape on vests lights up at night
 	if Game.sky and body_mat and absf(Game.sky.night - _night) > 0.02:
 		_night = Game.sky.night
 		body_mat.set_shader_parameter("night", _night)
+
+## Tools worked upright (jackhammer): while the action plays the tool stands vertical under the hands
+## with its bit on the ground, instead of following the wrist angle (it used to hang diagonally,
+## bit in the air). Blends with the action weight, so picking up / putting down stays smooth.
+const UPRIGHT_TOOLS := {"jack": true}
+func _upright_tool() -> void:
+	if held == null or not is_instance_valid(held):
+		return
+	var w := action_w if UPRIGHT_TOOLS.has(action) else 0.0
+	var hand_b := hand_r.global_basis.orthonormalized()
+	var up := Basis(Vector3.UP, global_rotation.y)
+	var want := hand_b.slerp(up, clampf(w, 0.0, 1.0)) if w > 0.001 else hand_b
+	held.basis = hand_b.inverse() * want
+	# grip: the T-handle's centre sits between both hands (each hand on one end of the bar)
+	var grip_local := Vector3(0, -0.08, 0.02)
+	if w > 0.001 and bone_idx.has("hand.L"):
+		var sx := skel.global_transform
+		var hl := sx * skel.get_bone_global_pose(bone_idx["hand.L"]).origin
+		var hr := sx * skel.get_bone_global_pose(bone_idx["hand.R"]).origin
+		var mid := (hl + hr) * 0.5 + Vector3(0, -0.03, 0)
+		grip_local = grip_local.lerp(hand_r.global_transform.affine_inverse() * mid, clampf(w, 0.0, 1.0))
+	held.position = grip_local - held.basis * Vector3(0, 0, 0.1)   # bar sits 0.1 in front of the model origin
 
 ## speed in m/s, turn 0..1 (turning on the spot), airborne 0..1
 ## Gait clips: [name, blend speed (m/s), stride (m of planted-foot sweep per cycle at rate 1)].
