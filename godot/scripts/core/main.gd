@@ -473,7 +473,7 @@ func _physics_process(dt: float) -> void:
 	if not player.in_vehicle and not player.dead:
 		for c in world.traffic.cars:
 			var cp: Vector3 = c.node.position
-			if Vector2(cp.x - player.global_position.x, cp.z - player.global_position.z).length() < 1.6 and c.wait == 0.0 and player.last_hurt > 1.0:
+			if Vector2(cp.x - player.global_position.x, cp.z - player.global_position.z).length() < 1.6 and c.v > 1.0 and player.last_hurt > 1.0:
 				player.hurt(8, cp, "car")
 				Sfx.play("horn", player.global_position + Vector3(0, 1, 0), 1.0)
 

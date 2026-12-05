@@ -557,10 +557,34 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
     - Checked by eye: the loading screen, truck storage in Arabic at 2560×1369, 1920×820 and 1024×768 (everything fits without scrolling after tightening the rows), and the result screen in Arabic and English.
   - **Performance** (GPU exe, `--perf`): driving 242 fps by day and 256 at night, lobby 204 fps. GPU on High: lobby 4.47 ms, street 2.27 ms. Unchanged from iteration 2, which is expected (UI and boot only).
 
+- **2-hour loop, iteration 4: traffic obeys the traffic lights**
+  - **Problem found:** the 8 signalised junctions were decoration. Cars drove through on red, the lights cycled every 6 s (they ran on the game clock at 2× speed), the two poles at a junction showed unrelated phases, and only north-south traffic had a signal head at all. The lights also froze on the title screen, where the game clock doesn't run.
+  - **Signals** (`scripts/environment/world.gd`):
+    - One shared timing for the lamps and the cars: `signal_state(j, along_z, t)` and `signal_at(i, k)`. Each axis gets 11 s green, 2.5 s amber and 0.5 s all-red, so a full cycle is 28 s. Junctions are offset by 5 s so the grid doesn't switch all at once.
+    - Each of the 2 poles per junction now carries a north-south head (upper, as before) and an east-west head (lower, turned 90°). Every approach sees a signal on the far-right corner: 32 heads. Lamp materials only change when the state changes.
+  - **Traffic** (`scripts/environment/traffic.gd`):
+    - The signal clock is the traffic's own running time, so it also cycles on the title screen.
+    - On red, a car brakes smoothly (4.5 m/s²) to stop 10.5 m from the junction centre, just before the crosswalk. On amber it stops if it comfortably can (6 m/s²); otherwise it clears the junction.
+    - Car following is a speed cap from the gap to the car ahead (it queues 7 m centre to centre) instead of a hard 14 m/s² stop inside 8 m. A hard stop still applies when a car is closer than 5.5 m and for work zones, the truck and the player.
+    - Waiting at a red light, or queued behind a car that is, no longer counts towards the 5 s "stuck → honk and U-turn" timer. Previously a queue would have turned round.
+    - Brake lights stay on while a car is stopped.
+    - `main.gd`: a car now hurts the player only when it is actually moving (v > 1 m/s). Before, it was any car whose U-turn timer was zero, which would have included a car parked at a red light.
+  - **Tests** (`scripts/dev/autotest.gd`, `test_traffic_signals`, 5 new checks):
+    - Crossing directions are never released together (8 junctions × 56 s sampled).
+    - All 32 heads show the shared timing.
+    - Stepped in one frame: a car heading east at junction (2,2) as it turns red stops at the line (0.00 m, v 0). The car behind queues at 7.0 m with its U-turn timer at 0. On green both clear the junction.
+    - New shots: `cm07_signal_queue` (a queued pickup with brake lights) and `cm08_signal_heads` (a pole close up, the lower east-west head lit red).
+    - Full GPU suite: **256 passed, 0 failed**, run twice. Full headless: **256/256**.
+  - **Performance** (`--perf`):
+    - Driving 237 fps by day and 249 at night; lobby 204 fps.
+    - The first day run showed 1397 draw calls; a repeat run showed 1194, the same as before. The difference comes from where the cars happen to be, not from the 16 extra heads.
+    - The car-following search is 16×16 distance checks a frame (negligible).
+  - **Remaining traffic work:** cars still pivot on the junction centre when they turn (no curved path), and there is no right-turn-on-red.
+
 ## Next priorities
-1. Traffic behaviour: stopping at red lights, gentle turns through junctions, lane spacing at junctions.
-2. Lobby primitives (1.8M, more than the street): find what the HQ interior draws from inside and cull it.
-3. Seated driver visible in the truck cab; door animation on enter and exit.
+1. Lobby primitives (1.8M, more than the street): find what the HQ interior draws from inside and cull it.
+2. Seated driver visible in the truck cab; door animation on enter and exit.
+3. Traffic: curved turning paths through junctions (cars pivot on the centre point today).
 4. UI leftovers: KO screen and dialogue/tutorial prompts in the new style; check the interaction prompt and notifications at 1024×768.
 5. Remaining AAA stages: facades, characters (receptionist face), road wear, dig VFX, HQ polish.
 

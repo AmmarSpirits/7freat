@@ -33,6 +33,15 @@ var traffic: Node3D
 var lamp_pool_mat: StandardMaterial3D
 var bulb_mat: StandardMaterial3D
 var tlights: Array = []
+## signalised junctions (grid node indices) and the cycle: per axis 11 s green, 2.5 s amber, 0.5 s all-red
+const SIGNALS := [Vector2i(2, 2), Vector2i(3, 2), Vector2i(2, 3), Vector2i(3, 3), Vector2i(2, 1), Vector2i(3, 4), Vector2i(1, 1), Vector2i(4, 3)]
+const SIG_CYCLE := 28.0
+const SIG_GREEN := 11.0
+const SIG_AMBER := 2.5
+const SIG_GREEN_ST := 0
+const SIG_AMBER_ST := 1
+const SIG_RED_ST := 2
+var signal_idx := {}
 var _shop_i := 0
 var parked_near := MeshBatch.new()   # parked cars of the block being built (full detail)
 var parked_far := MeshBatch.new()    # their far-LOD proxies
@@ -1064,22 +1073,31 @@ func _street_furniture() -> void:
 	var housing := U.box(0.45, 1.3, 0.4)
 	var lamp_g := U.sphere(0.13, 10, 6)
 	var dark := U.mat(Color("#222222"), 0.6)
-	for p in [[R[2], R[2]], [R[3], R[2]], [R[2], R[3]], [R[3], R[3]], [R[2], R[1]], [R[3], R[4]], [R[1], R[1]], [R[4], R[3]]]:
+	signal_idx.clear()
+	for j in SIGNALS.size():
+		signal_idx[SIGNALS[j]] = j
+		var p := [R[SIGNALS[j].x], R[SIGNALS[j].y]]
+		# two poles on opposite corners; each carries a head for the north-south approach (upper) and one
+		# for the east-west approach (lower, turned 90°), so every approach sees a signal across the junction
 		for o in [[-RW / 2 - 0.6, -RW / 2 - 0.6, 0.0], [RW / 2 + 0.6, RW / 2 + 0.6, PI]]:
 			var g := Node3D.new()
 			g.position = Vector3(p[0] + o[0], 0, p[1] + o[1])
 			g.rotation.y = o[2]
 			add_child(g)
 			U.mesh_node(U.cyl(0.1, 0.12, 4.2, 8), pole_mat, Vector3(0, 2.1, 0), g)
-			U.mesh_node(housing, dark, Vector3(0, 4.4, 0), g)
-			var lamps := []
-			for li in 3:
-				var c: Color = [Color("#ff2a1a"), Color("#ffb800"), Color("#22dd55")][li]
-				var lm := U.emissive(c, 0.0)
-				lm.albedo_color = Color("#222222")
-				var s := U.mesh_node(lamp_g, lm, Vector3(0, 4.8 - li * 0.4, 0.21), g, false)
-				lamps.append([lm, c])
-			tlights.append({"L": lamps, "phase": 0 if o[2] else 6})
+			for head in [[0.0, 4.4, true], [PI / 2, 3.0, false]]:
+				var hn := Node3D.new()
+				hn.rotation.y = head[0]
+				g.add_child(hn)
+				U.mesh_node(housing, dark, Vector3(0, head[1], 0), hn)
+				var lamps := []
+				for li in 3:
+					var c: Color = [Color("#ff2a1a"), Color("#ffb800"), Color("#22dd55")][li]
+					var lm := U.emissive(c, 0.0)
+					lm.albedo_color = Color("#222222")
+					U.mesh_node(lamp_g, lm, Vector3(0, head[1] + 0.4 - li * 0.4, 0.21), hn, false)
+					lamps.append([lm, c])
+				tlights.append({"L": lamps, "j": j, "z": head[2], "st": -1})
 			add_cyl(p[0] + o[0], p[1] + o[1], 0.15, 4.5)
 
 func _highways() -> void:
@@ -1349,12 +1367,28 @@ func set_night(night: float, dread: float) -> void:
 		l[0].light_energy = l[1] if night > 0.3 else 0.0
 		l[0].visible = night > 0.3
 
-func update_lights(minute: float) -> void:
+## Signal timing, shared by the lamps and the traffic that obeys them. t is the traffic's own running time
+## in seconds (it keeps going on the title screen). Each junction runs north-south green, amber, a short
+## all-red, then the same for east-west; junctions are offset so the whole grid doesn't switch at once.
+func signal_state(j: int, along_z: bool, t: float) -> int:
+	var ph := fmod(t + j * 5.0, SIG_CYCLE)
+	if not along_z:
+		ph = fmod(ph + SIG_CYCLE * 0.5, SIG_CYCLE)
+	return SIG_GREEN_ST if ph < SIG_GREEN else (SIG_AMBER_ST if ph < SIG_GREEN + SIG_AMBER else SIG_RED_ST)
+
+## the signal index of grid junction (i, k), or -1 when it has no lights
+func signal_at(i: int, k: int) -> int:
+	return signal_idx.get(Vector2i(i, k), -1)
+
+func update_lights(t: float) -> void:
 	for tl in tlights:
-		var ph := fmod(minute * 2 + tl.phase, 12.0)
-		var st := 2 if ph < 5 else (1 if ph < 6 else 0)
+		var st := signal_state(tl.j, tl.z, t)
+		if st == tl.st:
+			continue
+		tl.st = st
+		var lit: int = [2, 1, 0][st]   # lamp rows top to bottom: red, amber, green
 		for i in 3:
 			var lm: StandardMaterial3D = tl.L[i][0]
-			var on := i == st
+			var on := i == lit
 			lm.albedo_color = tl.L[i][1] if on else Color("#222222")
 			lm.emission_energy_multiplier = 3.0 if on else 0.0

@@ -1,10 +1,16 @@
 extends Node3D
 ## Ambient traffic: sedans, SUVs, hatchbacks, pickups, vans and taxis driving on the right-hand lanes of the grid, turning at
-## junctions, stopping for work zones / the truck / pedestrians, and honking + U-turning if stuck.
+## junctions, stopping at red lights (queueing behind each other), stopping for work zones / the truck /
+## pedestrians, and honking + U-turning only if stuck behind something that isn't a red light.
+
+const STOP_BACK := 10.5   # car centre to junction centre when waiting at the stop line (m)
+const BRAKE := 4.5        # comfortable braking for lights and queues (m/s²)
+const GAP := 7.0          # centre-to-centre distance when queued behind another car (m)
 
 const DIRS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 var W
 var cars := []
+var sig_t := 0.0          # signal clock (s); runs on the title screen too
 
 func setup(world) -> void:
 	W = world
@@ -13,7 +19,7 @@ func setup(world) -> void:
 		var kind: String = ["sedan", "suv", "hatch", "pickup", "sedan", "van", "taxi", "suv"][n % 8]
 		var car := _car_model(Color(cols[n]), kind)
 		add_child(car)
-		var c := {"node": car, "ni": 1 + (n % 4), "nk": 1 + (n / 4) % 4, "dir": DIRS[n % 4], "t": randf(), "speed": randf_range(8, 11.5), "v": 0.0, "wait": 0.0}
+		var c := {"node": car, "ni": 1 + (n % 4), "nk": 1 + (n / 4) % 4, "dir": DIRS[n % 4], "t": randf(), "speed": randf_range(8, 11.5), "v": 0.0, "wait": 0.0, "queued": false, "red": false}
 		_pick_next(c, true)
 		cars.append(c)
 
@@ -40,8 +46,9 @@ func _pick_next(c: Dictionary, first := false) -> void:
 	c.t = 0.0
 
 ## obstacles: [{x, z, ahead, w}]
-func update(dt: float, obstacles: Array, minute: float, night: float) -> void:
-	W.update_lights(minute)
+func update(dt: float, obstacles: Array, _minute: float, night: float) -> void:
+	sig_t += dt
+	W.update_lights(sig_t)
 	for c in cars:
 		var R: Array = W.R
 		var d: Vector2i = c.dir
@@ -51,6 +58,7 @@ func update(dt: float, obstacles: Array, minute: float, night: float) -> void:
 		var rz := fx
 		var x := lerpf(R[c.ni], R[c.ni + d.x], c.t) + rx * 3.5
 		var z := lerpf(R[c.nk], R[c.nk + d.y], c.t) + rz * 3.5
+		# hard obstacles (work zones, the truck, the player, drive-thru queues)
 		var blocked := false
 		for o in obstacles:
 			var dx: float = o.x - x
@@ -60,21 +68,46 @@ func update(dt: float, obstacles: Array, minute: float, night: float) -> void:
 			if ahead > 0 and ahead < o.get("ahead", 11.0) and side < o.get("w", 2.6):
 				blocked = true
 				break
-		if not blocked:
-			for o in cars:
-				if o == c:
-					continue
-				var p: Vector3 = o.node.position
-				var dx := p.x - x
-				var dz := p.z - z
-				var ahead := dx * fx + dz * fz
-				if ahead > 0 and ahead < 8 and absf(dx * rx + dz * rz) < 1.6:
-					blocked = true
-					break
-		# ease towards cruising speed, brake firmly when blocked (brake lights follow)
+		# speed cap from the car ahead in the same lane: ease into a queue rather than stamp on the brakes
+		var vmax: float = c.speed
+		var lead = null
+		var lead_gap := 22.0
+		for o in cars:
+			if o == c:
+				continue
+			var p: Vector3 = o.node.position
+			var dx := p.x - x
+			var dz := p.z - z
+			var ahead := dx * fx + dz * fz
+			if ahead > 0 and ahead < lead_gap and absf(dx * rx + dz * rz) < 1.6:
+				lead_gap = ahead
+				lead = o
+		if lead != null:
+			vmax = minf(vmax, sqrt(2.0 * BRAKE * maxf(0.0, lead_gap - GAP)))
+			if lead_gap < GAP - 1.5:
+				blocked = true
+		# the signal at the junction this car is driving towards: stop at the line on red, and on amber
+		# unless it is too close to stop comfortably (then it clears the junction)
+		c.red = false
+		var j: int = W.signal_at(c.ni + d.x, c.nk + d.y)
+		if j >= 0:
+			var st: int = W.signal_state(j, d.y != 0, sig_t)
+			var to_line: float = (1.0 - c.t) * W.P - STOP_BACK
+			if st != W.SIG_GREEN_ST and to_line > -0.5:
+				if st == W.SIG_RED_ST or c.v * c.v / (2.0 * 6.0) < to_line + 0.5:
+					c.red = true
+					vmax = minf(vmax, sqrt(2.0 * BRAKE * maxf(0.0, to_line)))
+		# waiting at a red light, or in the queue behind one, is not being stuck
+		c.queued = c.red or (lead != null and lead_gap < GAP + 3.0 and lead.queued)
+		# ease towards the allowed speed, brake firmly when blocked (brake lights follow)
 		var v0: float = c.v
-		c.v = maxf(0.0, c.v - 14.0 * dt) if blocked else minf(c.speed, c.v + 3.2 * dt)
 		if blocked:
+			c.v = maxf(0.0, c.v - 14.0 * dt)
+		elif c.v > vmax:
+			c.v = maxf(vmax, c.v - 9.0 * dt)
+		else:
+			c.v = minf(vmax, c.v + 3.2 * dt)
+		if (blocked or c.v < 0.3) and not c.queued:
 			c.wait += dt
 			if c.wait > 5:
 				c.ni += d.x
@@ -102,5 +135,5 @@ func update(dt: float, obstacles: Array, minute: float, night: float) -> void:
 		var hl: StandardMaterial3D = node.get_meta("hl")
 		hl.emission_energy_multiplier = 1.0 + night * 4.0
 		var tl: StandardMaterial3D = node.get_meta("tail")
-		tl.emission_energy_multiplier = 4.0 if (c.v < v0 - 0.001 or (blocked and c.v < 0.5)) else 0.4 + night * 1.2
+		tl.emission_energy_multiplier = 4.0 if (c.v < v0 - 0.001 or c.v < 0.5) else 0.4 + night * 1.2
 		CarModel.spin_wheels(node, c.v * dt)

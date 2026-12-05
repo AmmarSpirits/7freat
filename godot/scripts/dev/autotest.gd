@@ -229,6 +229,7 @@ func _run() -> void:
 	await CB.test_weapon()
 	await CB.test_rifle_motion()
 	await test_traffic_cars()
+	await test_traffic_signals()
 	await test_truck()
 	await test_aramco()
 	await test_daynight()
@@ -1071,6 +1072,74 @@ func test_traffic_cars() -> void:
 		if node.get_meta("tail").emission_energy_multiplier > 3.0:
 			lit = true
 	check("Traffic brake lights come on when held up", lit, "v=%.1f" % c.v)
+
+## Traffic lights: crossing directions are never released together, the lamps show the shared timing,
+## and cars stop at the line on red, queue behind each other without giving up (U-turning), then go on green.
+func test_traffic_signals() -> void:
+	log_("--- traffic signals")
+	var tr = main.world.traffic
+	var W = main.world
+	var conflict := 0
+	for t in 112:
+		for j in W.SIGNALS.size():
+			if W.signal_state(j, true, t * 0.5) != W.SIG_RED_ST and W.signal_state(j, false, t * 0.5) != W.SIG_RED_ST:
+				conflict += 1
+	check("Signals never release crossing directions together", conflict == 0, "%d conflicts" % conflict)
+	W.update_lights(tr.sig_t)
+	var wrong := 0
+	for tl in W.tlights:
+		var lit: int = [2, 1, 0][W.signal_state(tl.j, tl.z, tr.sig_t)]
+		for i in 3:
+			if (tl.L[i][0].emission_energy_multiplier > 0.0) != (i == lit):
+				wrong += 1
+	check("Signal lamps show the shared timing (%d heads)" % W.tlights.size(), wrong == 0 and W.tlights.size() == W.SIGNALS.size() * 4, "%d wrong" % wrong)
+	# two eastbound cars towards junction (2,2) as its east-west phase turns red; stepped in one frame
+	var all: Array = tr.cars
+	var a: Dictionary = all[0]
+	var b: Dictionary = all[1]
+	for c in [a, b]:
+		c.ni = 1
+		c.nk = 2
+		c.dir = Vector2i(1, 0)
+		c.v = c.speed
+		c.wait = 0.0
+	a.t = 0.25
+	b.t = 0.05
+	tr.cars = [a, b]
+	tr.sig_t = 0.0
+	var turned := false
+	for f in 9 * 60:
+		tr.update(1.0 / 60.0, [], 0.0, 0.0)
+		turned = turned or a.dir != Vector2i(1, 0) or b.dir != Vector2i(1, 0)
+	var to_line: float = (1.0 - a.t) * W.P - tr.STOP_BACK
+	var gap: float = (a.t - b.t) * W.P
+	check("Car stops at the stop line on red", a.ni == 1 and a.v < 0.3 and to_line > -0.8 and to_line < 1.5, "to line %.2f m, v %.2f" % [to_line, a.v])
+	check("Car behind queues without U-turning", not turned and b.v < 0.3 and gap > 5.0 and gap < 9.0 and b.wait == 0.0, "gap %.2f m, wait %.1f" % [gap, b.wait])
+	for f in 11 * 60:
+		tr.update(1.0 / 60.0, [], 0.0, 0.0)
+		if a.dir == Vector2i(-1, 0) and a.ni == 1:
+			turned = true
+	check("Queued cars go on green and clear the junction", not turned and a.ni >= 2 and (b.ni >= 2 or b.t > 0.75), "a ni %d t %.2f, b ni %d t %.2f" % [a.ni, a.t, b.ni, b.t])
+	# park the pair at the line again for a screenshot of the queue at the signal
+	a.ni = 1; a.nk = 2; a.dir = Vector2i(1, 0); a.t = 0.6; a.v = 0.0
+	b.ni = 1; b.nk = 2; b.dir = Vector2i(1, 0); b.t = 0.45; b.v = 0.0
+	tr.sig_t = 2.0
+	for f in 4 * 60:
+		tr.update(1.0 / 60.0, [], 0.0, 0.0)
+	tr.cars = all
+	if not P.in_vehicle:
+		var r2: float = W.R[2]
+		P.place_at(Vector3(r2 - 34.0, 0.2, r2 + 10.5), 0)
+		await frames(2)
+		aim_cam_at(Vector3(r2 - 4.0, 2.5, r2 + 5.0))
+		await frames(3)
+		await shot("cm07_signal_queue")
+		# close-up of a signal pole: the north-south head above, the east-west head below it
+		P.place_at(Vector3(r2 - 14.0, 0.2, r2 + 12.0), 0)
+		await frames(2)
+		aim_cam_at(Vector3(r2 + 7.6, 3.6, r2 + 7.6))
+		await frames(3)
+		await shot("cm08_signal_heads")
 
 func test_truck() -> void:
 	log_("--- truck")
