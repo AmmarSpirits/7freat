@@ -183,6 +183,12 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
     - The first attempt without LOD failed the budget: +35 % triangles and +150 draw calls.
     - Final A/B, second pair: driving day 262 → 257 fps (−2 %, noise level); draw calls 1229 → 1202; triangles 1.04M → 1.17M; street GPU 2.34 → 2.30 ms.
   - Tests: traffic has ≥ 5 kinds (6/6); wheels roll (16/16); brake lights come on when held up. 186/186 pass.
+- **Saudi plates, done properly** (user report: the truck plate had Arabic letters over the numbers and no KSA band):
+  - The plate atlas (512 × 128 per plate) is drawn one cell per character, so shaping can no longer reorder it.
+  - Layout: black frame; numbers left, letters right; Arabic row over the Latin row, each Arabic character directly above its Latin equivalent (Saudi plate letter set: ا ب ح د ر س ص ط ع ق ك ل م ن هـ و ى; Arabic-Indic digits).
+  - Right-hand band carries "السعودية" and K / S / A.
+  - The truck now uses the same atlas (its own row: ٧٠٠٧ ر س ط / 7007 RST) instead of two Label3D rows.
+  - Verified on GPU, front and rear of the truck and on traffic cars.
 
 ## Next priorities
 1. Traffic behaviour: stopping at red lights, gentle turns through junctions, lane spacing at junctions.

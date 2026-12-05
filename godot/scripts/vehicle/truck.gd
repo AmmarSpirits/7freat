@@ -106,20 +106,16 @@ func _build_model() -> void:
 			l.position = Vector3(s * (TruckModel.W + 0.012), spec[1], spec[0])
 			l.rotation.y = s * PI / 2
 			body.add_child(l)
-	# Saudi plates (numbers left, letters right; Arabic over Latin): front and rear
-	for pl in [[Vector3(0, 0.64, 3.21), 0.0], [Vector3(0, 0.75, -3.142), PI]]:
-		# rows are ~4 cm tall on the 13 cm plate
-		for row in [["٧٠٠٧   ط س ر", 0.028, 68], ["7007   R S T", -0.03, 56]]:
-			var t := Label3D.new()
-			t.font = font
-			t.text = row[0]
-			t.font_size = row[2]
-			t.pixel_size = 0.0007   # large glyphs scaled down: sharp at close range
-			t.modulate = Color("#111111")
-			t.alpha_cut = Label3D.ALPHA_CUT_DISCARD
-			t.position = pl[0] + Vector3(0, row[1], 0)
-			t.rotation.y = pl[1]
-			body.add_child(t)
+	# Saudi plates front and rear (shared plate atlas, the truck's own row), just proud of the mounts
+	var pm := CarModel.plate_mesh(CarModel.TRUCK_PLATE)
+	for pl in [[Vector3(0, 0.64, 3.2075), 0.0], [Vector3(0, 0.75, -3.1375), PI]]:
+		var mi := MeshInstance3D.new()
+		mi.mesh = pm
+		mi.material_override = CarModel.mats().plate
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = pl[0]
+		mi.rotation.y = pl[1]
+		body.add_child(mi)
 	cargo = Node3D.new()
 	cargo.name = "Cargo"
 	body.add_child(cargo)

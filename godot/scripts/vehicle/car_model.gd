@@ -95,73 +95,78 @@ static func mats() -> Dictionary:
 	_mats.tail = tail
 	return _mats
 
-const PLATES := [["٣٥٢٧  ب ح د", "3527  B J D"], ["٨١٤٠  ر س ص", "8140  R S X"], ["٦٢٩١  ل ك م", "6291  L K Z"],
-	["١٤٧٣  ه و ن", "1473  H U N"], ["٥٠٨٦  ع ط ق", "5086  E T G"], ["٩٣١٨  أ ي ب", "9318  A V B"]]
+## Saudi plates as [digits, Latin letters]; the Arabic row is derived (one cell per character, each
+## Arabic character directly above its Latin equivalent, as on the real plate). The last row is the
+## municipality truck's plate.
+const PLATES := [["3527", "BJD"], ["8140", "RSX"], ["6291", "LKZ"], ["1473", "HUN"], ["5086", "ETG"], ["9318", "AVB"], ["7007", "RST"]]
+const TRUCK_PLATE := 6
+## the 17 letters used on Saudi plates
+const PLATE_LETTERS := {"A": "ا", "B": "ب", "J": "ح", "D": "د", "R": "ر", "S": "س", "X": "ص", "T": "ط", "E": "ع",
+	"G": "ق", "K": "ك", "L": "ل", "Z": "م", "N": "ن", "H": "هـ", "U": "و", "V": "ى"}
+const AR_DIGITS := "٠١٢٣٤٥٦٧٨٩"
 
-## Saudi plates: white plate, black border, numbers left / letters right, Arabic over Latin, blue
-## KSA band at the right. All six plates are rendered once (text through a SubViewport) into one
-## 256x384 atlas; each car kind uses its own row.
+static func _rect(vp: Node, col: Color, x: float, y: float, w: float, h: float) -> void:
+	var r := ColorRect.new()
+	r.color = col
+	r.position = Vector2(x, y)
+	r.size = Vector2(w, h)
+	vp.add_child(r)
+
+static func _cell(vp: Node, font: Font, text: String, size: int, col: Color, x: float, y: float, w: float, h: float) -> void:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_override("font", font)
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.position = Vector2(x, y)
+	l.size = Vector2(w, h)
+	vp.add_child(l)
+
+## Saudi private-vehicle plate layout: white plate with a black frame; the main field is split by a
+## vertical rule into numbers (left) and letters (right), and by a horizontal rule into the Arabic
+## row (top) and the Latin row (bottom); a vertical band at the right edge carries "السعودية" and
+## K / S / A. Rendered once into a 512 x (128 x rows) atlas.
 static func _plate_tex() -> Texture2D:
 	var vp := SubViewport.new()
-	vp.size = Vector2i(256, 384)
+	var RH := 128
+	vp.size = Vector2i(512, RH * PLATES.size())
 	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	vp.disable_3d = true
 	vp.transparent_bg = false
 	var font: Font = load("res://assets/fonts/IBMPlexSansArabic-Bold.ttf")
+	var ink := Color("#111111")
 	for i in PLATES.size():
-		var y0 := i * 64
-		var bg := ColorRect.new()
-		bg.color = Color("#111111")
-		bg.position = Vector2(0, y0)
-		bg.size = Vector2(256, 64)
-		vp.add_child(bg)
-		var face := ColorRect.new()
-		face.color = Color("#f4f4f0")
-		face.position = Vector2(3, y0 + 3)
-		face.size = Vector2(250, 58)
-		vp.add_child(face)
-		var band := ColorRect.new()
-		band.color = Color("#1f4f9a")
-		band.position = Vector2(222, y0 + 3)
-		band.size = Vector2(31, 58)
-		vp.add_child(band)
-		var ksa := Label.new()
-		ksa.text = "KSA"
-		ksa.add_theme_font_override("font", font)
-		ksa.add_theme_font_size_override("font_size", 11)
-		ksa.add_theme_color_override("font_color", Color.WHITE)
-		ksa.position = Vector2(224, y0 + 38)
-		vp.add_child(ksa)
-		var mid := ColorRect.new()
-		mid.color = Color("#111111")
-		mid.position = Vector2(3, y0 + 31)
-		mid.size = Vector2(219, 2)
-		vp.add_child(mid)
-		var div := ColorRect.new()
-		div.color = Color("#111111")
-		div.position = Vector2(111, y0 + 3)
-		div.size = Vector2(2, 58)
-		vp.add_child(div)
-		# each row is split: numbers in the left half, letters in the right half (as on the real plate)
-		for row in [[PLATES[i][0], 0, 26], [PLATES[i][1], 30, 22]]:
-			var parts: PackedStringArray = String(row[0]).split("  ")
-			for h in 2:
-				var l := Label.new()
-				l.text = parts[h]
-				l.add_theme_font_override("font", font)
-				l.add_theme_font_size_override("font_size", row[2])
-				l.add_theme_color_override("font_color", Color("#111111"))
-				l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-				l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-				l.position = Vector2(4 + h * 109, y0 + 2 + row[1])
-				l.size = Vector2(107, 30)
-				vp.add_child(l)
+		var y0 := float(i * RH)
+		_rect(vp, ink, 0, y0, 512, RH)
+		_rect(vp, Color("#f5f5f1"), 6, y0 + 6, 500, RH - 12)
+		# right band
+		_rect(vp, ink, 440, y0 + 6, 4, RH - 12)
+		_rect(vp, Color("#dfe9f3"), 444, y0 + 6, 62, RH - 12)
+		_cell(vp, font, "السعودية", 13, Color("#1a3f7a"), 444, y0 + 8, 62, 26)
+		for k in 3:
+			_cell(vp, font, "KSA"[k], 18, ink, 444, y0 + 34 + k * 26, 62, 26)
+		# field rules
+		_rect(vp, ink, 6, y0 + RH / 2.0 - 2, 434, 4)
+		_rect(vp, ink, 221, y0 + 6, 4, RH - 12)
+		var digits: String = PLATES[i][0]
+		var letters: String = PLATES[i][1]
+		var cw := 215.0 / digits.length()
+		for k in digits.length():
+			var d := int(digits[k])
+			_cell(vp, font, AR_DIGITS[d], 44, ink, 6 + k * cw, y0 + 4, cw, 60)
+			_cell(vp, font, digits[k], 40, ink, 6 + k * cw, y0 + 64, cw, 58)
+		var lw := 215.0 / letters.length()
+		for k in letters.length():
+			_cell(vp, font, PLATE_LETTERS[letters[k]], 44, ink, 225 + k * lw, y0 + 2, lw, 62)
+			_cell(vp, font, letters[k], 40, ink, 225 + k * lw, y0 + 64, lw, 58)
 	var root: Node = (Engine.get_main_loop() as SceneTree).root
 	root.add_child.call_deferred(vp)
 	return vp.get_texture()
 
 ## plate quad for atlas row `row` (UVs pick the row)
-static func _plate_mesh(row: int) -> ArrayMesh:
+static func plate_mesh(row: int) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var v0 := float(row) / PLATES.size()
@@ -238,7 +243,7 @@ static func kind_meshes(kind: String) -> Dictionary:
 	B.add_mesh(Furniture.rbox(hw * 2 + 0.02, 0.22, 0.2, 0.08), M.trim, Transform3D(Basis.IDENTITY, Vector3(0, back_bottom.y + 0.04, bx - 0.04)), white)
 	B.add_mesh(Furniture.rbox(hw * 0.9, (hood_y - fy) * 0.45, 0.04, 0.03), M.trim, Transform3D(Basis.IDENTITY, Vector3(0, (fy + hood_y) / 2 + 0.03, lower[1].x + 0.01)), white)
 	B.box(M.chrome, Vector3(0, (fy + hood_y) / 2 + 0.06, lower[1].x + 0.035), Vector3(hw * 0.85, 0.02, 0.01), white)
-	var q := _plate_mesh(KINDS.find(kind))
+	var q := plate_mesh(KINDS.find(kind))
 	B.add_mesh(q, M.plate, Transform3D(Basis.IDENTITY, Vector3(0, fy + 0.05, fx + 0.15)), white)
 	B.add_mesh(q, M.plate, Transform3D(Basis(Vector3.UP, PI), Vector3(0, back_bottom.y + 0.2, bx - 0.02)), white)
 	# interior seen through the glass: dashboard, two front seats, rear bench
