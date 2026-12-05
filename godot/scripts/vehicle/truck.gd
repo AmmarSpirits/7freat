@@ -93,13 +93,15 @@ func _build_model() -> void:
 	var kufi: Font = load("res://assets/fonts/ReemKufi.ttf")
 	for s in [-1, 1]:
 		for spec in [[0.95, 1.0, "أمانة منطقة الرمال", 40, Color.WHITE, kufi], [0.95, 0.88, "AL RIMAL REGION MUNICIPALITY", 15, Color(1, 1, 1, 0.92), font],
-				[-1.55, 1.02, "صيانة الطرق والحفريات", 30, Color.WHITE, font], [-1.55, 0.9, "ROAD MAINTENANCE · 940", 15, Color(1, 1, 1, 0.92), font],
-				[0.0, 1.27, "وحدة ٠٧ · UNIT 07", 14, Color("#1d2023"), font]]:
+				# bed side: Arabic service name above the band (clear of the rear arch), English in the
+				# band between the cab and the arch
+				[-1.62, 1.27, "صيانة الطرق والحفريات", 26, Color("#0c7447"), font], [-0.7, 1.0, "ROAD MAINTENANCE · 940", 13, Color(1, 1, 1, 0.92), font],
+				[0.6, 1.27, "الوحدة ٠٧", 16, Color("#1d2023"), font], [0.22, 1.27, "UNIT 07", 14, Color("#1d2023"), font]]:
 			var l := Label3D.new()
 			l.font = spec[5]
 			l.text = spec[2]
-			l.font_size = spec[3]
-			l.pixel_size = 0.004
+			l.font_size = spec[3] * 4
+			l.pixel_size = 0.001   # glyphs rendered 4x and scaled down: crisp at close range
 			l.modulate = spec[4]
 			l.outline_size = 0
 			l.alpha_cut = Label3D.ALPHA_CUT_DISCARD

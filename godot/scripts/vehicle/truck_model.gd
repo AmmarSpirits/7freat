@@ -137,6 +137,36 @@ static func chevron_panel(B: MeshBatch, bg: Material, fg: Material, xa: float, x
 			_flat_poly(B, fg, piece, z - 0.002)
 		c += period
 
+static func _circle(cz: float, cy: float, r: float, n := 28) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in n:
+		var a := TAU * i / n
+		out.append(Vector2(cz + cos(a) * r, cy + sin(a) * r))
+	return out
+
+## flat polygon given as (z, y) on the side plane x = `x`, visible from both sides
+static func _side_poly(B: MeshBatch, mat: Material, poly: PackedVector2Array, x: float) -> void:
+	var tri := Geometry2D.triangulate_polygon(poly)
+	if tri.is_empty():
+		# concave outlines from polygon clipping can defeat the triangulator: split into convex parts
+		var parts := Geometry2D.decompose_polygon_in_convex(poly)
+		for part in parts:
+			if part.size() >= 3:
+				_side_poly(B, mat, part, x)
+		return
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for facing in [-1.0, 1.0]:
+		for t in range(0, tri.size(), 3):
+			var idx := [tri[t], tri[t + 1], tri[t + 2]]
+			if facing < 0:
+				idx.reverse()
+			for k in idx:
+				st.set_normal(Vector3(facing, 0, 0))
+				st.set_uv(poly[k])
+				st.add_vertex(Vector3(x, poly[k].y, poly[k].x))
+	B.add_mesh(st.commit(), mat, Transform3D.IDENTITY, Color.WHITE)
+
 ## flat polygon in the x/y plane at depth z, visible from both sides (tiny: a few triangles)
 static func _flat_poly(B: MeshBatch, mat: Material, poly: PackedVector2Array, z: float) -> void:
 	var tri := Geometry2D.triangulate_polygon(poly)
@@ -147,7 +177,7 @@ static func _flat_poly(B: MeshBatch, mat: Material, poly: PackedVector2Array, z:
 	for facing in [-1.0, 1.0]:
 		for t in range(0, tri.size(), 3):
 			var idx := [tri[t], tri[t + 1], tri[t + 2]]
-			if facing > 0:
+			if facing < 0:
 				idx.reverse()
 			for k in idx:
 				st.set_normal(Vector3(0, 0, facing))
@@ -226,13 +256,21 @@ func build(T: Node3D) -> Dictionary:
 		for wz in [FZ - 0.62, RZ - 0.62]:
 			B.box(P.rubber, Vector3(s * 0.92, 0.33, wz), Vector3(0.28, 0.36, 0.02), white)
 
-	# --- livery: green band along the body + yellow retro-reflective stripe
+	# --- livery: one continuous green band with a yellow retro-reflective stripe under it, from the
+	# front fender to the tailgate, cut around both wheel-arch flares and the cab/bed gap
+	var cuts: Array = [_circle(FZ, WR, ARCH + 0.1), _circle(RZ, WR, ARCH + 0.1),
+		PackedVector2Array([Vector2(-0.125, 0.0), Vector2(-0.195, 0.0), Vector2(-0.195, 2.0), Vector2(-0.125, 2.0)])]
 	for s in [-1.0, 1.0]:
 		var xo: float = s * (W + 0.004)
-		B.box(P.green, Vector3(xo, 0.98, 0.42), Vector3(0.006, 0.34, 3.1), white)
-		B.box(P.reflect_yellow, Vector3(xo, 0.78, 0.42), Vector3(0.006, 0.06, 3.1), white)
-		B.box(P.green, Vector3(s * 1.005, 0.98, -1.55), Vector3(0.006, 0.34, 2.7), white)
-		B.box(P.reflect_yellow, Vector3(s * 1.005, 0.78, -1.55), Vector3(0.006, 0.06, 2.7), white)
+		for strip in [[P.green, 0.84, 1.16], [P.reflect_yellow, 0.77, 0.83]]:
+			var pieces: Array = [PackedVector2Array([Vector2(-2.92, strip[1]), Vector2(2.62, strip[1]), Vector2(2.62, strip[2]), Vector2(-2.92, strip[2])])]
+			for c in cuts:
+				var next: Array = []
+				for piece in pieces:
+					next.append_array(Geometry2D.clip_polygons(piece, c))
+				pieces = next
+			for piece in pieces:
+				_side_poly(B, strip[0], piece, xo)
 
 	# --- front end: grille, bumper, headlights, fog lights, skid plate
 	B.add_mesh(rbox(1.36, 0.38, 0.08, 0.04), P.trim, Transform3D(Basis.IDENTITY, Vector3(0, 0.98, 3.05)), white)

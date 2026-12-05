@@ -201,6 +201,17 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
   - Mapping: الرياض → الرمال, Riyadh → Al Rimal, RIYADH → AL RIMAL. "رياضة" (exercise) is untouched.
   - Earlier entries in this log keep the old name as history.
   - Verified on GPU: title screen, reception desk, HQ plaza, depot sign, engineer's office map caption, truck doors.
+- **Truck side livery** (user report, screenshot of the truck's side):
+  - Problems:
+    - The green band on the bed sat just inside the bed wall, so the cab's band stopped abruptly.
+    - The bed's service text sat over the rear wheel arch, cut by the flare.
+    - The unit number was split across the cab/bed gap.
+  - Fix:
+    - The band and yellow stripe are now one continuous strip from the front fender to the tailgate, cut around both arch flares and the cab/bed gap (polygon clipping, `TruckModel._side_poly`).
+    - "صيانة الطرق والحفريات" sits above the band on the bed in municipal green. "ROAD MAINTENANCE · 940" is in the band ahead of the rear wheel; "الوحدة ٠٧ / UNIT 07" is on the rear door.
+  - Livery glyphs are rendered 4× and scaled down, so they are crisp.
+  - Also fixed: the flat-polygon helpers had inverted winding (the visible face carried the inward normal); the chevrons share the fix.
+  - Verified on GPU, day and night.
 
 ## Next priorities
 1. Traffic behaviour: stopping at red lights, gentle turns through junctions, lane spacing at junctions.
