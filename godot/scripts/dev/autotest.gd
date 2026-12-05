@@ -88,6 +88,10 @@ func _run() -> void:
 		await env_shots()
 		get_tree().quit(0)
 		return
+	if "--truckshots" in OS.get_cmdline_user_args():
+		await truck_shots()
+		get_tree().quit(0)
+		return
 	if "--gaitshots" in OS.get_cmdline_user_args():
 		await gait_shots()
 		get_tree().quit(0)
@@ -490,6 +494,45 @@ func measure_gait(v: float, secs := 3.0, scale_override := -1.0, move := -1.0) -
 	# stride calibration: with a stationary rig the planted foot's speed is the clip's own stride rate
 	return {"slide": slide_sum / maxf(slide_n, 1), "max": slide_max, "steps_per_s": contacts / secs, "planted": float(slide_n) / (2 * n), "ankle_y": miny - 40.0}
 
+## GPU filmstrip of the suspension: side view of a hard stop, then a rear view of a left turn.
+func truck_shots() -> void:
+	T = main.truck
+	Game.S.clock = 12 * 60
+	var door := T.door_pos()
+	P.place_at(Vector3(door.x, 0.2, door.z), 0)
+	await wait(0.3)
+	main.enter_truck()
+	await wait(1.0)
+	T.place(Vector3(-102.0, 0.02, -190.0), 0.0)
+	await clear_traffic(Vector3(-102, 0, -160), 80.0)
+	main.cam.free_cam = [Vector3(-110.5, 1.0, -160.0), Vector3(-102.0, 0.9, -160.0)]
+	Input.action_press("move_forward")
+	while T.global_position.z < -166.0:
+		await frames(1)
+	Input.action_release("move_forward")
+	Input.action_press("move_back")
+	for k in 40:
+		await frames(1)
+		if k % 4 == 0:
+			await shot("susp_brake_%02d" % k)
+	Input.action_release("move_back")
+	await wait(1.5)
+	await shot("susp_brake_settled")
+	# left turn seen from behind
+	T.place(Vector3(-102.0, 0.02, -190.0), 0.0)
+	Input.action_press("move_forward")
+	await wait(2.4)
+	Input.action_press("move_left")
+	for k in 30:
+		await frames(1)
+		var b := T.global_transform.basis
+		main.cam.free_cam = [T.global_position + b.z * 8.0 + Vector3(0, 1.2, 0), T.global_position + Vector3(0, 1.0, 0)]
+		if k % 6 == 5:
+			await shot("susp_turn_%02d" % k)
+	Input.action_release("move_left")
+	Input.action_release("move_forward")
+	main.cam.free_cam = null
+
 ## GPU filmstrip: a static side camera watches a worker walk / run across the street; frames every
 ## 3 ticks (planted feet should stay on the same spot of the road).
 func gait_shots() -> void:
@@ -633,19 +676,24 @@ func test_truck() -> void:
 	await wait(0.3)
 	var a := T.global_position
 	var yaw0 := T.yaw
+	T.reset_susp_peak()
 	Input.action_press("move_forward")
 	for i in 6:
 		await wait(0.5)
 		var lc := T.get_last_slide_collision()
 		log_("  truck v=%.2f pos=%s occ=%s hit=%s" % [T.v, str(T.global_position), T.occupied, (str(lc.get_collider()) + " n=" + str(lc.get_normal()) + " at " + str(lc.get_position())) if lc else "-"])
 	check("Truck accelerates (W)", T.speed_kmh() > 25, "%.0f km/h" % T.speed_kmh())
+	check("Suspension: body squats under power", T.susp_peak.pitch_min < -0.012 and T.susp_peak.pitch_min > -0.07, "pitch min %.3f rad" % T.susp_peak.pitch_min)
 	await shot("03_drive")
+	T.reset_susp_peak()
 	Input.action_press("move_left")
 	await wait(1.0)
 	Input.action_release("move_left")
 	check("Truck steers (A)", absf(U.ang_diff(yaw0, T.yaw)) > 0.2, "Δyaw %.2f" % U.ang_diff(yaw0, T.yaw))
+	check("Suspension: body rolls outwards in a left turn", T.susp_peak.roll_max > 0.012 and T.susp_peak.roll_max < 0.07, "roll max %.3f rad" % T.susp_peak.roll_max)
 	Input.action_release("move_forward")
 	var v_before := T.v
+	T.reset_susp_peak()
 	Input.action_press("move_back")
 	var bk := 0
 	while T.v > 0.3 and bk < 240:
@@ -656,6 +704,23 @@ func test_truck() -> void:
 	await wait(0.5)
 	var moved := Vector2(T.global_position.x - a.x, T.global_position.z - a.z).length()
 	check("Truck travelled and braked (S)", moved > 15 and absf(T.v) < 3, "%.1f m, v=%.1f" % [moved, T.v])
+	# dedicated straight-line stop for the nose-dive measurement
+	T.place(Vector3(-102.0, 0.02, -168.0), 0.0)
+	await clear_traffic(Vector3(-102, 0, -140), 70.0)
+	Input.action_press("move_forward")
+	await wait(3.0)
+	Input.action_release("move_forward")
+	var v_stop := T.v
+	T.reset_susp_peak()
+	Input.action_press("move_back")
+	var bk2 := 0
+	while T.v > 0.3 and bk2 < 240:
+		await frames(1)
+		bk2 += 1
+	Input.action_release("move_back")
+	check("Suspension: nose dives under braking", T.susp_peak.pitch_max > 0.025 and T.susp_peak.pitch_max < 0.07, "from %.1f m/s, pitch max %.3f rad" % [v_stop, T.susp_peak.pitch_max])
+	await wait(1.5)
+	check("Suspension settles after stopping", absf(T.pitch_v) < 0.006 and absf(T.roll_v) < 0.006 and absf(T.heave) < 0.005, "pitch %.4f roll %.4f heave %.4f" % [T.pitch_v, T.roll_v, T.heave])
 	check("Wheels follow the ground", absf(T.global_position.y - Game.world.ground_height(T.global_position.x, T.global_position.z)) < 0.3)
 	await tap("lights")
 	check("Headlights (L)", T.lights and T.heads[0].light_energy > 0)
@@ -731,9 +796,12 @@ func test_aramco() -> void:
 	await wait(0.3)
 	Input.action_press("move_forward")
 	var t0 := 0
+	var heave_pk := 0.0
 	while T.global_position.x > -118.0 and t0 < 300:
 		await frames(1)
 		t0 += 1
+		heave_pk = maxf(heave_pk, absf(T.heave))
+	check("Suspension: body bounces over the kerb", heave_pk > 0.004 and heave_pk < 0.081, "heave peak %.3f m" % heave_pk)
 	Input.action_release("move_forward")
 	Input.action_press("move_back")
 	var n := 0

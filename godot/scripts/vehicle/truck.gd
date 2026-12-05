@@ -13,6 +13,19 @@ var lights := false
 var rpm := 0.0
 var pitch_v := 0.0
 var roll_v := 0.0
+# visual suspension (spring-damper on the body): heave (m), pitch / roll (rad) and their rates
+var heave := 0.0
+var heave_r := 0.0
+var pitch_r := 0.0
+var roll_r := 0.0
+var _v_prev := 0.0
+var _vy_prev := 0.0
+var _ax := 0.0
+var susp_peak := {"pitch_min": 0.0, "pitch_max": 0.0, "roll_min": 0.0, "roll_max": 0.0}   # read by the autotest
+const SUSP_PITCH_HZ := 1.5
+const SUSP_ROLL_HZ := 1.3
+const SUSP_HEAVE_HZ := 1.8
+const SUSP_ZETA := 0.45
 var crash_cd := 0.0
 var towing := false
 var parked_at_site := false
@@ -211,6 +224,13 @@ func place(p: Vector3, y_: float) -> void:
 	global_position = Vector3(p.x, Game.world.ground_height(p.x, p.z), p.z)
 	rotation.y = yaw
 	towing = false
+	heave = 0.0
+	heave_r = 0.0
+	pitch_r = 0.0
+	roll_r = 0.0
+	_v_prev = 0.0
+	_vy_prev = 0.0
+	_ax = 0.0
 	reset_physics_interpolation()
 
 func exit_spot() -> Vector3:
@@ -228,6 +248,40 @@ func exit_spot() -> Vector3:
 	return world_pt(1.9, 0.9)
 
 # ------------------------------------------------------------------ update
+## Body on springs: the terrain sets the rest attitude, measured longitudinal acceleration pitches the
+## body (squat under power, nose-dive under braking), lateral acceleration rolls it outwards in turns,
+## and sudden changes of ride height (kerbs, ramps) kick the heave spring. Underdamped, so the body
+## overshoots a little and settles, like a loaded municipal pickup.
+func _suspension(dt: float, gf: float, gb: float, gl: float, gr: float, yaw_rate: float) -> void:
+	dt = maxf(dt, 0.0001)
+	var ax_raw := (v - _v_prev) / dt
+	_v_prev = v
+	_ax = lerpf(_ax, clampf(ax_raw, -20.0, 20.0), minf(1.0, dt * 12.0))
+	var ay := v * yaw_rate
+	var vy := velocity.y
+	var az := clampf((vy - _vy_prev) / dt, -60.0, 60.0)
+	_vy_prev = vy
+	var pitch_t := -atan2(gf - gb, 3.8) + clampf(-_ax * 0.0035, -0.035, 0.045)
+	var roll_t := atan2(gl - gr, 1.8) + clampf(ay * 0.006, -0.04, 0.04)
+	var wp := TAU * SUSP_PITCH_HZ
+	var wr := TAU * SUSP_ROLL_HZ
+	var wh := TAU * SUSP_HEAVE_HZ
+	pitch_r += (wp * wp * (pitch_t - pitch_v) - 2.0 * SUSP_ZETA * wp * pitch_r) * dt
+	pitch_v += pitch_r * dt
+	roll_r += (wr * wr * (roll_t - roll_v) - 2.0 * SUSP_ZETA * wr * roll_r) * dt
+	roll_v += roll_r * dt
+	heave_r += (-wh * wh * heave - 2.0 * SUSP_ZETA * wh * heave_r - az * 0.6) * dt
+	heave = clampf(heave + heave_r * dt, -0.08, 0.08)
+	body.rotation = Vector3(pitch_v, 0, roll_v)
+	body.position.y = heave
+	susp_peak.pitch_min = minf(susp_peak.pitch_min, pitch_v)
+	susp_peak.pitch_max = maxf(susp_peak.pitch_max, pitch_v)
+	susp_peak.roll_min = minf(susp_peak.roll_min, roll_v)
+	susp_peak.roll_max = maxf(susp_peak.roll_max, roll_v)
+
+func reset_susp_peak() -> void:
+	susp_peak = {"pitch_min": pitch_v, "pitch_max": pitch_v, "roll_min": roll_v, "roll_max": roll_v}
+
 func update(dt: float) -> void:
 	crash_cd -= dt
 	var S := Game.S
@@ -325,9 +379,7 @@ func update(dt: float) -> void:
 				if other is Player:
 					other.hurt(minf(60.0, pre * 3.0), global_position, "car")
 			v *= -0.25 if pre > 3.5 else 0.6
-	pitch_v = U.damp(pitch_v, -atan2(gf - gb, 3.8) - (0.012 if thr > 0 else 0.0) + (0.02 if brk > 0 and v > 1 else 0.0), 8, dt)
-	roll_v = U.damp(roll_v, atan2(gl - gr, 1.8) + yaw_rate * v * 0.004, 8, dt)
-	body.rotation = Vector3(pitch_v, 0, roll_v)
+	_suspension(dt, gf, gb, gl, gr, yaw_rate)
 	# fell into an open excavation?
 	var site = W.site_at(global_position.x, global_position.z, -0.6)
 	if site != null and site.surface - site.floor_y > 1 and not towing:

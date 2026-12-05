@@ -8,6 +8,7 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
 - GPU screenshots (Windows binary): `-- --autotest --envshots --shots=DIR` (HQ + grounds), add `--brands` for the Aramco/restaurant tour (day + night). `--perf` measures uncapped fps and GPU time per graphics preset; `--perf --perfdiag` adds a per-feature GPU cost breakdown (MSAA, SSAO, glow, shadows, LOD) and a primitive count per world node.
 - Gait: `-- --autotest --gait` prints planted-foot slide per speed (`--nolock` to compare without foot locking, `--gaitcal` re-measures clip strides for `HumanRig.GAIT`); `--gaitshots --shots=DIR` takes a GPU filmstrip of stroll / walk / run (side view) and turning on the spot. Screenshots are saved at the window's real size (2560×1369 on this machine); crop by proportion.
 - Geometry budget: `-- --autotest --hqonly --meshprof` prints the triangles each MeshBatch receives, attributed to the calling script line (top 25 per batch).
+- `--truckshots --shots=DIR`: GPU filmstrip of the suspension (side view of a hard stop, front view of a left turn).
 - `--noqueue` starts without the Al Baik customers (perf A/B).
 - Always close a running HAFRIYAT.exe before measuring performance (it shares the GPU and roughly halves the numbers).
 - Characters: `scenes/dev/rig_test.tscn -- --out=DIR --only=a,b` (pose close-ups); sculpt with `tools/sculpt_characters.py`, bake with `tools/bake_characters.gd`.
@@ -64,14 +65,20 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
   - Perf (uncapped, game closed): the queue first cost driving 300 → 257 fps; with animation LOD, driving is 305 fps by day and 312–319 at night, the lobby 222, so the feature is net-free.
   - GPU screenshots through the glass, day and night, for all four. Autotest: queue present and moving (173 checks).
   - Flaky truck checks fixed: traffic spawns at random places each run, and a car on the test road bumped the truck (the trace showed v 12.4 → −2.9 m/s at z −144, failing 2 of 3 exe runs). The drive tests now move nearby traffic to the far side of the city first (`clear_traffic`); 4/4 exe runs pass.
+- **Iteration 8 – Truck suspension**:
+  - Before, the body's pitch and roll were damped toward fixed offsets: a 0.7° squat under any throttle, a 1.1° dive under any braking and about 1° of roll. There was no spring, no overshoot and no heave.
+  - `Truck._suspension`: spring-damper per axis, visual only (handling unchanged). Pitch at 1.5 Hz, roll 1.3 Hz, heave 1.8 Hz, ζ 0.45. The terrain sets the rest attitude, *measured* longitudinal acceleration pitches the body (squat / nose-dive, clamped to −2° / +2.6° targets), lateral acceleration rolls it outwards (±2.3° target), and the root's vertical acceleration (kerbs, ramps) kicks the heave spring (±8 cm). `place()` resets the springs.
+  - Measured peaks (autotest): squat −0.028 rad (1.6°), roll in a full-lock left turn at 50 km/h 0.048 rad (2.75°), nose dive in a hard stop from 50 km/h 0.055 rad (3.2°), kerb bounce 1.5 cm. Fully settled 1.5 s after stopping.
+  - The braking check was measuring a bump: the full-lock turn scrubbed off almost all the speed first (braking began at 1.1 m/s). The dive is now measured on a dedicated straight stop.
+  - GPU filmstrip: side view shows the nose dipping and recovering; front view shows the body leaning outwards over the wheels. Autotest: 5 suspension checks (178 checks).
 
 ## Next priorities
-1. Vehicle suspension / body roll; city landscaping pass.
+1. City landscaping pass (verges, roundabout planting, street trees along main roads).
 2. Running foot slip (0.23 m/s) and the lift-off catch-up.
-3. Customers at the other restaurants (drive-thru cars at Herfy/Kudu).
+3. Drive-thru cars at Herfy / Kudu; customers at the other restaurants.
 
 ## Known issues
 - Shaded areas take a strong blue tint from sky ambient (city-wide lighting choice).
 
 ## Latest commit
-- 558adaf (iteration 7, restaurant interiors + queue + anim LOD)
+- (iteration 8 – see git log)
