@@ -9,6 +9,7 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
 - Gait: `-- --autotest --gait` prints planted-foot slide per speed (`--nolock` to compare without foot locking, `--gaitcal` re-measures clip strides for `HumanRig.GAIT`); `--gaitshots --shots=DIR` takes a GPU filmstrip of stroll / walk / run (side view) and turning on the spot. Screenshots are saved at the window's real size (2560×1369 on this machine); crop by proportion.
 - Geometry budget: `-- --autotest --hqonly --meshprof` prints the triangles each MeshBatch receives, attributed to the calling script line (top 25 per batch).
 - `--truckshots --shots=DIR`: GPU filmstrip of the suspension (side view of a hard stop, front view of a left turn).
+- `--streetshots --shots=DIR`: GPU street-level views of the landscaping (residential, shops, dining) by day and night.
 - `--noqueue` starts without the Al Baik customers (perf A/B).
 - Always close a running HAFRIYAT.exe before measuring performance (it shares the GPU and roughly halves the numbers).
 - Characters: `scenes/dev/rig_test.tscn -- --out=DIR --only=a,b` (pose close-ups); sculpt with `tools/sculpt_characters.py`, bake with `tools/bake_characters.gd`.
@@ -71,14 +72,19 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
   - Measured peaks (autotest): squat −0.028 rad (1.6°), roll in a full-lock left turn at 50 km/h 0.048 rad (2.75°), nose dive in a hard stop from 50 km/h 0.055 rad (3.2°), kerb bounce 1.5 cm. Fully settled 1.5 s after stopping.
   - The braking check was measuring a bump: the full-lock turn scrubbed off almost all the speed first (braking began at 1.1 m/s). The dive is now measured on a dedicated straight stop.
   - GPU filmstrip: side view shows the nose dipping and recovering; front view shows the body leaning outwards over the wheels. Autotest: 5 suspension checks (178 checks).
+- **Iteration 9 – Street trees**:
+  - `World._street_trees`: tree grates (cast-iron square with a frame, flush with the paving) along every raised block's sidewalk. Trees alternate with the street lamps, 7 m and 14 m either side of each one. Commercial, shop, dining and fuel blocks get date palms; residential blocks get a new round-crowned shade tree (`shade_tree`, neem/conocarpus look). Each tree has a collision cylinder.
+  - Keep-outs (`World.tree_keepout`): every excavation site plus 2 m, every site's valve and cabinet, and every `Brands.driveway` (Aramco and the restaurant entrances) plus a car's width either side. HQ, depot, construction and the open lots get no street trees.
+  - 386 trees. Autotest check: "Streets are lined with trees" (> 250). 179 checks in all.
+  - Perf (GPU exe, 1600×900, uncapped), before → after: driving by day 294 → 301 fps (primitives 448k → 1.02M including shadow passes), night 311 → 320 fps, lobby 222 → 220 fps, High-preset street GPU 1.85 → 1.90 ms. No measurable frame-rate cost.
 
 ## Next priorities
-1. City landscaping pass (verges, roundabout planting, street trees along main roads).
-2. Running foot slip (0.23 m/s) and the lift-off catch-up.
-3. Drive-thru cars at Herfy / Kudu; customers at the other restaurants.
+1. Running foot slip (0.23 m/s) and the lift-off catch-up.
+2. Drive-thru cars at Herfy / Kudu; customers at the other restaurants.
+3. More landscaping: medians on the ring roads, junction planting, a shade-tree LOD if the triangle count starts to matter.
 
 ## Known issues
 - Shaded areas take a strong blue tint from sky ambient (city-wide lighting choice).
 
 ## Latest commit
-- 90546f2 (iteration 8, truck suspension)
+- (iteration 9 – see git log)

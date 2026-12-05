@@ -34,6 +34,8 @@ var lamp_pool_mat: StandardMaterial3D
 var bulb_mat: StandardMaterial3D
 var tlights: Array = []
 var _shop_i := 0
+var tree_keepout: Array = []   # Rect2 (x, z) where street trees must not stand: driveways, site gear
+var street_trees := 0
 var rnd: U.Seeded
 
 func _init() -> void:
@@ -156,6 +158,12 @@ func build() -> void:
 	body.name = "CityCollision"
 	add_child(body)
 	_make_sites()
+	tree_keepout.clear()
+	street_trees = 0
+	for st in sites:
+		tree_keepout.append(Rect2(st.x - st.hx - 2.0, st.z - st.hz - 2.0, st.hx * 2 + 4.0, st.hz * 2 + 4.0))
+		for g in [st.valve, st.cabinet]:
+			tree_keepout.append(Rect2(g.x - 2.5, g.y - 2.5, 5.0, 5.0))
 	_make_blocks()
 	var holes := _site_holes()
 	# ground (desert sand) with holes, and its collision slab
@@ -632,7 +640,72 @@ func _build_block(b: Dictionary) -> void:
 			B.box(M.plain, Vector3(cx + 18, 1.3, cz + 16), Vector3(2.4, 2.6, 6), Color("#9a9a8a"))
 			add_box(cx + 16.8, cz + 13, cx + 19.2, cz + 19, 3)
 			b.raised = false
+	_street_trees(B, b)
 	B.build(self, true, "Block_%d_%d" % [b.i, b.j])
+
+## Street trees in grates along the sidewalks, between the street lamps: date palms on commercial
+## streets, round shade trees on residential ones. Skips driveways, site gear (valves, cabinets,
+## hoardings) and blocks whose edges carry gates or hoardings.
+func _street_trees(B: MeshBatch, b: Dictionary) -> void:
+	var t: String = b.type
+	if not b.raised or t in ["hq", "depot", "construction", "lotA", "lotB"]:
+		return
+	var cx: float = b.cx
+	var cz: float = b.cz
+	var lamps: Array = Brands._lamps(cx, cz)
+	var shade := t == "residential"
+	for side in [Vector2(0, -1), Vector2(0, 1), Vector2(-1, 0), Vector2(1, 0)]:
+		# trees alternate with this side's lamps: 7 m and 14 m either side of each lamp
+		var us := []
+		for l in lamps:
+			var lu: float = (l.x - cx) if side.x == 0 else (l.z - cz)
+			var ln: float = (l.z - cz) if side.x == 0 else (l.x - cx)
+			if absf(ln - (side.y if side.x == 0 else side.x) * 27.1) > 0.5:
+				continue
+			for d in [-14.0, -7.0, 7.0, 14.0]:
+				var u: float = lu + d
+				if absf(u) > 23.5:
+					continue
+				var dup := false
+				for o in us:
+					if absf(o - u) < 3.0:
+						dup = true
+				if not dup:
+					us.append(u)
+		for u in us:
+			var x: float = cx + side.x * 25.9 + (u if side.x == 0 else 0.0)
+			var z: float = cz + side.y * 25.9 + (u if side.y == 0 else 0.0)
+			var ok := true
+			for l in lamps:
+				if Vector2(l.x - x, l.z - z).length() < 3.0:
+					ok = false
+			for r in tree_keepout:
+				if r.grow(0.8).has_point(Vector2(x, z)):
+					ok = false
+			if not ok:
+				continue
+			# grate: dark cast-iron square with a frame, flush with the paving
+			B.box(M.plain, Vector3(x, 0.152, z), Vector3(1.3, 0.012, 1.3), Color("#3b3733"))
+			for e in [[0.0, -0.62, 1.3, 0.06], [0.0, 0.62, 1.3, 0.06], [-0.62, 0.0, 0.06, 1.3], [0.62, 0.0, 0.06, 1.3]]:
+				B.box(M.metal, Vector3(x + e[0], 0.156, z + e[1]), Vector3(e[2], 0.014, e[3]), Color("#55504a"))
+			if shade:
+				shade_tree(B, x, z, 0.155)
+			else:
+				palm(B, x, z, 0.155)
+			street_trees += 1
+
+## Round-crowned street tree (neem / conocarpus look): trunk, a few overlapping leaf masses.
+func shade_tree(B: MeshBatch, x: float, z: float, base := 0.155) -> void:
+	var h := rnd.rr(2.2, 2.9)
+	B.add_mesh(U.cyl(0.11, 0.16, h, 7), M.plain, Transform3D(Basis.IDENTITY, Vector3(x, base + h / 2, z)), Color("#6b5640"))
+	var crown := base + h + 0.9
+	var r := rnd.rr(1.5, 1.9)
+	for i in 5:
+		var a := i * 2.2 + x * 0.3
+		var off := Vector3(cos(a) * r * 0.45, (0.0 if i < 4 else 0.55), sin(a) * r * 0.45) if i < 4 else Vector3(0, 0.55, 0)
+		var sz := r * (0.62 if i < 4 else 0.7)
+		B.add_mesh(U.sphere(1.0, 10, 6), M.leaf if M.has("leaf") else M.plain, Transform3D(Basis.IDENTITY.scaled(Vector3(sz, sz * 0.72, sz)), Vector3(x, crown, z) + off), Color("#3c6a26") if i % 2 else Color("#2f5a1f"))
+	add_cyl(x, z, 0.22, h + 1.0)
 
 func _cone(r: float, h: float, seg := 10) -> CylinderMesh:
 	return U.cyl(0.001, r, h, seg)

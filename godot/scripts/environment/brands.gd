@@ -33,6 +33,11 @@ static func _glow(W, col: Color, energy: float) -> StandardMaterial3D:
 ## axis "x": the kerb runs along z at x = edge (road on side `out`), the opening spans z0..z1.
 static func driveway(W, B: MeshBatch, axis: String, edge: float, out: float, a0: float, a1: float) -> void:
 	var mid := (a0 + a1) / 2
+	# keep street trees off the driveway (and a car's width either side of it)
+	if axis == "x":
+		W.tree_keepout.append(Rect2(minf(edge, edge - out * 4.0), a0 - 1.5, 4.0, a1 - a0 + 3.0))
+	else:
+		W.tree_keepout.append(Rect2(a0 - 1.5, minf(edge, edge - out * 4.0), a1 - a0 + 3.0, 4.0))
 	var w := a1 - a0
 	if axis == "x":
 		B.quad_y(W.M.concrete, minf(edge, edge - out * 3.5), a0, maxf(edge, edge - out * 3.5), a1, 0.159, Color("#d4d0c8"), 2.0)

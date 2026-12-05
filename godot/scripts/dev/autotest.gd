@@ -88,6 +88,10 @@ func _run() -> void:
 		await env_shots()
 		get_tree().quit(0)
 		return
+	if "--streetshots" in OS.get_cmdline_user_args():
+		await street_shots()
+		get_tree().quit(0)
+		return
 	if "--truckshots" in OS.get_cmdline_user_args():
 		await truck_shots()
 		get_tree().quit(0)
@@ -494,6 +498,25 @@ func measure_gait(v: float, secs := 3.0, scale_override := -1.0, move := -1.0) -
 	# stride calibration: with a stationary rig the planted foot's speed is the clip's own stride rate
 	return {"slide": slide_sum / maxf(slide_n, 1), "max": slide_max, "steps_per_s": contacts / secs, "planted": float(slide_n) / (2 * n), "ankle_y": miny - 40.0}
 
+## Street-level views of the landscaping (street trees, grates), by day and at night.
+func street_shots() -> void:
+	var W = main.world
+	await clear_traffic(Vector3(0, 0, 0), 400.0)
+	var views := [
+		["st_res", Vector3(W.R[0] + 9.0, 1.7, W.R[2] - 4.0), Vector3(W.R[0] + 6.0, 2.0, W.R[3] - 6.0)],
+		["st_res2", Vector3(W.R[0] + 20.0, 9.0, W.R[2] - 10.0), Vector3(W.R[0] + 30.0, 0.0, W.R[2] + 20.0)],
+		["st_shop", Vector3(W.R[3] - 6.0, 1.7, W.R[2] - 8.5), Vector3(W.R[4], 2.5, W.R[2] - 9.5)],
+		["st_dining", Vector3(-70.0 + 34.0, 1.7, -105.0 + 7.0), Vector3(-70.0 - 20.0, 2.0, -105.0 + 8.5)],
+	]
+	for tm in [[12 * 60, "day"], [22 * 60, "night"]]:
+		Game.S.clock = tm[0]
+		await wait(1.0)
+		for v in views:
+			main.cam.free_cam = [v[1], v[2]]
+			await wait(0.4)
+			await shot("%s_%s" % [v[0], tm[1]])
+	main.cam.free_cam = null
+
 ## GPU filmstrip of the suspension: side view of a hard stop, then a rear view of a left turn.
 func truck_shots() -> void:
 	T = main.truck
@@ -766,6 +789,7 @@ func test_aramco() -> void:
 	for brand in ["albaik", "herfy", "kudu", "maestro", "shawayat_al_khaleej"]:
 		check("Exactly one %s restaurant" % brand, Brands.placed.count(brand) == 1, "%d" % Brands.placed.count(brand))
 	check("No Shawarmer branch", not ("shawarmer" in Brands.placed))
+	check("Streets are lined with trees", main.world.street_trees > 250, "%d trees" % main.world.street_trees)
 	var q = main.world.get_node_or_null("AlbaikQueue")
 	check("Customers queue at Al Baik", q != null and q.members.size() >= 5, "%d" % (q.members.size() if q else 0))
 	if q:
