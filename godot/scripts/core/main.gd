@@ -45,6 +45,10 @@ func _ready() -> void:
 	creatures.name = "Creatures"
 	add_child(creatures)
 	Game.creatures = creatures
+	var weapon := Weapon.new()
+	weapon.name = "Weapon"
+	add_child(weapon)
+	Game.weapon = weapon
 	missions = Missions.new()
 	missions.name = "Missions"
 	add_child(missions)
@@ -74,6 +78,10 @@ func _ready() -> void:
 	hud.name = "HUD"
 	add_child(hud)
 	Game.hud = hud
+	var ch := CombatHUD.new()
+	ch.name = "CombatHUD"
+	hud.add_child(ch)
+	Game.combat_hud = ch
 	park_at_depot()
 	player.set_tool("")
 	truck.refresh_cargo()
@@ -246,6 +254,9 @@ func _handle_keys() -> void:
 			if Input.is_action_just_pressed("tool_%d" % (i + 1)) and i < S.belt.size() and i < cap:
 				P.set_tool("" if P.tool == S.belt[i] else S.belt[i])
 				Game.changed()
+		if Input.is_action_just_pressed("weapon") and int(S.ak.get("owned", 0)) > 0:
+			P.set_tool("" if P.tool == "ak47" else "ak47")
+			Game.changed()
 		if Input.is_action_just_pressed("holster"):
 			P.set_tool("")
 			Game.changed()
@@ -415,6 +426,9 @@ func _physics_process(dt: float) -> void:
 		world.hq.update(dt, player.global_position, truck.global_position, Game.S.clock)
 	hud._ctx = null
 	missions.update(dt)
+	Game.weapon.update(dt)
+	if Game.boss:
+		Game.boss.update(dt)
 	_context_interact()
 	fx.update(dt)
 	var obs := []

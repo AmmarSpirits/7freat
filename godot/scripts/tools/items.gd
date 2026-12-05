@@ -46,6 +46,8 @@ func icon(id: String) -> Texture2D:
 	return _icons[id]
 
 func tool_name(id: String) -> String:
+	if id == "ak47":
+		return I18n.t("AK-47 rifle")
 	return I18n.t(TOOLS[id].name) if TOOLS.has(id) else id
 
 func mat_name(id: String) -> String:

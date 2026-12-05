@@ -283,6 +283,63 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
   - Perf (A/B, two pairs): driving day 182 → 186 fps, night 196 → 196 fps; street GPU 2.65 → 2.50 ms; lobby (no towers) 4.55 → 4.77 ms (noise).
   - Tests: 186/186. One run had a one-off failure of "Truck drives out through the vehicle gate"; it passed on two reruns with this change and on the previous commit, so it is a pre-existing flake.
 
+- **Combat update: AK-47, Abu Mawasir (pipe creature), boss مطب الحارة** (user brief "New Enemies, Boss Fight & Professional AK-47 Weapon System"):
+  - **AK-47** (`scripts/combat/ak47_model.gd`, `weapon.gd`, `HumanRig.RifleIK`):
+    - Model: procedural, about 30 parts in four merged materials (blued steel, worn steel, lacquered wood with generated grain, bakelite). It has a curved 30-round magazine, dust cover with rib, rear sight leaf, gas block, front sight post, slant muzzle brake, a separate moving charging handle and a separate magazine.
+    - Handling: drawn from and returned to a sling on the back (key 7). Low ready while moving and shouldered aim on RMB, with an over-the-shoulder ADS camera. Running lowers the rifle and blocks fire.
+    - IK: `RifleIK` (a SkeletonModifier3D) blades the torso toward the aim, places the stock in the shoulder pocket and solves both arms with analytic two-bone IK onto the pistol grip and handguard. Measured inside the modifier, both wrists are within 3 cm of their targets, at low ready and when aimed.
+    - Reload: the magazine rocks out and drops to the ground, the hand fetches a new one from the pouch and inserts it, and the charging handle is racked only after an empty reload. Recoil kicks the rifle into the shoulder and cycles the charging handle on every shot.
+    - Shooting: hitscan at 600 rpm with auto/semi (V). The ray goes from the muzzle to the crosshair point. The world, the truck and traffic cars stop bullets, and enemies are tested against hit volumes only up to the first wall.
+    - Damage: head/gauge/core weak zones take 2.2×; body zones take 14 ±8 %.
+    - Recoil and spread: recoil climbs the view and recovers. Spread grows with sustained fire and movement and tightens when aiming.
+    - Ammo: 30-round magazine plus reserve, saved in `S.ak` with save migration. Empty → dry click and automatic reload. No ammo → toast. The depot Materials tab sells 30 rounds for 150 SAR (reserve cap 240).
+    - Effects: muzzle flash (star and plume quads plus a light), tracers, ejected brass that bounces with a sound, impact sparks and dust, 40 pooled bullet-hole decals, floating damage numbers.
+  - **Combat HUD** (`scripts/ui/combat_hud.gd`): ammo panel (magazine with round pips, reserve, fire mode, reload bar, empty/low warnings; mirrored for Arabic), a weapon-slot hint when holstered, a dynamic crosshair that opens with spread, and hit markers (white body, amber weak spot, red kill).
+  - **Abu Mawasir · أبو مواسير** (`scripts/monsters/pipe_beast.gd`):
+    - Model: a knuckle-walking creature of municipal plumbing. Gate-valve head with a spinning red hand wheel and two pressure-gauge eyes with live needles; flanged-pipe mouth with a bolted jaw; valve-body chest with a gauge; PVC and rusty cast-iron limbs joined by elbow fittings, hex unions and bolted flanges; coiled hoses; broken stubs on its back that leak water.
+    - Animations: procedural emerge-from-the-pit, idle, knuckle-walk, three attack wind-ups, flinch, stagger, collapse and sink, and submerge.
+    - Attacks, each telegraphed on the ground (new `Telegraph` decal plus shader that fills from centre to edge) and by sound:
+      - pipe strike (2.8 m disc, 0.75 s);
+      - pressure blast (9.5 m cone, 1.0 s hiss and steam, 20 damage plus knockback, blocked by walls);
+      - scalding leak puddles (three discs, 1.25 s warning, about 6 damage/s for 9 s).
+    - Stats: stagger every 60 damage, 260 HP, sinks back underground (and heals a little) if you leave, re-emerges when you return.
+    - Bounty 400 SAR and 150 XP. Melee tools damage it too.
+    - Mission: in the broken-pipe job, a new step after draining the pit. It always appears on the first such job, then 60 % of the time when no crawlers came out.
+  - **Boss مطب الحارة · The Neighbourhood Speed Bump** (`scripts/monsters/speed_bump_boss.gd`, new mission type `speedbump`, level 2, pinned to site L2):
+    - Arena: the Old Al-Waha yard is paved for the mission: asphalt, edge lines, a dashed lane loop, centre lane, "هدّئ السرعة SLOW" road text, jersey barriers, three tyre stacks (crash targets), four floodlights (lit at night) and two ammo crates (+60 rounds, refill after 25 s). The random rocks in lot B were removed.
+    - Model: seven hinged segments, about 11 m long, in a new `speed_bump.gdshader` (worn yellow/black hazard paint over asphalt, tyre scuffs, glowing cracks that brighten with rage or damage). It has cat's-eye road-stud eyes, a crack mouth with asphalt-chunk teeth and a dropping lip, rebar at the joints, road studs and loose chunks on the crest, and a glowing core under back plates that hinge open.
+    - Phase 1, Road Hazard: launched asphalt chunks onto target circles, a ridge that erupts along a strip and launches you, and a slam.
+    - Phase 2, Traffic Chaos: a car comes in through the east gate, the bump lies across its lane, and the car hits it, flips, slides and crashes into a tyre stack. The crash shockwave hurts nearby players; the boss takes 150 damage and is dazed. Also slam shockwave rings (jump over them) and potholes.
+    - Phase 3, Enraged: 25 % bigger, faster cooldowns and wind-ups, rage music, plus the signature Rolling Wave: it dives under the asphalt and sweeps the arena twice, with a green safe gap.
+    - Openings: after slams and car hits the core is exposed and takes about 1.3× damage per bullet, closing after 400 damage. The shell takes 0.3×. HP 2400.
+    - Presentation: intro cutscene (letterbox, orbiting camera, the bump tears out of the road, title card, sting, boss music), boss bar with Arabic and English names plus phase pips and title, phase-transition cards, and death (segments burst apart and tumble, victory sting, 2500 SAR, 600 XP and 90 rounds).
+    - Damage taken in this mission doesn't count against the safety grade.
+  - **Audio** (`tools/gen_audio_combat.py`, 33 new files): all synthesised offline by our own generator, so there is no third-party licensing. The set covers three shot variants with sub thump, dry click, magazine out/in, bolt, equip, fire-mode switch, brass, concrete/metal/body impacts, hit and kill ticks, the creature's clang/step/groan/hiss/blast/burst/roar/death, the boss's roar/slam/launch/land, shockwave, tyre screech, telegraph, stagger, boss sting and win, and two hijaz/maqsum boss music loops (120 and 132 bpm).
+  - `Sfx` gained a crossfading music player and a 6-voice gun channel.
+  - Translations: Arabic for every new string.
+  - **Bugs found and fixed while testing:**
+    - The first AK render was scrambled: `SurfaceTool.append_from` mixed vertex formats. The merge now copies vertices with one format.
+    - Magazine winding and rib angles were wrong; the dust cover was squashed on the wrong axis.
+    - `ready` clashed with a built-in member.
+    - The hands could not be measured from outside the modifier: Godot restores poses after modifiers, so the IK error is now recorded inside `RifleIK`.
+    - A free cinematic camera turned the rifle's aim around; the aim point is now kept while a free camera is active.
+    - Bounce friction stopped cars short of the tyre stacks; they now slide after landing.
+    - The boss was too easy: phase 2 was skipped in one opening. HP 1500 → 2400, core 2.2× → about 1.3×, 400-damage cap per opening.
+    - Steam particles were enabled outside the tree.
+    - Leak puddles now dry up when the creature dies.
+    - The rifle no longer does any aiming work while slung (this had cost about 15 % street fps).
+  - **Tests:** new `scripts/dev/combat_autotest.gd`, run in the full suite and on its own with `--autotest --combat`. Everything is driven through the real input actions with the crosshair aimed like a player:
+    - Weapon (27 checks): equip/holster, IK hand error, ADS, aim alignment, semi/auto, rpm, recoil and recovery, spread, flash/brass/holes, head vs body zones, killing a Hafar, walls stopping bullets, tactical and empty reloads, dry fire, depot ammo, no fire while sprinting, save.
+    - Abu Mawasir: emerges, hunts, uses all three attacks, telegraphs, hurts the player, staggers, dies to the rifle, bounty paid, mission step done. It also sinks and re-emerges.
+    - Boss: walks in through the gate, intro, bar and music, ammo crate, all three phases, every attack, at least one car hit with a wreck, openings and core hits, the player gets hurt, crumble, reward, mission graded.
+    - Captures: `--combatshots` (rifle poses, creature studio views, every boss moment), `--akmodel`.
+    - Results: combat suite 63/63 on two consecutive runs; full suite 237/237 (was 186; one earlier full run had a crawler knock the player off the "Unbolt coupling" target, so puddles now dry up when the creature dies, and the rerun passed).
+  - Perf (A/B against 1cf122c, two pairs, Windows GPU): street GPU 2.35/2.26 → 2.40/2.32 ms; street fps 259/280 → 295/273; lobby GPU 4.52/4.39 → 4.56/4.41 ms. Driving fps 197/231 → 177/222 (day) and 206/252 → 198/232 (night); these driving runs vary ±25 fps between runs of the same build.
+  - **Remaining issues:**
+    - Strafing while aiming has no dedicated strafe gait: legs face the travel direction within 70° of the aim and back-pedal otherwise.
+    - Cars in the boss arena are scripted on fixed lanes, not driven by the traffic AI.
+    - The audio is synthesised rather than recorded; it is not placeholder beeps, but a recorded foley pass would improve the gunshots further.
+
 ## Next priorities
 1. Traffic behaviour: stopping at red lights, gentle turns through junctions, lane spacing at junctions.
 2. Seated driver visible in the truck cab; door animation on enter and exit.

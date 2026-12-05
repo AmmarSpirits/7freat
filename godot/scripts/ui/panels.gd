@@ -380,6 +380,19 @@ static func depot(h) -> Control:
 							Sfx.play("cone")
 							Game.save()
 						re.call(), "", not (int(S.money) >= price * n and used + n <= cap)))
+			# rifle ammunition (does not use truck storage)
+			var ak: Dictionary = S.ak
+			var nm2 := UIKit.vb([UIKit.hb([UIKit.swatch(Color("#c9a24a")), UIKit.raw(I18n.t("7.62 ammunition (30 rounds)"), 15, UIKit.INK, true)]), UIKit.para("For the AK-47. Reserve holds up to 240 rounds.", 12, UIKit.MUTED)], 0)
+			g.add_child(nm2)
+			g.add_child(UIKit.raw(U.money(Weapon.AMMO_PRICE), 14))
+			g.add_child(UIKit.raw(str(int(ak.reserve)), 15, UIKit.INK, true))
+			for n in [1, 3]:
+				var nn: int = n
+				g.add_child(UIKit.btn("+%d" % n, func():
+					if Weapon.buy_ammo(nn):
+						Sfx.play("ak_mag_in")
+						Game.save()
+					re.call(), "", not (int(S.money) >= Weapon.AMMO_PRICE * n and int(ak.reserve) + 30 * n <= 240)))
 			body = UIKit.vb([UIKit.rich(I18n.t("Truck storage <b>{a}/{b}</b> · Balance <b>{m}</b>", {"a": used, "b": cap, "m": U.money(int(S.money))}).replace("<b>", "[b]").replace("</b>", "[/b]")), _scroll(g)])
 		"tools":
 			var g := GridContainer.new()

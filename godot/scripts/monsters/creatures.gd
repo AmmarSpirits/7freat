@@ -9,6 +9,7 @@ var flares: Array = []
 var flare_lights: Array = []
 var danger := 0.0
 var tool_noise := 0.0
+var pipes: Array = []          # PipeBeast instances (they run their own AI)
 
 func _ready() -> void:
 	for i in 2:
@@ -145,6 +146,87 @@ func clear() -> void:
 	for c in list:
 		c.mesh.queue_free()
 	list.clear()
+	clear_pipes()
+
+func clear_pipes() -> void:
+	for b in pipes:
+		if is_instance_valid(b):
+			for p in b.puddles:
+				p.node.queue_free()
+			b.queue_free()
+	pipes.clear()
+
+func spawn_pipe(site, pit_floor: Vector3) -> PipeBeast:
+	var b := PipeBeast.create(self, site, pit_floor)
+	pipes.append(b)
+	return b
+
+# ------------------------------------------------------------------ rifle hits
+## distance along a unit ray to a sphere, or -1
+static func ray_sphere(o: Vector3, d: Vector3, c: Vector3, r: float) -> float:
+	var oc := o - c
+	var b := oc.dot(d)
+	var cc := oc.dot(oc) - r * r
+	var h := b * b - cc
+	if h < 0.0:
+		return -1.0
+	var t := -b - sqrt(h)
+	if t < 0.0:
+		t = -b + sqrt(h)
+	return t if t >= 0.0 else -1.0
+
+## closest creature hit volume along the ray: {"t", "zone", "c" | "pipe"} or {}
+func ray_hit(o: Vector3, d: Vector3, max_t: float) -> Dictionary:
+	var best := {}
+	for c in list:
+		if c.dead or not c.mesh.visible or c.state in ["dormant", "hide"]:
+			continue
+		var vols := []
+		if c.type == "crawler":
+			vols = [[c.parts.body.global_position, 0.32, "body"]]
+		else:
+			var sc: float = c.sc
+			vols = [[c.parts.head.global_transform * Vector3(0, 0, 0.12), 0.3 * sc, "weak"],
+				[c.parts.torso.global_transform * Vector3(0, 0.45, 0.05), 0.55 * sc, "body"],
+				[c.parts.hips.global_position, 0.4 * sc, "body"]]
+		for v in vols:
+			var t := ray_sphere(o, d, v[0], v[1])
+			if t >= 0.0 and t < max_t and (best.is_empty() or t < best.t):
+				best = {"t": t, "zone": v[2], "c": c}
+	for b in pipes:
+		if not is_instance_valid(b):
+			continue
+		var h: Dictionary = b.ray_hit(o, d, max_t)
+		if not h.is_empty() and (best.is_empty() or h.t < best.t):
+			best = h
+			best.pipe = b
+	return best
+
+## apply a bullet: Hafar take real damage from a rifle (bhp pool), crawlers pop, the Matriarch is tougher
+func shot(h: Dictionary, dmg: float, dir: Vector3) -> Dictionary:
+	if h.has("pipe"):
+		return h.pipe.shot(h, dmg, dir)
+	var c: Dictionary = h.c
+	var crawler: bool = c.type == "crawler"
+	if not c.has("bhp"):
+		c.bhp = 16.0 if crawler else (420.0 if c.boss else 110.0)
+	c.bhp -= dmg
+	c.stun = 0.12
+	c.fear += (0.0 if crawler else dmg / (900.0 if c.boss else 260.0))
+	c.twitch = randf_range(-0.8, 0.8)
+	_scream(c, "skitter" if crawler else "screech", 0.5, randf_range(1.3, 1.7) if crawler else randf_range(0.9, 1.1))
+	if c.state in ["patrol", "idle"]:
+		_st(c, "detect")
+	var killed := false
+	if c.bhp <= 0.0 and not c.dead:
+		killed = true
+		c.dead = true
+		_st(c, "die")
+		if not crawler:
+			_scream(c, "screech", 1.0, 0.5 if c.boss else 0.8)
+		if Game.missions:
+			Game.missions.event("kill", {"c": c})
+	return {"killed": killed, "dmg": dmg, "sound": "imp_body", "fx": "hit"}
 
 func wake_all() -> void:
 	for c in list:
@@ -223,6 +305,15 @@ func hit(from: Vector3, fwd: Vector3, dmg: float) -> bool:
 			best = c
 			bd = d
 	if best == null:
+		for b in pipes:
+			if is_instance_valid(b) and b.alive_visible():
+				var rel: Vector3 = b.global_position - from
+				rel.y = 0
+				if rel.length() < 3.0 and rel.normalized().dot(Vector3(fwd.x, 0, fwd.z).normalized()) > 0.2:
+					b.damage(dmg * 12.0, fwd)
+					Game.fx.burst("spark", b.global_position + Vector3(0, 1.2, 0), 10)
+					Sfx.play("imp_metal", b.global_position + Vector3(0, 1.2, 0), 0.8)
+					return true
 		return false
 	var c: Dictionary = best
 	var crawler: bool = c.type == "crawler"
@@ -356,8 +447,11 @@ func update(dt: float) -> void:
 					_st(c, "emerge")
 					_scream(c, "skitter" if crawler else "screech", 1.0, 0.6 if c.boss else 1.1)
 			"die":
-				c.mesh.rotation.z = minf(PI, c.t * 6)
-				if c.t > 1.2:
+				# crawlers flip over; a shot Hafar folds onto its side and lies there a moment
+				c.mesh.rotation.z = minf(PI, c.t * 6) if crawler else minf(PI / 2, c.t * 2.4)
+				if c.t > (1.2 if crawler else 3.0):
+					if not crawler:
+						Game.fx.burst("dust", Vector3(c.x, c.y + 0.4, c.z), 18)
 					c.gone = true
 					c.mesh.visible = false
 		if c.fear >= 1 and c.state in ["idle", "patrol", "detect", "chase", "attack"]:
@@ -379,6 +473,15 @@ func update(dt: float) -> void:
 		_animate(c, dt, moving)
 		c.mesh.position = Vector3(c.x, c.y, c.z)
 		c.mesh.rotation.y = c.yaw
+	var pkeep := []
+	for b in pipes:
+		if is_instance_valid(b) and not b.gone:
+			b.update(dt)
+			danger = maxf(danger, b.danger(me))
+			pkeep.append(b)
+		elif is_instance_valid(b) and b.puddles.is_empty():
+			b.queue_free()
+	pipes = pkeep
 	P.flicker = flick
 	var keep := []
 	for c in list:

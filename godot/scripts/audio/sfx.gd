@@ -14,6 +14,15 @@ var next_amb := 4.0
 var next_drip := 2.0
 var next_heart := 0.0
 var enabled := true
+# music: two players crossfade between tracks (boss themes); "" fades out
+var music_p: Array[AudioStreamPlayer] = []
+var music_cur := ""
+var music_vol := 0.0
+var _music_i := 0
+var _music_target := [0.0, 0.0]
+# gunfire has its own voices so automatic fire never steals the world's positional pool
+var gun_p: Array[AudioStreamPlayer] = []
+var _gun_i := 0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -29,6 +38,15 @@ func _ready() -> void:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		pool2d.append(p)
+	for i in 2:
+		var mp := AudioStreamPlayer.new()
+		mp.volume_db = -80
+		add_child(mp)
+		music_p.append(mp)
+	for i in 6:
+		var gp := AudioStreamPlayer.new()
+		add_child(gp)
+		gun_p.append(gp)
 	engine_p = AudioStreamPlayer.new()
 	engine_p.stream = _loop_stream("engine")
 	engine_p.volume_db = -80
@@ -116,6 +134,47 @@ func play(name: String, pos = null, vol := 1.0, pitch := 1.0) -> void:
 		best2.pitch_scale = pitch * randf_range(0.97, 1.03)
 		best2.play()
 
+## Player gunfire (non-positional, round-robin over dedicated voices so overlapping shots ring out)
+func gun(name: String, vol := 1.0, pitch := 1.0) -> void:
+	if not enabled:
+		return
+	var s := _stream(name)
+	if s == null:
+		return
+	var p := gun_p[_gun_i]
+	_gun_i = (_gun_i + 1) % gun_p.size()
+	p.stream = s
+	p.volume_db = linear_to_db(max(vol, 0.0001))
+	p.pitch_scale = pitch * randf_range(0.97, 1.03)
+	p.play()
+
+## Music track by loop name ("boss", "boss_rage"); "" fades the music out. Tracks crossfade.
+func music(name: String, vol := 0.55, pitch := 1.0) -> void:
+	if name == music_cur:
+		music_vol = vol
+		music_p[_music_i].pitch_scale = pitch
+		return
+	music_cur = name
+	music_vol = vol
+	if name == "":
+		return
+	_music_i = 1 - _music_i
+	var p := music_p[_music_i]
+	p.stream = _loop_stream(name)
+	p.volume_db = -40
+	p.pitch_scale = pitch
+	p.play()
+
+func _update_music(dt: float) -> void:
+	for i in 2:
+		var p := music_p[i]
+		var want := music_vol if (i == _music_i and music_cur != "") else 0.0
+		var cur := db_to_linear(p.volume_db) if p.playing else 0.0
+		cur = move_toward(cur, want, dt * 0.6)
+		p.volume_db = linear_to_db(maxf(cur, 0.0001))
+		if p.playing and cur <= 0.0002 and want == 0.0:
+			p.stop()
+
 ## Named looping sound (tool motors, water, electrical buzz...). type "" with on=false stops it.
 func loop(key: String, type: String, on: bool, pos = null, vol := 0.6) -> void:
 	var L = loops.get(key)
@@ -148,6 +207,7 @@ func loop(key: String, type: String, on: bool, pos = null, vol := 0.6) -> void:
 		loops.erase(key)
 
 func stop_all() -> void:
+	music("")
 	for k in loops.keys():
 		loops[k].queue_free()
 	loops.clear()
@@ -161,6 +221,7 @@ func engine(on: bool, rpm: float, load_v: float, _speed: float) -> void:
 
 ## st: {night, dread, underground, danger, pos}
 func update(dt: float, st: Dictionary) -> void:
+	_update_music(dt)
 	var dread: float = st.get("dread", 0.0)
 	var under: bool = st.get("underground", false)
 	var night: float = st.get("night", 0.0)

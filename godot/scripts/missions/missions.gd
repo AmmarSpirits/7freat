@@ -86,6 +86,10 @@ func make_report(force_type := ""):
 			sites.append(s)
 	if sites.is_empty():
 		return null
+	if T.has("site"):
+		sites = sites.filter(func(s): return s.id == T.site)
+		if sites.is_empty():
+			return null
 	var site = U.pick(sites)
 	if force_type == "collapse" and not busy.has("S1"):
 		site = Game.world.site_by_id("S1")
@@ -153,6 +157,9 @@ func _cleanup(m: Dictionary, patched: bool) -> void:
 		if not gone.has(c):
 			keep.append(c)
 	Game.creatures.list = keep
+	Game.creatures.clear_pipes()
+	if m.T.has("cleanup"):
+		m.T.cleanup.call(m)
 	var s = m.site
 	if m.T.kind == "lot" and patched:
 		s.close(false)
@@ -170,7 +177,7 @@ func event(type: String, d: Dictionary) -> void:
 	var near := Vector2(P.global_position.x - m.site.x, P.global_position.z - m.site.z).length() < 40
 	match type:
 		"hurt":
-			if near:
+			if near and not m.T.get("combat", false):
 				m.ev.safety += {"fall": 12, "monster": 5, "shock": 25, "collapse": 10}.get(d.kind, 4)
 				if d.kind == "fall":
 					m.ev.notes.append("Fell into the excavation")
@@ -258,6 +265,8 @@ func update(dt: float) -> void:
 			var d: Vector3 = Game.cam.dir
 			var f := Vector3(d.x, 0, d.z).normalized()
 			var h: bool = Game.creatures.hit(P.global_position, f, Items.TOOLS[P.tool].get("melee", 1.0))
+			if not h and Game.boss:
+				h = Game.boss.melee(P.global_position, f, Items.TOOLS[P.tool].get("melee", 1.0))
 			Sfx.play("hurt" if h else ("pick" if P.tool == "pickaxe" else "shovel"), null, 0.5)
 	Game.creatures.update(dt)
 	if m == null:
@@ -333,7 +342,7 @@ func update(dt: float) -> void:
 		else:
 			sub = I18n.t("Requires {t} — buy it at the depot", {"t": or_list(need)})
 		_prompt(label, sub, "warn")
-		if Input.is_action_just_pressed("use_tool") and wrong_cd < 0:
+		if Input.is_action_just_pressed("use_tool") and wrong_cd < 0 and P.tool != "ak47":
 			wrong_cd = 1.0
 			Sfx.play("fail", null, 0.3)
 		_stop_tool_loop()

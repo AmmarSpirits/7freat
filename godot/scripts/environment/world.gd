@@ -764,7 +764,9 @@ func _build_block(b: Dictionary) -> void:
 				rock.height = rock.radius * 1.3
 				rock.radial_segments = 6
 				rock.rings = 3
-				B.add_mesh(rock, M.concrete, Transform3D(Basis(Vector3.UP, rnd.rr(0, 3)), Vector3(x, 0.3, z)), Color("#cccccc"))
+				var rot := rnd.rr(0, 3)
+				if t != "lotB":     # lot B's yard is the speed-bump arena: keep it clear
+					B.add_mesh(rock, M.concrete, Transform3D(Basis(Vector3.UP, rot), Vector3(x, 0.3, z)), Color("#cccccc"))
 			B.box(M.concrete, Vector3(cx - 15, 1.5, cz - 15), Vector3(6, 3, 6), Color("#bbbbbb"))
 			add_box(cx - 18, cz - 18, cx - 12, cz - 12, 3)
 			B.box(M.plain, Vector3(cx + 18, 1.3, cz + 16), Vector3(2.4, 2.6, 6), Color("#9a9a8a"))

@@ -13,6 +13,7 @@ var passed := 0
 var failed := 0
 var fails: Array = []
 var t0 := 0
+var CB = null    # combat_autotest.gd helper
 
 func _ready() -> void:
 	main = get_parent()
@@ -116,6 +117,33 @@ func _run() -> void:
 		await char_shots()
 		get_tree().quit(0)
 		return
+	CB = load("res://scripts/dev/combat_autotest.gd").new(self)
+	if "--akmodel" in OS.get_cmdline_user_args():
+		await CB.ak_model_shots()
+		get_tree().quit(0)
+		return
+	if "--combat" in OS.get_cmdline_user_args() or "--combatshots" in OS.get_cmdline_user_args():
+		T = main.truck
+		M = main.missions
+		Game.S.clock = 15 * 60
+		Game.S.level = 4
+		for k in ["jackhammer", "wrench", "pump", "gloves", "welder"]:
+			Game.S.owned[k] = 1
+		await wait(1.0)
+		if "--combatshots" in OS.get_cmdline_user_args():
+			await CB.rifle_pose_shots()
+			if "--rifleonly" in OS.get_cmdline_user_args():
+				get_tree().quit(0)
+				return
+		await CB.test_weapon()
+		for ty in ["pipe", "speedbump"]:
+			await test_mission(ty)
+		await CB.test_pipe_retreat()
+		print("==== AUTOTEST: %d passed, %d failed ====" % [passed, failed])
+		for f in fails:
+			print("  FAILED: ", f)
+		get_tree().quit(failed)
+		return
 	if "--perf" in OS.get_cmdline_user_args():
 		await perf_test()
 		get_tree().quit(0)
@@ -138,12 +166,13 @@ func _run() -> void:
 		get_tree().quit(failed)
 		return
 	await test_tools()
+	await CB.test_weapon()
 	await test_traffic_cars()
 	await test_truck()
 	await test_aramco()
 	await test_daynight()
 	await test_ui()
-	var types := ["collapse", "noise", "pipe", "cable", "structural", "nest"]
+	var types := ["collapse", "noise", "pipe", "cable", "structural", "nest", "speedbump"]
 	if "--quick" in OS.get_cmdline_user_args():
 		types = ["collapse", "noise"]
 	Game.S.level = 4
@@ -151,6 +180,8 @@ func _run() -> void:
 		Game.S.owned[k] = 1
 	for ty in types:
 		await test_mission(ty)
+	if not "--quick" in OS.get_cmdline_user_args():
+		await CB.test_pipe_retreat()
 	await test_rtl_final()
 	print("")
 	print("==== AUTOTEST: %d passed, %d failed ====" % [passed, failed])
@@ -1286,13 +1317,18 @@ func test_mission(type: String) -> void:
 	check("Report appears in dispatch list", M.pending.has(r))
 	M.accept(r)
 	var m = M.active
-	check("Work order accepted: " + type, m != null and m.steps.size() > 3, "%d steps" % (m.steps.size() if m else 0))
+	check("Work order accepted: " + type, m != null and m.steps.size() > (1 if type == "speedbump" else 3), "%d steps" % (m.steps.size() if m else 0))
 	if m == null:
 		return
 	var s = m.site
 	# drive there: put the truck next to the site, then walk
-	T.place(Vector3(s.x + (9 if s.horiz else 7), 0, s.z + (-7 if s.horiz else 9)), 0)
-	P.place_at(Vector3(s.x + s.hx + 3, 0.2, s.z + s.hz + 3), 0)
+	if type == "speedbump":
+		# park on the street outside the yard's east gate
+		T.place(SpeedBumpBoss.C + Vector3(36.0, 0, 6.0), 0)
+		P.place_at(SpeedBumpBoss.C + Vector3(31.0, 0.2, 0.0), -PI / 2)
+	else:
+		T.place(Vector3(s.x + (9 if s.horiz else 7), 0, s.z + (-7 if s.horiz else 9)), 0)
+		P.place_at(Vector3(s.x + s.hx + 3, 0.2, s.z + s.hz + 3), 0)
 	await wait(0.5)
 	check("Arrival registered on site", m.arrived)
 	if type == "collapse":
@@ -1312,6 +1348,14 @@ func test_mission(type: String) -> void:
 		var tl := M.targets_for(m)
 		log_("  step %d/%d: %s (%d targets)" % [m.i + 1, m.steps.size(), st.text, tl.size()])
 		if tl.is_empty():
+			if type == "speedbump":
+				if m.i == 0 and not await CB.fight_boss(m):
+					break
+				continue
+			if m.get("pipe_beast") != null and is_instance_valid(m.pipe_beast) and not m.pipe_beast.dead:
+				if not await CB.fight_pipe_beast(m):
+					break
+				continue
 			if st.has("check"):
 				if not await drive_monster_back(m, step_i):
 					break

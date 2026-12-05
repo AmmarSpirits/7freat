@@ -26,6 +26,9 @@ var hud: CanvasLayer = null
 var fx: Node3D = null
 var markers: Node3D = null
 var sky: Node = null
+var weapon: Node3D = null   # Weapon (AK-47)
+var boss: Node3D = null     # SpeedBumpBoss while the arena mission runs
+var combat_hud: Control = null
 
 func _ready() -> void:
 	S = default_state()
@@ -46,6 +49,7 @@ func default_state() -> Dictionary:
 		"clock": 7 * 60 + 30,
 		"intro": 0,
 		"history": [],
+		"ak": {"owned": 1, "mag": 30, "reserve": 90, "mode": "auto"},
 	}
 
 func has_save() -> bool:
@@ -71,7 +75,7 @@ func load_save() -> bool:
 	for k in def:
 		if not d.has(k):
 			d[k] = def[k]
-	for k in ["upg", "stock", "carry"]:
+	for k in ["upg", "stock", "carry", "ak"]:
 		for j in def[k]:
 			if not d[k].has(j):
 				d[k][j] = def[k][j]
@@ -81,6 +85,8 @@ func load_save() -> bool:
 	for k in ["upg", "stock", "carry", "owned"]:
 		for j in d[k]:
 			d[k][j] = int(d[k][j])
+	for j in ["owned", "mag", "reserve"]:
+		d.ak[j] = int(d.ak[j])
 	S = d
 	return true
 
@@ -102,6 +108,10 @@ func add_xp(n: int) -> bool:
 
 func changed() -> void:
 	state_changed.emit()
+
+## ammo counts change many times a second while firing: the HUD polls them instead of a full refresh
+func changed_ammo() -> void:
+	pass
 
 func _process(dt: float) -> void:
 	time += dt
@@ -130,6 +140,10 @@ func _setup_input() -> void:
 	_key("interact", [KEY_E])
 	_key("use_tool", [], [MOUSE_BUTTON_LEFT])
 	_key("look_hold", [], [MOUSE_BUTTON_RIGHT])
+	_key("aim", [], [MOUSE_BUTTON_RIGHT])
+	_key("reload", [KEY_R])
+	_key("fire_mode", [KEY_V])
+	_key("weapon", [KEY_7])
 	for i in 6:
 		_key("tool_%d" % (i + 1), [KEY_1 + i])
 	_key("holster", [KEY_Q])

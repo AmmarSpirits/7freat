@@ -39,6 +39,8 @@ var hand_r: BoneAttachment3D
 var head_att: BoneAttachment3D
 var held: Node3D = null
 var aim_mod: AimModifier
+var rifle: RifleIK = null     # two-hand rifle handling (created on demand by Weapon)
+var loco_reverse := false     # play the gait backwards (back-pedalling while aiming)
 var foot_lock: FootLock
 var loco_speed := 0.0
 static var foot_lock_disabled := false   # dev: compare with/without foot locking
@@ -136,8 +138,8 @@ func hold(tool_id: String) -> void:
 		held.queue_free()
 		held = null
 	set_gloves(tool_id == "gloves")
-	if tool_id == "" or tool_id == "gloves":
-		return
+	if tool_id == "" or tool_id == "gloves" or tool_id == "ak47":
+		return   # the rifle is carried by RifleIK (hands IK / sling), not parented to the hand
 	held = ToolModels.model(tool_id)
 	held.position = Vector3(0, -0.08, 0.02)
 	hand_r.add_child(held)
@@ -502,7 +504,7 @@ func set_locomotion(speed: float, turn: float, airborne: float, dt: float) -> vo
 	loco_speed = speed
 	if foot_lock:
 		foot_lock.enabled_w = 1.0 if not foot_lock_disabled and _lod_every == 1 and _air < 0.1 and action_w < 0.05 and not oneshot_active() else 0.0
-	tree.set("parameters/loco_ts/scale", loco_scale_override if loco_scale_override > 0 else gait_rate(speed))
+	tree.set("parameters/loco_ts/scale", (loco_scale_override if loco_scale_override > 0 else gait_rate(speed)) * (-1.0 if loco_reverse else 1.0))
 	tree.set("parameters/turn/blend_amount", _turn * (1.0 - clampf(speed / 1.5, 0, 1)))
 	tree.set("parameters/air/blend_amount", _air)
 
@@ -698,3 +700,201 @@ class FootLock:
 			var q2 := Quaternion(shin_dir, (p_new - k_new).normalized())
 			sk.set_bone_global_pose(is_, Transform3D(Basis(q2) * Basis(q1) * Sg.basis, k_new))
 			sk.set_bone_global_pose(iff, Transform3D(inv.basis * fb, p_new))
+
+
+## Two-hand rifle handling, applied after the AnimationTree and the aim layer.
+## Places the rifle stock in the right shoulder pocket aimed at `aim_dir` (skeleton space), blades the torso
+## like a real shooter (left shoulder forward), then solves both arms with analytic two-bone IK so the right
+## palm sits on the pistol grip and the left palm under the handguard. If the support hand cannot reach,
+## the rifle slides back along the aim line instead of leaving a floating hand. Also drives the reload
+## choreography (magazine out / in, charging handle), the equip blend from the sling on the back, recoil
+## kick and the cheek weld on the stock while aiming.
+class RifleIK:
+	extends SkeletonModifier3D
+	var rig: HumanRig
+	var gun: Node3D             # AK47Model root (child of the skeleton)
+	var mag: Node3D
+	var handle: Node3D
+	var equip := 0.0            # 0 = slung on the back, 1 = in both hands
+	var ready_k := 0.0            # 0 = low ready_k, 1 = shouldered (aiming / firing)
+	var aim_dir := Vector3(0, 0, 1)
+	var twist := 0.0            # torso yaw towards the aim, relative to the legs (radians)
+	var recoil := 0.0           # 0..1 kick, decays in Weapon
+	var reload_t := -1.0        # seconds into the reload, -1 = none
+	var mag_visible := true
+	var err := {"R": -1.0, "L": -1.0}   # wrist-to-target error measured after solving (tests)
+	const RELOAD_LEN := 2.4
+	const UA := 0.29            # upper arm length (forearm offset)
+	const FA := 0.26            # forearm length (hand offset)
+	const PALM := 0.065         # wrist to palm centre
+
+	func _w(a: float, b: float, t: float) -> float:
+		return clampf((t - a) / (b - a), 0.0, 1.0)
+
+	func _smooth(x: float) -> float:
+		return x * x * (3.0 - 2.0 * x)
+
+	## gun transform in skeleton space for the current state
+	func gun_xform(chest: Transform3D) -> Transform3D:
+		var f := aim_dir.normalized()
+		# low ready_k: muzzle down ~40 degrees and across the body
+		var low := Basis(Vector3.UP, 0.42) * Basis(chest.basis.x.normalized(), 0.0)
+		var f_low := (Basis(Vector3.UP, 0.4) * f)
+		f_low.y = f_low.y - 0.75
+		f_low = f_low.normalized()
+		var r := _smooth(ready_k)
+		var fwd := f_low.lerp(f, r).normalized()
+		var up := Vector3.UP
+		var b := Basis.looking_at(-fwd, up)     # looking_at points -Z at the target; model forward is +Z
+		# reload: cant the rifle to the right and tip the muzzle down while the support hand works
+		if reload_t >= 0.0:
+			var k := _w(0.0, 0.25, reload_t) * (1.0 - _w(2.15, 2.4, reload_t))
+			b = b * Basis(Vector3.BACK, -0.5 * k) * Basis(Vector3.RIGHT, 0.28 * k)
+		# recoil: muzzle climbs, rifle comes back into the shoulder
+		b = b * Basis(Vector3.RIGHT, -0.09 * recoil)
+		var pocket := chest * Vector3(-0.115, 0.15, 0.11)
+		var pocket_low := chest * Vector3(-0.07, 0.03, 0.16)
+		var butt_at := pocket_low.lerp(pocket, r) - fwd * 0.05 * recoil
+		var xf := Transform3D(b, Vector3.ZERO)
+		xf.origin = butt_at - b * AK47Model.BUTT
+		return xf
+
+	func sling_xform(chest: Transform3D) -> Transform3D:
+		# slung diagonally across the back, muzzle up over the right shoulder, ejection side out
+		var f := (chest.basis * Vector3(-0.42, 0.9, -0.05)).normalized()
+		var back := (chest.basis * Vector3(0, 0, -1)).normalized()
+		var b := Basis.looking_at(-f, back)
+		var xf := Transform3D(b, Vector3.ZERO)
+		xf.origin = chest * Vector3(0.0, 0.06, -0.17) - b * Vector3(0, -0.02, 0.05)
+		return xf
+
+	func _solve_arm(sk: Skeleton3D, side: String, target: Vector3, pole: Vector3, hand_basis_hint: Basis) -> void:
+		var iu: int = rig.bone_idx["upperarm." + side]
+		var if_: int = rig.bone_idx["forearm." + side]
+		var ih: int = rig.bone_idx["hand." + side]
+		var S := sk.get_bone_global_pose(iu).origin
+		var to := target - S
+		var d := clampf(to.length(), 0.05, (UA + FA) * 0.999)
+		var dir := to.normalized()
+		# elbow on the circle of the two-bone solution, pushed towards the pole
+		var a := clampf((UA * UA + d * d - FA * FA) / (2.0 * UA * d), -1.0, 1.0)
+		var along := UA * a
+		var h := sqrt(maxf(0.0, UA * UA - along * along))
+		var pl := (pole - dir * pole.dot(dir))
+		if pl.length() < 0.001:
+			pl = Vector3.DOWN - dir * Vector3.DOWN.dot(dir)
+		pl = pl.normalized()
+		var E := S + dir * along + pl * h
+		var T := S + dir * d
+		var u := (E - S).normalized()
+		var fv := (T - E).normalized()
+		# upper arm frame: -Y along the bone, +Z towards the forearm bend, +X the elbow hinge
+		var zu := fv - u * fv.dot(u)
+		if zu.length() < 0.001:
+			zu = -pl
+		zu = zu.normalized()
+		var yu := -u
+		var xu := yu.cross(zu).normalized()
+		var bu := Basis(xu, yu, xu.cross(yu))
+		var yf := -fv
+		var zf := xu.cross(yf).normalized()
+		var bf := Basis(xu, yf, zf)
+		var gu := sk.get_bone_global_pose(iu)
+		sk.set_bone_global_pose(iu, Transform3D(bu.orthonormalized(), gu.origin))
+		sk.set_bone_global_pose(if_, Transform3D(bf.orthonormalized(), E))
+		var hb := bf.slerp(hand_basis_hint, 0.5) if hand_basis_hint != Basis() else bf
+		sk.set_bone_global_pose(ih, Transform3D(hb.orthonormalized(), T))
+
+	func _process_modification() -> void:
+		var sk := get_skeleton()
+		if sk == null or rig == null or gun == null:
+			return
+		var e := _smooth(clampf(equip, 0.0, 1.0))
+		# torso: twist towards the aim (split spine / chest) and blade the shoulders when shouldered
+		var isp: int = rig.bone_idx["spine"]
+		var ich: int = rig.bone_idx["chest"]
+		var blade := -0.45 * _smooth(ready_k) * e
+		var tw := clampf(twist, -1.4, 1.4) * e
+		sk.set_bone_pose_rotation(isp, Quaternion(Vector3.UP, tw * 0.45 + blade * 0.4) * sk.get_bone_pose_rotation(isp))
+		sk.set_bone_pose_rotation(ich, Quaternion(Vector3.UP, tw * 0.55 + blade * 0.6) * sk.get_bone_pose_rotation(ich))
+		var chest := sk.get_bone_global_pose(ich)
+		var held := gun_xform(chest)
+		var slung := sling_xform(chest)
+		var g: Transform3D
+		if e >= 0.999:
+			g = held
+		else:
+			g = Transform3D(slung.basis.slerp(held.basis, e), slung.origin.lerp(held.origin, e))
+		# support hand reach: slide the rifle back along its axis if the left palm cannot get there
+		var iLs: int = rig.bone_idx["upperarm.L"]
+		var SL := sk.get_bone_global_pose(iLs).origin
+		var gl := g * AK47Model.GRIP_L
+		var reach := (UA + FA + PALM) * 0.97
+		var over := (gl - SL).length() - reach
+		if over > 0.0 and e > 0.5:
+			g.origin -= g.basis.z.normalized() * over
+		gun.transform = g
+		# --- reload choreography (magazine and charging handle, relative to the rifle)
+		var t := reload_t
+		var mag_off := Vector3.ZERO
+		var mag_rot := 0.0
+		var handle_z := 0.0
+		mag_visible = true
+		if t >= 0.0:
+			# 0.30-0.75 old magazine rocked forward and pulled down; 0.75-1.0 dropped; 1.0-1.35 new one from the
+			# pouch; 1.35-1.6 hooked in front and rocked back until it clicks; 1.95-2.15 charging handle
+			var out_k := _smooth(_w(0.3, 0.75, t))
+			var in_k := _smooth(_w(1.35, 1.6, t))
+			if t < 0.75:
+				mag_rot = 0.35 * _smooth(_w(0.3, 0.45, t))
+				mag_off = Vector3(0, -0.16, 0.06) * out_k
+			elif t < 1.35:
+				mag_visible = t > 1.0
+				mag_off = Vector3(0.03, -0.24, 0.04)
+				mag_rot = 0.35
+			else:
+				mag_off = Vector3(0, -0.12, 0.05).lerp(Vector3.ZERO, in_k)
+				mag_rot = 0.35 * (1.0 - _smooth(_w(1.45, 1.6, t)))
+			handle_z = -0.1 * _smooth(_w(1.95, 2.05, t)) * (1.0 - _smooth(_w(2.08, 2.15, t)))
+		handle_z -= 0.07 * recoil      # the carrier cycles on every shot
+		if mag:
+			mag.position = AK47Model.MAG_AT + mag_off
+			mag.rotation = Vector3(mag_rot, 0, 0)
+			mag.visible = mag_visible
+		if handle:
+			handle.position = AK47Model.HANDLE_AT + Vector3(0, 0, handle_z)
+		if e < 0.02:
+			return
+		# --- arms
+		var R_grip := g * AK47Model.GRIP_R
+		var L_grip := g * AK47Model.GRIP_L
+		if t >= 0.0:
+			var mag_w := g * (AK47Model.MAG_AT + Vector3(0, -0.11, 0.04) + mag_off)
+			var pouch := chest * Vector3(0.16, -0.32, 0.12)
+			var hnd := g * (AK47Model.HANDLE_AT + Vector3(-0.03, 0, handle_z))
+			var pts := [[0.0, L_grip], [0.3, mag_w], [0.75, g * (AK47Model.MAG_AT + Vector3(0.03, -0.35, 0.08))], [1.0, pouch], [1.2, pouch],
+				[1.35, g * (AK47Model.MAG_AT + Vector3(0, -0.23, 0.09))], [1.6, mag_w], [1.85, hnd], [2.15, hnd], [2.4, L_grip]]
+			for i in pts.size() - 1:
+				if t >= pts[i][0] and t <= pts[i + 1][0]:
+					L_grip = (pts[i][1] as Vector3).lerp(pts[i + 1][1], _smooth(_w(pts[i][0], pts[i + 1][0], t)))
+					break
+			if t > 2.4:
+				L_grip = g * AK47Model.GRIP_L
+		var cb := chest.basis
+		var gb := g.basis.orthonormalized()
+		var rS := sk.get_bone_global_pose(rig.bone_idx["upperarm.R"]).origin
+		var lS := SL
+		var r_wrist := R_grip - (R_grip - rS).normalized() * PALM
+		var l_wrist := L_grip - (L_grip - lS).normalized() * PALM
+		# blend from the animated arms (slung) to the IK arms (held)
+		var r_now := sk.get_bone_global_pose(rig.bone_idx["hand.R"]).origin
+		var l_now := sk.get_bone_global_pose(rig.bone_idx["hand.L"]).origin
+		_solve_arm(sk, "R", r_now.lerp(r_wrist, e), cb * Vector3(-0.8, -1.0, -0.2), gb * Basis(Vector3.BACK, 0.4))
+		_solve_arm(sk, "L", l_now.lerp(l_wrist, e), cb * Vector3(0.5, -1.0, 0.0), gb * Basis(Vector3.BACK, -1.2))
+		err.R = sk.get_bone_global_pose(rig.bone_idx["hand.R"]).origin.distance_to(r_wrist)
+		err.L = sk.get_bone_global_pose(rig.bone_idx["hand.L"]).origin.distance_to(l_wrist)
+		# cheek weld: head tips onto the stock when shouldered
+		var ih: int = rig.bone_idx["head"]
+		var r := _smooth(ready_k) * e
+		sk.set_bone_pose_rotation(ih, sk.get_bone_pose_rotation(ih) * Quaternion(Vector3.BACK, -0.16 * r) * Quaternion(Vector3.RIGHT, 0.08 * r))
+

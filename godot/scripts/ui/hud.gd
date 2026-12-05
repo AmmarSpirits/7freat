@@ -560,7 +560,7 @@ func _render_belt() -> void:
 		slots.add_child(UIKit.glass(inner, 10, 2))
 	var name_l: Control
 	if P.tool != "":
-		name_l = UIKit.rich("[center][b]%s[/b]  [color=#c9d1cc][font_size=13]%s[/font_size][/color][/center]" % [Items.tool_name(P.tool), I18n.t(Items.TOOLS[P.tool].desc)], 15, Color.WHITE)
+		name_l = UIKit.rich("[center][b]%s[/b]  [color=#c9d1cc][font_size=13]%s[/font_size][/color][/center]" % [Items.tool_name(P.tool), I18n.t(Items.TOOLS[P.tool].desc if Items.TOOLS.has(P.tool) else "Assault rifle · 7.62×39 · LMB fire · RMB aim · R reload · V fire mode")], 15, Color.WHITE)
 	else:
 		name_l = UIKit.rich("[center][color=#c9d1cc]%s[/color][/center]" % I18n.t("Hands free — press 1–{n} to equip a tool", {"n": mini(cap, maxi(1, S.belt.size()))}), 14, Color.WHITE)
 	name_l.custom_minimum_size = Vector2(560, 0)
@@ -642,7 +642,7 @@ func update(dt: float) -> void:
 		var night: float = Game.sky.night
 		var f := func(on: bool, k: String, t: String) -> String: return "[color=%s][b]%s[/b] %s[/color]" % ["#5ef0a0" if on else "#c9d1cc", k, I18n.t(t)]
 		speedo_f.text = "[center]%s  %s  %s  %s[/center]" % [f.call(T.lights or night > 0.4, "L", "lights"), f.call(T.beacon, "B", "beacon"), f.call(false, "H", "horn"), f.call(false, "E", "exit")]
-	cross.visible = not P.in_vehicle and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and panel == ""
+	cross.visible = not P.in_vehicle and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and panel == "" and P.tool != "ak47"
 	# prompt (mission prompt, plus "E: …" context action)
 	var p = _p
 	var c = _ctx

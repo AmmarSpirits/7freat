@@ -12,6 +12,7 @@ var shake_v := 0.0
 var zoom := 1.0
 var sensitivity := 1.0
 var _dist := 4.4
+var _ads := 0.0
 var title_mode := true
 var _title_a := 0.0
 
@@ -74,9 +75,13 @@ func update(dt: float) -> void:
 		var rx := cos(yaw)
 		var rz := -sin(yaw)
 		var cr := 0.0 if P.climbing != null else P.rig.action_w * 0.25
-		target = pp + Vector3(rx * 0.5, 1.62 - cr, rz * 0.5)
-		dist = (3.2 if P.in_pit() else 4.4) * zoom
-	_dist = U.damp(_dist, dist, 6, dt)
+		# aiming the rifle: tighter over-the-shoulder view
+		var ads: float = Game.weapon.ready_k if Game.weapon and P.tool == "ak47" and Game.weapon.aiming else 0.0
+		_ads = U.damp(_ads, ads, 10, dt)
+		var so := 0.5 + 0.18 * _ads
+		target = pp + Vector3(rx * so, 1.62 - cr - 0.04 * _ads, rz * so)
+		dist = (3.2 if P.in_pit() else 4.4) * zoom * (1.0 - 0.45 * _ads)
+	_dist = U.damp(_dist, dist, 6.0 + 10.0 * _ads, dt)
 	var cp := cos(pitch)
 	var want := target + Vector3(sin(yaw) * cp * _dist, sin(pitch) * _dist, cos(yaw) * cp * _dist)
 	# pull in when a wall is in the way

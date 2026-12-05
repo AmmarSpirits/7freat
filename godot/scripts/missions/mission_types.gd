@@ -143,6 +143,12 @@ static func all() -> Dictionary:
 			"desc": ["A night watchman at an abandoned excavation stopped answering his radio. Police asked for an engineer \"who knows holes\".", "Deep noises from an abandoned construction pit. The watchman's cabin door is open. His tea is still warm."],
 			"info": ["PRIORITY: life safety", "Two old service tunnels intersect this pit", "Previous crew: refused to go back", "Bring: concrete (4), flares, first-aid"],
 			"setup": nest_setup, "steps": nest_steps},
+		"speedbump": {"goal": "Flatten the living speed bump that has taken over the Old Al-Waha yard", "title": "The Neighbourhood Speed Bump", "level": 2, "kind": "lot",
+			"site": "L2", "monster": true, "boss": true, "combat": true,
+			"pay": 2600, "xp": 450, "par": 600, "tools": [], "mats": {"medkit": 2},
+			"desc": ["Residents of Al-Waha say the speed bump on the old works road \"moved to the yard\" and now attacks cars. Police want an engineer, armed.", "Eleven broken suspensions, two flying taxis and a missing roundabout sign. Witnesses agree: the speed bump did it."],
+			"info": ["Location: Old Al-Waha Works yard (paved arena)", "Threat: hostile road surface, approx. 7 m long", "Weak point: unknown — watch for openings", "Bring: the AK-47 (key 7), first-aid kits. Ammo crates on site."],
+			"setup": speedbump_setup, "steps": speedbump_steps, "cleanup": speedbump_cleanup},
 	}
 
 # ------------------------------------------------------------------ collapse
@@ -192,6 +198,25 @@ static func collapse_steps(m: Dictionary) -> Array:
 		compact_step(s),
 		asphalt_step(s),
 		{"text": "Verify the repaired surface is level", "hint": "Measuring Tape at the patch.", "targets": [tgt(surf(s.x, s.z), {"tool": "tape", "time": 1.2, "label": "Check level"})]},
+	]
+
+# ------------------------------------------------------------------ speed-bump boss
+static func speedbump_setup(m: Dictionary) -> void:
+	m.bump = SpeedBumpBoss.create(Game.main, m)
+	Game.boss = m.bump
+
+static func speedbump_cleanup(m: Dictionary) -> void:
+	if m.get("bump") != null and is_instance_valid(m.bump):
+		m.bump.cleanup()
+	m.bump = null
+	Game.boss = null
+
+static func speedbump_steps(m: Dictionary) -> Array:
+	return [
+		{"text": "Enter the Old Al-Waha yard on foot", "hint": "Park outside the east gate and walk in. Equip the AK-47 with 7.",
+			"targets": [], "check": func(mm): return mm.bump != null and mm.bump.state != "dormant"},
+		{"text": "Defeat مطب الحارة", "hint": "Shoot the glowing core when its back plates open (after a slam or a car crash). Red ground = incoming hit. Ammo crates refill.",
+			"targets": [], "check": func(mm): return mm.bump != null and mm.bump.state == "dead"},
 	]
 
 # ------------------------------------------------------------------ pipe
@@ -258,6 +283,22 @@ static func _pressure_test(m: Dictionary) -> Dictionary:
 			else:
 				toast("Pressure holding at 4.2 bar. No leaks. Nice work.", "ok"))]}
 
+## Abu Mawasir: the drained excavation wakes the pipes. Guaranteed on the first broken-pipe job, otherwise
+## likely when no crawlers came out. The step completes when it is destroyed (it sinks back if you leave).
+static func pipe_beast_step(m: Dictionary) -> Dictionary:
+	var s = m.site
+	return {"text": "Abu Mawasir is loose — destroy it", "hint": "7 equips the AK-47 (RMB aim, LMB fire, R reload). Its gauge eyes are the weak spot. Red markings on the ground = incoming attack.",
+		"targets": [],
+		"enter": func(mm):
+			var first: bool = int(Game.S.get("pipe_beast", 0)) == 0
+			if Game.autotest and Game.S.has("force_pipe_beast"):
+				first = bool(Game.S.force_pipe_beast)
+			if first or (not mm.flags.get("crawlers", false) and randf() < 0.6):
+				Game.S.pipe_beast = int(Game.S.get("pipe_beast", 0)) + 1
+				mm.pipe_beast = Game.creatures.spawn_pipe(s, Vector3(s.x, s.floor_y, s.z))
+				radio("Dispatch", "Unit 07, the pressure readings on that main just went insane. Something is moving IN the pipes. There's a rifle in your truck kit — key 7. Be careful."),
+		"check": func(mm): return mm.get("pipe_beast") == null or not is_instance_valid(mm.pipe_beast) or mm.pipe_beast.dead}
+
 static func pipe_steps(m: Dictionary) -> Array:
 	var s = m.site
 	var along := Vector2(1, 0) if s.axis == "x" else Vector2(0, 1)
@@ -295,6 +336,7 @@ static func pipe_steps(m: Dictionary) -> Array:
 			"targets": [tgt(pump_at, {"tool": "pump", "time": 6.0, "label": "Pump water", "fx": "water",
 				"on_progress": func(_m, _t, k): s.set_water(lerpf(s.floor_y + 1.4, s.floor_y, k)),
 				"on_done": func(_m, _t): s.set_water(null)})]},
+		pipe_beast_step(m),
 		{"text": "Climb down and dig the mud away from the pipe", "hint": "Shovel. Watch your back down there.",
 			"targets": func(): return debris_targets(m, m.p.mud, "Dig mud", 2.2),
 			"exit": func(_mm): s.set_floor_kind("dirt")},

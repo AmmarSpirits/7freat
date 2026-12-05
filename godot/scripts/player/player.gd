@@ -191,7 +191,23 @@ func update(dt: float, cam_yaw: float, cam_pitch: float, cam_dir: Vector3) -> vo
 	was_floor = on_floor
 	# facing
 	var aim := tool == "flashlight" and light_on
-	if using or (aim and not moving):
+	var rifle_up: bool = tool == "ak47" and Game.weapon != null and (Game.weapon.ready_k > 0.15 or Game.weapon.aiming)
+	rig.loco_reverse = false
+	if rifle_up:
+		# shouldered rifle: the upper body tracks the crosshair (RifleIK twist); the legs face the travel
+		# direction within 1.2 rad of the aim, and back-pedal (gait played backwards) when moving away from it
+		var ay := cam_yaw + PI
+		var want := ay
+		if moving:
+			var dmv := U.ang_diff(ay, atan2(mv.x, mv.z))
+			if absf(dmv) <= 1.75:
+				want = ay + clampf(dmv, -1.2, 1.2)
+			else:
+				var back := U.ang_diff(ay, atan2(mv.x, mv.z) + PI)
+				want = ay + clampf(back, -1.2, 1.2)
+				rig.loco_reverse = true
+		yaw += U.ang_diff(yaw, want) * minf(1.0, dt * 14)
+	elif using or (aim and not moving):
 		yaw += U.ang_diff(yaw, cam_yaw + PI) * minf(1.0, dt * 12)
 	elif moving:
 		yaw += U.ang_diff(yaw, atan2(mv.x, mv.z)) * minf(1.0, dt * 12)
