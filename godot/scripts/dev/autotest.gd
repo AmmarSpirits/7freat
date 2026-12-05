@@ -519,12 +519,17 @@ func look_shots() -> void:
 	main.hud.hud_layer.visible = false
 	await clear_traffic(Vector3(0, 0, 0), 400.0)
 	P.place_at(Vector3(-60.0, 0.2, -60.0), 0.0)
+	var T0 := Vector3(W.R[1] + 3.5, 0.02, W.R[2] - 30.0)
+	main.truck.place(T0, 0.0)
 	var city := [
 		["c1_residential", Vector3(W.R[0] + 9.0, 1.7, W.R[2] - 4.0), Vector3(W.R[0] + 6.0, 2.0, W.R[3] - 6.0)],
 		["c2_shops", Vector3(W.R[3] - 6.0, 1.7, W.R[2] - 8.5), Vector3(W.R[4], 2.5, W.R[2] - 9.5)],
 		["c3_dining", Vector3(-36.0, 1.7, -98.0), Vector3(-90.0, 2.0, -96.5)],
 		["c4_hq_front", H.wp(-8.0, 3.0, 34.0), H.wp(0.0, 4.0, 10.0)],
 		["c5_aerial", Vector3(-20.0, 45.0, -20.0), Vector3(-80.0, 0.0, -80.0)],
+		["c6_aramco", Vector3(-100.0, 2.2, -70.0), Vector3(-120.0, 2.0, -86.0)],
+		["c7_road", Vector3(W.R[2] + 3.0, 1.2, W.R[1] + 20.0), Vector3(W.R[2] + 3.0, 0.0, W.R[1] + 2.0)],
+		["c8_truck", T0 + Vector3(-5.5, 1.6, 6.0), T0 + Vector3(0, 1.0, 0)],
 	]
 	for tm in [[7 * 60 + 30, "a_morning"], [12 * 60, "b_noon"], [17 * 60 + 20, "c_golden"], [22 * 60, "d_night"]]:
 		Game.S.clock = tm[0]

@@ -13,6 +13,7 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
 - `--streetshots --dtonly --shots=DIR`: GPU aerial, top-down and lane views of the Herfy and Kudu drive-thrus (day and night). `--dttrace` logs each drive-thru car's state during the restaurant test.
 - `--streetshots --vergeonly --shots=DIR`: GPU views of the ring-road verge (north, east, NE corner, approach-road gap).
 - `--looks --shots=DIR`: the fixed visual comparison set (5 city views × morning / noon / golden hour / night, plus lobby, open office and engineer's office). Use it before and after every visual change.
+- `--looks` now also covers c6_aramco, c7_road (low road-surface view) and c8_truck (street level) at all four times.
 - `--carmodels --shots=DIR`: GPU line-up of every traffic car kind (front/rear 3/4, close-ups, wheel).
 - `--truckmodel --shots=DIR`: GPU turntable of the player's truck (front/rear 3/4, side, front, rear, wheel, cab, top; night with lights).
 - `--noqueue` starts without the Al Baik customers (perf A/B).
@@ -212,6 +213,34 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
   - Livery glyphs are rendered 4× and scaled down, so they are crisp.
   - Also fixed: the flat-polygon helpers had inverted winding (the visible face carried the inward normal); the chevrons share the fix.
   - Verified on GPU, day and night.
+- **Graphics overhaul, stage 1 – sky, light, roads, facades, night** (user brief: major graphics overhaul):
+  - Audit: Forward+, MSAA 4×/2×/off by preset, FXAA, 4096 shadow atlas with 4 splits to 170 m, soft-shadow quality per preset, SSAO, SSIL on High, ACES, glow, exponential fog. The pipeline is right for the target; the weaknesses were content and tuning.
+  - Baseline problems (`--looks`): flat noon with weak shadows; a cloudless pale sky; navy asphalt at morning and golden hour (ambient was all blue sky); uniform 8 m-tiled asphalt with no road furniture; whole building walls glowing at night; the HQ car park still on old blob cars.
+  - Sky: procedural desert clouds in the sky shader (5-octave noise layer: sparse cumulus plus cirrus streaks, sun-lit with a cheap self-shadow, silver lining, warm at dawn and dusk, moonlit at night, slow drift) and a warm dust band at the horizon.
+  - Light:
+    - AgX tonemapper instead of ACES (no pink hue shift at sunset).
+    - Ambient: 30 % is warm desert-ground bounce (#c9a882 by day, #3a4766 at night); this fixed the navy asphalt.
+    - Day sun 2.15 → 2.6 and ambient 0.56 → 0.44, for real shadow contrast.
+    - Contrast 1.10 and saturation 1.16 to suit AgX; daytime fog 0.0011 → 0.0007.
+  - Night:
+    - Facade and glass emission used the ADD operator, so the emission colour lit whole walls; now MULTIPLY, so only the windows glow.
+    - Window energy raised to 2.4 (facade) and 1.6 (glass).
+    - Buildings now read as dark masses with warm lit windows under moonlit clouds.
+  - Roads: new `road.gdshader` (world space), applied to roads, car parks and excavation lids:
+    - De-tiling blend of two rotated scales.
+    - Large-scale tone variation.
+    - Darker, slightly polished wheel tracks in every lane of the grid.
+    - Sealed tar cracks from a domain-warped cellular noise in some areas.
+    - Normal depth 0.45 (0.8 looked like dunes under a grazing sun); specular 0.35.
+  - Road furniture: cast-iron manhole covers (rim plus bars) in the lanes, and drain grates at the kerb before every junction approach. These are about 1.5k small pieces, merged into the markings batch.
+  - Facades: `_facade_relief` derives a normal map (windows set back into the wall, with bevelled reveals) and a roughness map (glossy panes, matte plaster) from the window mask, once at load.
+  - HQ car park: staff cars are CarModel kinds; the three municipal service pickups are TruckModel with door livery.
+  - Sky radiance switched to PROCESS_MODE_INCREMENTAL, since clouds and sun move slowly; manholes cut to 12 segments and drain grates to 3 bars.
+  - Perf (A/B, two pairs; this session's noise is large, with base runs differing by 18 %):
+    - Street GPU time 2.37 → 2.37 ms (unchanged); draw calls unchanged.
+    - Driving day 203 → 188 fps (−7 %); night 212 → 199 fps (−6 %); about +50k triangles (road furniture, HQ pickups).
+    - The lobby GPU time is unchanged at 4.5 ms.
+  - Tests: 186/186.
 
 ## Next priorities
 1. Traffic behaviour: stopping at red lights, gentle turns through junctions, lane spacing at junctions.

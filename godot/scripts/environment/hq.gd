@@ -1140,33 +1140,32 @@ func _site() -> void:
 
 var flags := []
 
+## staff car: one of the city car models, merged into the HQ batch
 func _car(p: Vector3, ry: float, col: Color) -> void:
-	var b := Basis(Vector3.UP, ry)
-	var paint := col
-	BX.add_mesh(Furniture.rbox(1.9, 0.8, 4.6, 0.25), M.metal, Transform3D(b, p + Vector3(0, 0.72, 0)), paint)
-	BX.add_mesh(Furniture.rbox(1.72, 0.62, 2.5, 0.2), M.metal, Transform3D(b, p + b * Vector3(0, 1.3, -0.25)), paint)
-	BX.add_mesh(Furniture.rbox(1.74, 0.46, 2.3, 0.12), M.ceramic, Transform3D(b, p + b * Vector3(0, 1.32, -0.25)), Color("#1d2a33"))
-	for w in [Vector3(-0.86, 0.36, 1.45), Vector3(0.86, 0.36, 1.45), Vector3(-0.86, 0.36, -1.45), Vector3(0.86, 0.36, -1.45)]:
-		BX.add_mesh(Furniture.cyl(0.36, 0.36, 0.24, 14), M.plain, Transform3D(b * Basis(Vector3.FORWARD, PI / 2), p + b * w), Color("#151515"))
-	for s in [-1, 1]:
-		BX.box(M.light, p + b * Vector3(s * 0.6, 0.86, 2.31), Vector3(0.34, 0.1, 0.03), Color.WHITE, ry)
-	W.add_box(p.x - 1.0, p.z - 2.35, p.x + 1.0, p.z + 2.35, p.y + 1.6)
+	var kind: String = ["sedan", "suv", "hatch", "suv", "pickup", "sedan"][int(absf(p.x * 7.0 + p.z)) % 6]
+	CarModel.add_parked(BX, MeshBatch.new(), kind, col, Transform3D(Basis(Vector3.UP, ry), p))
+	W.add_box(p.x - 1.0, p.z - 2.4, p.x + 1.0, p.z + 2.4, p.y + 1.6)
 
+## parked municipal service pickup: the same model as the player's truck, with its door livery
 func _pickup(p: Vector3, ry: float, municipal: bool) -> void:
-	var b := Basis(Vector3.UP, ry)
-	var white := Color("#f4f4f0")
-	BX.add_mesh(Furniture.rbox(1.95, 0.8, 5.2, 0.18), M.metal, Transform3D(b, p + Vector3(0, 0.8, 0)), white)
-	BX.add_mesh(Furniture.rbox(1.85, 0.7, 1.9, 0.18), M.metal, Transform3D(b, p + b * Vector3(0, 1.48, 0.75)), white)
-	BX.add_mesh(Furniture.rbox(1.87, 0.5, 1.7, 0.1), M.ceramic, Transform3D(b, p + b * Vector3(0, 1.52, 0.78)), Color("#1d2a33"))
-	BX.box(M.plain, p + b * Vector3(0, 0.95, 0), Vector3(1.97, 0.16, 5.0), Color("#0f7a4a"), ry)
-	BX.box(M.plain, p + b * Vector3(0, 1.2, -1.3), Vector3(1.8, 0.04, 2.1), Color("#2a2c2f"), ry)
-	BX.box(M.plain, p + b * Vector3(0, 1.9, 0.75), Vector3(1.2, 0.12, 0.25), Color("#f2b01e"), ry)
-	for w in [Vector3(-0.9, 0.38, 1.6), Vector3(0.9, 0.38, 1.6), Vector3(-0.9, 0.38, -1.6), Vector3(0.9, 0.38, -1.6)]:
-		BX.add_mesh(Furniture.cyl(0.38, 0.38, 0.26, 14), M.plain, Transform3D(b * Basis(Vector3.FORWARD, PI / 2), p + b * w), Color("#151515"))
+	var holder := Node3D.new()
+	holder.position = p
+	holder.rotation.y = ry
+	add_child(holder)
+	var parts: Dictionary = TruckModel.new().build(holder)
+	var body: Node3D = parts.body
 	for s in [-1, 1]:
-		var l: Label3D = W._label("أمانة الرمال", p + b * Vector3(s * 0.99, 1.05, 0.6), ry + s * PI / 2, 34, Color("#0f7a4a"), Color(0, 0, 0, 0), self)
-		l.pixel_size = 0.006
-	W.add_box(p.x - 1.05, p.z - 2.65, p.x + 1.05, p.z + 2.65, p.y + 1.9)
+		for spec in [[0.95, 1.0, "أمانة منطقة الرمال", 160, W.font_kufi], [0.95, 0.88, "AL RIMAL REGION MUNICIPALITY", 60, W.font_ar]]:
+			var l := Label3D.new()
+			l.font = spec[4]
+			l.text = spec[2]
+			l.font_size = spec[3]
+			l.pixel_size = 0.001
+			l.alpha_cut = Label3D.ALPHA_CUT_DISCARD
+			l.position = Vector3(s * (TruckModel.W + 0.012), spec[1], spec[0])
+			l.rotation.y = s * PI / 2
+			body.add_child(l)
+	W.add_box(p.x - 1.1, p.z - 3.2, p.x + 1.1, p.z + 3.2, p.y + 2.0)
 
 # ------------------------------------------------------------------ people
 func _people() -> void:

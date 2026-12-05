@@ -50,9 +50,12 @@ func build_lid(parent: Node3D) -> void:
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(hx * 2 + 0.02, hz * 2 + 0.02)
 	lid.mesh = pm
-	var m: StandardMaterial3D = (world.M.asphalt if kind == "road" else world.M.sand).duplicate()
-	m.uv1_scale = Vector3(hx * 2 / 8.0, hz * 2 / 8.0, 1)
-	lid.material_override = m
+	if kind == "road":
+		lid.material_override = world.M.asphalt   # world-space road shader: no per-lid scaling
+	else:
+		var m: StandardMaterial3D = world.M.sand.duplicate()
+		m.uv1_scale = Vector3(hx * 2 / 8.0, hz * 2 / 8.0, 1)
+		lid.material_override = m
 	lid.position = Vector3(x, 0.021 if kind == "road" else 0.001, z)
 	lid.name = "Lid_" + id
 	parent.add_child(lid)

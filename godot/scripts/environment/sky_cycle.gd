@@ -18,9 +18,9 @@ const KEYS := [
 	[0, "#050912", "#101a2c", "#8fa8d8", 0.16, 0.16, 1.0],
 	[300, "#0b1428", "#2a2a40", "#8fa8d8", 0.16, 0.17, 1.0],
 	[345, "#2b3d66", "#e39a6a", "#ffb070", 0.55, 0.30, 0.6],
-	[420, "#3f7fcc", "#e6cfa2", "#ffe9c4", 1.7, 0.50, 0.0],
-	[720, "#2c6dc9", "#c9d6df", "#fffaf0", 2.15, 0.56, 0.0],
-	[1020, "#3a78c2", "#e8c99a", "#ffe0ae", 1.75, 0.50, 0.0],
+	[420, "#3f7fcc", "#e6cfa2", "#ffe9c4", 2.0, 0.40, 0.0],
+	[720, "#2a68c4", "#c3d3e0", "#fffaf0", 2.6, 0.44, 0.0],
+	[1020, "#3a78c2", "#e8c99a", "#ffe0ae", 2.1, 0.40, 0.0],
 	[1080, "#3a4a7a", "#f08a4a", "#ff9a50", 0.9, 0.36, 0.35],
 	[1125, "#141d3a", "#5a3a50", "#9fb0e0", 0.16, 0.2, 0.85],
 	[1200, "#060b18", "#141c30", "#8fa8d8", 0.16, 0.17, 1.0],
@@ -36,13 +36,17 @@ func setup(parent: Node3D) -> void:
 	sky_mat.shader = load("res://assets/shaders/sky.gdshader")
 	sky.sky_material = sky_mat
 	sky.radiance_size = Sky.RADIANCE_SIZE_256
-	sky.process_mode = Sky.PROCESS_MODE_REALTIME
+	# clouds and the sun move slowly: spread the radiance update over frames instead of every frame
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	# part of the ambient is warm bounce off the desert ground rather than blue sky (see update)
+	env.ambient_light_sky_contribution = 0.7
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	# AgX: filmic highlight roll-off without ACES's hue shifts (sunsets stay orange, not pink)
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = 1.0
-	env.tonemap_white = 10.0   # keeps sunlit pale stone from clipping
+	env.tonemap_white = 10.0
 	env.glow_enabled = true
 	env.glow_intensity = 0.6
 	env.glow_bloom = 0.04
@@ -63,8 +67,8 @@ func setup(parent: Node3D) -> void:
 	env.fog_sky_affect = 0.3
 	env.fog_aerial_perspective = 0.6
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.1
-	env.adjustment_contrast = 1.07
+	env.adjustment_saturation = 1.16
+	env.adjustment_contrast = 1.1
 	env_node.environment = env
 	parent.add_child(env_node)
 	sun = DirectionalLight3D.new()
@@ -121,9 +125,11 @@ func update(minute: float, focus: Vector3, dread: float, dt: float) -> float:
 	sun.light_color = sc if not is_night else Color("#9fb4e8")
 	sun.light_energy = lerpf(a[4], b[4], t) * (1.0 - dread * 0.75)
 	env.ambient_light_energy = lerpf(a[5], b[5], t) * 1.05 * (1.0 - dread * 0.7)
+	env.ambient_light_color = Color("#c9a882").lerp(Color("#3a4766"), night) * (1.0 - dread * 0.5)
+	sky_mat.set_shader_parameter("night_f", night)
 	env.fog_light_color = hor
-	env.fog_density = lerpf(0.0011 + night * 0.0012, 0.03, dread)
-	env.adjustment_saturation = lerpf(1.1, 0.55, dread)
+	env.fog_density = lerpf(0.0007 + night * 0.0014, 0.03, dread)
+	env.adjustment_saturation = lerpf(1.16, 0.55, dread)
 	env.tonemap_exposure = 1.0 + night * 0.35
 	Game.world.set_night(night, dread)
 	# street lamps nearest the camera become real lights after dark

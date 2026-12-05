@@ -58,6 +58,93 @@ func _tex_mat(tname: String, normal := "", rough := 0.9, vcol := false, scale :=
 		m.normal_scale = 0.8
 	return m
 
+## Asphalt: world-space shader over the asphalt textures (de-tiling, tone variation, wheel tracks,
+## sealed cracks); see assets/shaders/road.gdshader.
+func _road_material() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://assets/shaders/road.gdshader")
+	m.set_shader_parameter("albedo_tex", U.tex("asphalt"))
+	m.set_shader_parameter("normal_tex", U.tex("asphalt_n"))
+	var macro := NoiseTexture2D.new()
+	macro.width = 256
+	macro.height = 256
+	macro.seamless = true
+	macro.generate_mipmaps = true
+	var mn := FastNoiseLite.new()
+	mn.seed = 11
+	mn.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	mn.frequency = 0.012
+	mn.fractal_octaves = 4
+	macro.noise = mn
+	m.set_shader_parameter("macro_tex", macro)
+	var crack := NoiseTexture2D.new()
+	crack.width = 512
+	crack.height = 512
+	crack.seamless = true
+	crack.generate_mipmaps = true
+	var cn := FastNoiseLite.new()
+	cn.seed = 5
+	cn.noise_type = FastNoiseLite.TYPE_CELLULAR
+	cn.frequency = 0.02
+	cn.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
+	cn.fractal_type = FastNoiseLite.FRACTAL_NONE
+	cn.domain_warp_enabled = true
+	cn.domain_warp_amplitude = 18.0
+	crack.noise = cn
+	m.set_shader_parameter("crack_tex", crack)
+	m.set_shader_parameter("grid_p", P)
+	m.set_shader_parameter("grid_off", fposmod(R[0], P))
+	m.set_shader_parameter("city_half", HALF + RW / 2)
+	return m
+
+## Window relief for the shared facade, derived from its window mask (the night-emission texture):
+## a normal map that sets every window back into the wall (frames catch light and shadow) and a
+## roughness map that makes the panes glossy while plaster stays matte. Generated once at load.
+func _facade_relief(mat: StandardMaterial3D, mask_tex: Texture2D) -> void:
+	var mask: Image = mask_tex.get_image()
+	if mask == null:
+		return
+	mask = mask.duplicate()
+	if mask.is_compressed():
+		mask.decompress()
+	mask.convert(Image.FORMAT_RGBA8)
+	var w := mask.get_width()
+	var h := mask.get_height()
+	# height: wall = 1, window opening = 0, softened so the reveal has a bevel
+	var ht := PackedFloat32Array()
+	ht.resize(w * h)
+	for y in h:
+		for x in w:
+			ht[y * w + x] = 1.0 - clampf(mask.get_pixel(x, y).get_luminance() * 3.0, 0.0, 1.0)
+	for pass_i in 2:
+		var nh := ht.duplicate()
+		for y in h:
+			for x in w:
+				var acc := 0.0
+				for o in [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1), Vector2i(0, 0)]:
+					acc += ht[posmod(y + o.y, h) * w + posmod(x + o.x, w)]
+				nh[y * w + x] = acc / 5.0
+		ht = nh
+	var nimg := Image.create(w, h, false, Image.FORMAT_RGB8)
+	var rimg := Image.create(w, h, false, Image.FORMAT_RGB8)
+	var strength := 3.0
+	for y in h:
+		for x in w:
+			var dx := (ht[y * w + posmod(x + 1, w)] - ht[y * w + posmod(x - 1, w)]) * strength
+			var dy := (ht[posmod(y + 1, h) * w + x] - ht[posmod(y - 1, h) * w + x]) * strength
+			var n := Vector3(-dx, dy, 1.0).normalized()
+			nimg.set_pixel(x, y, Color(n.x * 0.5 + 0.5, n.y * 0.5 + 0.5, n.z * 0.5 + 0.5))
+			var win := 1.0 - ht[y * w + x]
+			rimg.set_pixel(x, y, Color(lerpf(0.9, 0.18, win), 0, 0))
+	nimg.generate_mipmaps()
+	rimg.generate_mipmaps()
+	mat.normal_enabled = true
+	mat.normal_texture = ImageTexture.create_from_image(nimg)
+	mat.normal_scale = 1.0
+	mat.roughness = 1.0
+	mat.roughness_texture = ImageTexture.create_from_image(rimg)
+	mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+
 func _make_materials() -> void:
 	font_ar = load("res://assets/fonts/IBMPlexSansArabic-Bold.ttf")
 	font_kufi = load("res://assets/fonts/ReemKufi.ttf")
@@ -78,15 +165,25 @@ func _make_materials() -> void:
 	M.facade.emission_texture = U.tex("facade_em")
 	M.facade.emission = Color("#ffb766")
 	M.facade.emission_energy_multiplier = 0.0
+	# MULTIPLY: only the lit windows of the emission texture glow (ADD lit the whole wall at night)
+	M.facade.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+	_facade_relief(M.facade, U.tex("facade_em"))
 	M.glass = _tex_mat("glass", "", 0.12, true)
 	M.glass.metallic = 0.55
 	M.glass.emission_enabled = true
 	M.glass.emission_texture = U.tex("glass_em")
 	M.glass.emission = Color("#ffd9a0")
 	M.glass.emission_energy_multiplier = 0.0
-	night_mats = [[M.facade, 0.85], [M.glass, 0.9]]
+	M.glass.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+	night_mats = [[M.facade, 2.4], [M.glass, 1.6]]
 	M.sidewalk = _tex_mat("sidewalk", "sidewalk_n", 0.85, true)
-	M.asphalt = _tex_mat("asphalt", "asphalt_n", 0.93)
+	M.asphalt = _road_material()
+	var iron := StandardMaterial3D.new()
+	iron.vertex_color_use_as_albedo = true
+	iron.vertex_color_is_srgb = true
+	iron.roughness = 0.55
+	iron.metallic = 0.65
+	M.iron = iron
 	M.patch = _tex_mat("patch", "patch_n", 0.9)
 	M.sand = _tex_mat("sand", "sand_n", 0.97, true)
 	M.grass = _tex_mat("grass", "grass_n", 0.95, true)
@@ -311,6 +408,42 @@ func _lane_markings() -> void:
 		mk.box(M.mark, Vector3(0, 0.03, R[k] + RW / 2 - 0.4), Vector3(HALF * 2, 0.01, 0.18), yellow)
 		mk.box(M.mark, Vector3(R[k] - RW / 2 + 0.4, 0.03, 0), Vector3(0.18, 0.01, HALF * 2), yellow)
 		mk.box(M.mark, Vector3(R[k] + RW / 2 - 0.4, 0.03, 0), Vector3(0.18, 0.01, HALF * 2), yellow)
+	# manhole covers in the lanes (one or two per road segment) and drain grates at the kerbs before
+	# every junction
+	var iron := Color("#34312d")
+	var rim := Color("#55524c")
+	var disc := U.cyl(0.36, 0.36, 0.025, 12)
+	var ring := _ring_mesh(0.36, 0.42, 12)
+	for k in N + 1:
+		for seg in N:
+			var mid := (R[seg] + R[seg + 1]) / 2.0
+			for spot in [[mid - 9.0, 3.5], [mid + 13.0, -3.5]]:
+				for horiz in [true, false]:
+					var mx: float = spot[0] if horiz else R[k] + spot[1]
+					var mz: float = R[k] + spot[1] if horiz else spot[0]
+					if _site_blocks(mx, mz) or rnd.next() < 0.35:
+						continue
+					mk.add_mesh(disc, M.iron, Transform3D(Basis.IDENTITY, Vector3(mx, 0.028, mz)), iron)
+					mk.add_mesh(ring, M.iron, Transform3D(Basis.IDENTITY, Vector3(mx, 0.031, mz)), rim)
+					for bar in 3:
+						mk.box(M.iron, Vector3(mx, 0.042, mz + (bar - 1) * 0.2), Vector3(0.6, 0.006, 0.05), rim)
+	for i in N + 1:
+		for k in N + 1:
+			for d in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
+				for side in [-1.0, 1.0]:
+					# approach to junction (R[i], R[k]) along direction d, grate at the kerb on `side`
+					var along: float = RW / 2 + 5.2
+					var gx: float = R[i] + d[0] * along + d[1] * side * (RW / 2 - 0.35)
+					var gz: float = R[k] + d[1] * along + d[0] * side * (RW / 2 - 0.35)
+					if absf(gx) > HALF + RW or absf(gz) > HALF + RW or _site_blocks(gx, gz):
+						continue
+					var ry := 0.0 if d[0] != 0 else PI / 2
+					mk.box(M.iron, Vector3(gx, 0.024, gz), Vector3(0.9, 0.012, 0.42), Color("#141414"), ry)
+					for bar in 3:
+						var o := -0.24 + bar * 0.24
+						var bp := Vector3(gx + (o if d[0] != 0 else 0.0), 0.034, gz + (o if d[1] != 0 else 0.0))
+						mk.box(M.iron, bp, Vector3(0.04, 0.012, 0.42), iron, ry)
+					mk.box(M.iron, Vector3(gx, 0.036, gz), Vector3(0.96, 0.014, 0.05), rim, ry)
 	mk.build(self, false, "Markings")
 
 # ------------------------------------------------------------------ blocks
