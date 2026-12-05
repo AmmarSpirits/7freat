@@ -508,6 +508,15 @@ func street_shots() -> void:
 		["st_shop", Vector3(W.R[3] - 6.0, 1.7, W.R[2] - 8.5), Vector3(W.R[4], 2.5, W.R[2] - 9.5)],
 		["st_dining", Vector3(-70.0 + 34.0, 1.7, -105.0 + 7.0), Vector3(-70.0 - 20.0, 2.0, -105.0 + 8.5)],
 	]
+	for d in Brands.drive_thrus:
+		var F: Dictionary = d.F
+		views.append(["dt_%s_air" % d.name, F.xf * Vector3(0, 24, 6), F.xf * Vector3(0, 0, -13)])
+		views.append(["dt_%s_lane" % d.name, F.xf * Vector3(d.side * 11.3, 2.2, -4.0), F.xf * Vector3(d.lane_x, 1.0, -19.0)])
+		views.append(["dt_%s_top" % d.name, F.xf * Vector3(0, 46, -9.0), F.xf * Vector3(0, 0, -11.0)])
+	if "--dtonly" in OS.get_cmdline_user_args():
+		views = views.slice(4)
+	P.place_at(Vector3(-60.0, 0.2, -60.0), 0.0)
+	await wait(12.0)
 	for tm in [[12 * 60, "day"], [22 * 60, "night"]]:
 		Game.S.clock = tm[0]
 		await wait(1.0)
@@ -796,7 +805,29 @@ func test_aramco() -> void:
 		P.place_at(Vector3(-82.25, 0.2, -88.0), 0.0)
 		var served0: int = q.served
 		var start: Array = q.members.map(func(m): return m.rig.global_position)
-		await wait(16.0)
+		check("Drive-thru lanes at Herfy and Kudu", Brands.drive_thrus.size() == 2 and Brands.drive_thrus.all(func(d): return d.cars.size() >= 3), "%d lanes" % Brands.drive_thrus.size())
+		var dts0: Array = Brands.drive_thrus.map(func(d): return d.served)
+		var inside := 0
+		var stopped_at := {}
+		for k in 40:
+			await wait(0.5)
+			if "--dttrace" in OS.get_cmdline_user_args() and k % 2 == 0:
+				for d in Brands.drive_thrus:
+					log_("  DT %s served=%d %s" % [d.name, d.served, str(d.cars.map(func(c): return "s=%.1f st=%d w=%.1f v=%.1f" % [c.s, c.stop, c.wait, c.v]))])
+			for d in Brands.drive_thrus:
+				var inv: Transform3D = d.F.xf.affine_inverse()
+				for c in d.cars:
+					var lp: Vector3 = inv * c.node.global_position
+					# building footprints: |x| < hw, z in [-20, -12]; cars must stay out of them
+					if absf(lp.x) < 5.8 and lp.z > -19.8 and lp.z < -12.2:
+						inside += 1
+					if c.wait > 0.0:
+						stopped_at["%s%d" % [d.name, c.stop]] = true
+		var dserved := 0
+		for i in Brands.drive_thrus.size():
+			dserved += Brands.drive_thrus[i].served - dts0[i]
+		check("Drive-thru cars stop at the menu board and the window, then leave", dserved >= 2 and stopped_at.size() >= 4, "%d served, %d stops seen" % [dserved, stopped_at.size()])
+		check("Drive-thru cars never drive through the building", inside == 0, "%d samples inside" % inside)
 		var moved := 0
 		for i in q.members.size():
 			if q.members[i].rig.global_position.distance_to(start[i]) > 0.5:

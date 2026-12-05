@@ -424,6 +424,8 @@ func _physics_process(dt: float) -> void:
 	obs.append({"x": truck.global_position.x, "z": truck.global_position.z, "ahead": 10.0, "w": 2.6})
 	if not player.in_vehicle:
 		obs.append({"x": player.global_position.x, "z": player.global_position.z, "ahead": 9.0, "w": 2.2})
+	for dtn in Brands.drive_thrus:
+		obs.append_array(dtn.road_obstacles())
 	world.traffic.update(dt, obs, Game.S.clock, sky.night)
 	if not player.in_vehicle and not player.dead:
 		for c in world.traffic.cars:

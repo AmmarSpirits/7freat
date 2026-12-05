@@ -281,7 +281,7 @@ static func _lamps(cx: float, cz: float) -> Array:
 
 ## Common pad: parking lot with bays and wheel stops, a dropped-kerb driveway placed clear of the street
 ## lamps, a paved apron in front of the shop. Returns the local x of the driveway centre.
-static func _pad(W, B: MeshBatch, F: Dictionary, drive_thru: bool) -> float:
+static func _pad(W, B: MeshBatch, F: Dictionary, drive_thru: bool, hw := 6.0) -> float:
 	var y := 0.16
 	var inv: Transform3D = F.xf.affine_inverse()
 	var lamp_x := []
@@ -306,10 +306,25 @@ static func _pad(W, B: MeshBatch, F: Dictionary, drive_thru: bool) -> float:
 	b = F.xf * Vector3(11.9, 0, -11.0)
 	B.quad_y(W.M.sidewalk, minf(a.x, b.x), minf(a.z, b.z), maxf(a.x, b.x), maxf(a.z, b.z), y + 0.001, Color("#f1e9da"), 2.0)
 	# bays: nose-in towards the shop, either side of the entrance
+	var lanes := []
+	if drive_thru:
+		var side := -1.0 if dx > 0.5 else 1.0
+		lanes = [-side * 9.45, side * (hw + 2.0)]
+		for k in 2:
+			for ai in 2:
+				var z := -9.5 + ai * 3.0
+				_bx(B, F, W.M.mark, Vector3(lanes[k], y + 0.005, z), Vector3(0.22, 0.004, 1.2), Color("#f4f4f2"))
+				var tip := 1.0 if k == 1 else -1.0   # entry column points in, exit lane points out
+				for sx in [-1, 1]:
+					_bx(B, F, W.M.mark, Vector3(lanes[k] + sx * 0.22, y + 0.005, z + tip * 0.55), Vector3(0.12, 0.004, 0.6), Color("#f4f4f2"), Basis(Vector3.UP, sx * tip * 0.6))
 	for k in 9:
 		var x := -10.8 + k * 2.7
 		_bx(B, F, W.M.mark, Vector3(x, y + 0.004, -8.4), Vector3(0.12, 0.004, 5.0), Color("#f4f4f2"))
-		if k < 8 and absf(x + 1.35) > 2.0:
+		var clear := true
+		for lx in lanes:
+			if absf(x + 1.35 - lx) < 2.2:
+				clear = false
+		if k < 8 and absf(x + 1.35) > 2.0 and clear:
 			_bx(B, F, W.M.concrete, Vector3(x + 1.35, y + 0.07, -10.4), Vector3(1.5, 0.14, 0.3), Color("#bdb8ae"))
 	_bx(B, F, W.M.plain, Vector3(-1.35 + 1.35, y + 0.004, -8.4), Vector3(2.2, 0.004, 4.6), Color("#2f6fb3"))   # accessible bay
 	# kerbed planting strip along the block-internal sides of the pad, with shrubs
@@ -442,19 +457,32 @@ static func _interior(W, B: MeshBatch, F: Dictionary, x0: float, x1: float, zb: 
 			_bx(B, F, W.M.plain, Vector3(sp.x, y + 0.75, sp.y + sz * 0.7), Vector3(0.42, 0.55, 0.05), S.seat)
 			_bx(B, F, W.M.metal, Vector3(sp.x, y + 0.22, sp.y + sz * 0.5), Vector3(0.05, 0.44, 0.05), Color("#4a4f54"))
 
-static func _drive_thru(W, B: MeshBatch, F: Dictionary, side: float, bx1: float, col: Color, accent: Color, building_z0: float, building_z1: float) -> void:
+static var drive_thrus: Array = []
+static func _drive_thru(W, B: MeshBatch, F: Dictionary, side: float, bx1: float, col: Color, accent: Color, building_z0: float, building_z1: float, dx := 0.0) -> void:
 	var y := 0.16
 	var lx := side * (bx1 + 2.0)
 	# lane paint + arrows from the back of the building to the front
-	_bx(B, F, W.M.mark, Vector3(side * (bx1 + 3.9), y + 0.004, (building_z0 + building_z1) / 2), Vector3(0.12, 0.004, building_z1 - building_z0 + 2.0), Color("#f2c200"))
+	_bx(B, F, W.M.mark, Vector3(side * (bx1 + 3.9), y + 0.004, (building_z0 + 1.0 + building_z1) / 2), Vector3(0.12, 0.004, building_z1 - building_z0 + 1.0), Color("#f2c200"))
 	for k in 3:
 		var z := building_z0 + 1.5 + k * 3.2
 		_bx(B, F, W.M.mark, Vector3(lx, y + 0.004, z), Vector3(0.22, 0.004, 1.2), Color("#f4f4f2"))
 	# window with a small canopy
-	_bx(B, F, W.M.glass, Vector3(side * (bx1 + 0.03), y + 1.4, building_z0 + 4.0), Vector3(0.06, 1.1, 1.4), Color("#c4dbe8"))
-	_bx(B, F, W.M.plain, Vector3(side * (bx1 + 0.45), y + 2.4, building_z0 + 4.0), Vector3(0.9, 0.12, 2.0), col)
-	# menu board + speaker post at the back
-	var mz := building_z0 + 0.6
+	var wz := building_z1 - 0.9
+	_bx(B, F, W.M.glass, Vector3(side * (bx1 + 0.03), y + 1.4, wz), Vector3(0.06, 1.1, 1.4), Color("#c4dbe8"))
+	_bx(B, F, W.M.plain, Vector3(side * (bx1 + 0.45), y + 2.4, wz), Vector3(0.9, 0.12, 2.0), col)
+	# menu board + speaker post at the back corner, where the lane turns in
+	var mz := building_z0 - 0.6
+	var dt_node := DriveThru.new()
+	dt_node.name = "DriveThru_" + str(placed[-1])
+	dt_node.F = F
+	dt_node.side = side
+	dt_node.dx = dx
+	dt_node.lane_x = lx
+	dt_node.menu_z = mz
+	dt_node.window_z = wz
+	dt_node.back_z = (building_z0 - 23.6) / 2.0
+	W.add_child(dt_node)
+	drive_thrus.append(dt_node)
 	_bx(B, F, W.M.plain, Vector3(side * (bx1 + 4.6), y + 1.4, mz), Vector3(0.25, 2.4, 2.2), Color("#262b30"))
 	var menu := _glow(W, Color("#fff7e6"), 1.4)
 	_bx(B, F, menu, Vector3(side * (bx1 + 4.45), y + 1.6, mz), Vector3(0.04, 1.6, 2.0), Color.WHITE)
@@ -514,8 +542,8 @@ static func herfy(W, B: MeshBatch, F: Dictionary) -> void:
 	placed.append("herfy")
 	var red := Color("#c8102e")
 	var y := 0.16
-	var dx := _pad(W, B, F, true)
-	var z0 := -22.5
+	var dx := _pad(W, B, F, true, 6.0)
+	var z0 := -20.0
 	var z1 := -12.0
 	var h := 4.2
 	var hw := 6.0
@@ -534,7 +562,7 @@ static func herfy(W, B: MeshBatch, F: Dictionary) -> void:
 	_bx(B, F, W.M.plain, Vector3(0, y + 0.35, z1 + 0.05), Vector3(hw * 2, 0.7, 0.1), red)
 	_coll(W, F, -hw, z0, hw, z1, y + h + 1.5)
 	var side := -1.0 if dx > 0.5 else 1.0
-	_drive_thru(W, B, F, side, hw, red, Color("#ffc20e"), z0, z1)
+	_drive_thru(W, B, F, side, hw, red, Color("#ffc20e"), z0, z1, dx)
 	_pylon(W, B, F, -9.4 if dx >= 0 else 9.4, 7.5, red, "هرفي", "HERFY", Color.WHITE, Color("#ffc20e"))
 
 ## KUDU (كودو) – SE pad, facing Al-Urubah Rd: modern orange box with vertical fins,
@@ -544,8 +572,8 @@ static func kudu(W, B: MeshBatch, F: Dictionary) -> void:
 	var orange := Color("#e8600e")
 	var brown := Color("#4a2a16")
 	var y := 0.16
-	var dx := _pad(W, B, F, true)
-	var z0 := -22.5
+	var dx := _pad(W, B, F, true, 6.5)
+	var z0 := -20.0
 	var z1 := -13.0
 	var h := 4.8
 	var hw := 6.5
@@ -571,7 +599,7 @@ static func kudu(W, B: MeshBatch, F: Dictionary) -> void:
 		_cy(B, F, W.M.metal, Vector3(tx, y + 1.2, tz), 0.03, 2.2, Color("#5a5f64"), 6)
 		B.add_mesh(U.cyl(0.02, 1.1, 0.35, 12), W.M.plain, Transform3D(Basis.IDENTITY, F.xf * Vector3(tx, y + 2.25, tz)), orange)
 	var side := -1.0 if dx > 0.5 else 1.0
-	_drive_thru(W, B, F, side, hw, orange, brown, z0, z1)
+	_drive_thru(W, B, F, side, hw, orange, brown, z0, z1, dx)
 	_pylon(W, B, F, -9.4 if dx >= 0 else 9.4, 7.0, orange, "كودو", "KUDU", Color.WHITE, brown)
 
 ## MAESTRO PIZZA (مايسترو بيتزا) – SW pad, facing Al-Takhassusi St: black facade, red awning stripe,
@@ -744,3 +772,186 @@ class CustomerQueue:
 		m.yaw = m.yaw + wrapf(face - m.yaw, -PI, PI) * minf(1.0, dt * 8.0)
 		r.rotation.y = m.yaw
 		r.set_locomotion(speed, 0.0, 0.0, dt)
+
+
+## Drive-thru customers: cars arrive along the near lane of the road, turn in at the driveway, cross
+## the lot on the far side, go round the back of the building, stop at the menu board to order and
+## at the window to collect, then leave by the lot and the driveway, turning right onto the road.
+## They keep a gap to the car ahead, and only appear or vanish where the camera can't see.
+class DriveThru:
+	extends Node3D
+	const GAP := 6.0
+	const CARS := 3
+	var F: Dictionary
+	var side := 1.0
+	var dx := 0.0
+	var lane_x := 8.0
+	var menu_z := -20.6
+	var window_z := -16.4
+	var back_z := -21.8
+	var path: Array = []      # local Vector3 points (smoothed), y = 0
+	var cum: Array = []       # distance along the path at each point
+	var length := 0.0
+	var stops: Array = []     # [s, seconds]
+	var cars: Array = []
+	var served := 0
+	var _spawn_cd := 0.0
+
+	func _ready() -> void:
+		var lanes_in := -side * 9.45
+		var y := 0.0
+		var ry := 7.0     # near lane of the road (local +z is out to the road)
+		var raw := [
+			Vector3(14.0, y, ry), Vector3(dx + 7.0, y, ry), Vector3(dx + 1.6, y, 2.4), Vector3(dx + 1.6, y, -4.2),
+			Vector3(lanes_in, y, -4.2), Vector3(lanes_in, y, back_z), Vector3(lane_x, y, back_z),
+			Vector3(lane_x, y, -10.0), Vector3(lane_x, y, -4.2 + 0.0), Vector3(dx - 1.6, y, -1.8),
+			Vector3(dx - 1.6, y, 2.4), Vector3(dx - 7.0, y, ry), Vector3(-38.0, y, ry)]
+		# the exit leg runs along the aisle at -2.0 so it doesn't cross the inbound leg at -4.2
+		raw[8] = Vector3(lane_x, y, -2.2)
+		raw[9] = Vector3(dx - 1.6, y, -2.2)
+		path = _smooth(raw, 3)
+		cum = [0.0]
+		for i in range(1, path.size()):
+			cum.append(cum[-1] + path[i].distance_to(path[i - 1]))
+		length = cum[-1]
+		# the driver sits ~1 m ahead of the car's centre: line the driver's door up with each stop
+		stops = [[_s_near(Vector3(lane_x, y, menu_z - 1.0)), 4.0], [_s_near(Vector3(lane_x, y, window_z - 1.0)), 5.0]]
+		if "--noqueue" in OS.get_cmdline_user_args():
+			return
+		# start with the queue already formed: one at the window, one at the menu, one turning in
+		for k in CARS:
+			var s0: float = [stops[1][0], stops[0][0], stops[0][0] - GAP - 4.0][k]
+			_add_car(s0)
+
+	static func _smooth(pts: Array, it: int) -> Array:
+		var p := pts.duplicate()
+		for _i in it:
+			var q := [p[0]]
+			for i in p.size() - 1:
+				var a: Vector3 = p[i]
+				var b: Vector3 = p[i + 1]
+				q.append(a.lerp(b, 0.25))
+				q.append(a.lerp(b, 0.75))
+			q.append(p[-1])
+			p = q
+		return p
+
+	func _s_near(lp: Vector3) -> float:
+		var best := 0.0
+		var bd := INF
+		for i in path.size():
+			var d: float = path[i].distance_to(lp)
+			if d < bd:
+				bd = d
+				best = cum[i]
+		return best
+
+	func _at(s: float) -> Vector3:
+		s = clampf(s, 0.0, length)
+		var lo := 0
+		var hi := cum.size() - 1
+		while hi - lo > 1:
+			var mid := (lo + hi) / 2
+			if cum[mid] <= s:
+				lo = mid
+			else:
+				hi = mid
+		var seg: float = cum[hi] - cum[lo]
+		var t: float = 0.0 if seg < 0.0001 else (s - cum[lo]) / seg
+		return F.xf * path[lo].lerp(path[hi], t)
+
+	func _add_car(s0: float) -> void:
+		var tr = Game.world.traffic if Game.world else null
+		if tr == null:
+			return
+		var cols := ["#f4f4f4", "#1b1b1b", "#c9b28a", "#6b6f73", "#2b4a7a", "#e8e4da", "#8c1c1c"]
+		var kinds := ["suv", "sedan", "pickup", "suv"]
+		var n: int = served + cars.size()
+		var node: AnimatableBody3D = tr._car_model(Color(cols[(n * 3 + int(side * 2)) % cols.size()]), kinds[n % kinds.size()])
+		add_child(node)
+		var first := 0
+		for st in stops:
+			if st[0] < s0 - 0.1:
+				first += 1
+		var c := {"node": node, "s": s0, "v": 0.0, "stop": first, "wait": 0.0}
+		cars.append(c)
+		_place(c)
+
+	func _place(c: Dictionary) -> void:
+		var p := _at(c.s)
+		var ahead := _at(c.s + 1.6)
+		var behind := _at(c.s - 1.6)
+		var node: AnimatableBody3D = c.node
+		node.global_position = Vector3(p.x, 0.02 if c.s < 9.0 or c.s > length - 9.0 else 0.18, p.z)
+		var d := ahead - behind
+		if d.length() > 0.01:
+			node.rotation.y = atan2(d.x, d.z)
+
+	func _visible(p: Vector3) -> bool:
+		var cam := get_viewport().get_camera_3d()
+		if cam == null:
+			return false
+		return cam.global_position.distance_to(p) < 120.0 and cam.is_position_in_frustum(p)
+
+	## road obstacles for the city traffic (cars on the road legs)
+	func road_obstacles() -> Array:
+		var o := []
+		for c in cars:
+			if c.s < 22.0 or c.s > length - 22.0:
+				var p: Vector3 = c.node.global_position
+				o.append({"x": p.x, "z": p.z, "ahead": 9.0, "w": 2.4})
+		return o
+
+	func _process(dt: float) -> void:
+		if cars.is_empty() and _spawn_cd <= 0.0 and "--noqueue" in OS.get_cmdline_user_args():
+			return
+		var pl = Game.player
+		if pl != null and pl.global_position.distance_to(F.xf * Vector3(0, 0, -12)) > 160.0:
+			return
+		dt = minf(dt, 0.1)
+		cars.sort_custom(func(a, b): return a.s > b.s)
+		var lead_s := INF
+		for c in cars:
+			var limit: float = lead_s - GAP
+			# next stop ahead of this car
+			var stop_s := INF
+			if c.stop < stops.size():
+				stop_s = stops[c.stop][0]
+			var target := minf(limit, stop_s)
+			var vmax := 7.0 if (c.s < 14.0 or c.s > length - 14.0) else 3.2
+			if c.wait > 0.0:
+				c.wait -= dt
+				c.v = 0.0
+				if c.wait <= 0.0:
+					c.stop += 1
+					if c.stop == 2:
+						served += 1
+			else:
+				var gap: float = target - c.s
+				# brake to stop exactly at the target (v^2 = 2 a d), 2.5 m/s^2
+				var vt := clampf(sqrt(maxf(gap, 0.0) * 5.0), 0.0, vmax)
+				c.v = move_toward(c.v, vt, dt * (2.5 if vt > c.v else 6.0))
+				c.s += c.v * dt
+				if c.stop < stops.size() and c.s >= stop_s - 0.06 and stop_s <= limit + 0.01:
+					c.s = stop_s
+					c.wait = stops[c.stop][1]
+			_place(c)
+			lead_s = c.s
+		# leave at the end of the road leg once out of sight
+		for c in cars.duplicate():
+			if c.s >= length - 0.05 and not _visible(c.node.global_position):
+				c.node.queue_free()
+				cars.erase(c)
+				_spawn_cd = 2.0
+		_spawn_cd -= dt
+		var waiting := 0
+		for c in cars:
+			if c.stop < 2:
+				waiting += 1
+		if waiting < CARS and cars.size() < 6 and _spawn_cd <= 0.0:
+			var last_s := INF
+			for c in cars:
+				last_s = minf(last_s, c.s)
+			if last_s > GAP + 2.0 and not _visible(_at(0.0)):
+				_add_car(0.0)
+				_spawn_cd = 2.5

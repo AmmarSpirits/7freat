@@ -10,6 +10,7 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
 - Geometry budget: `-- --autotest --hqonly --meshprof` prints the triangles each MeshBatch receives, attributed to the calling script line (top 25 per batch).
 - `--truckshots --shots=DIR`: GPU filmstrip of the suspension (side view of a hard stop, front view of a left turn).
 - `--streetshots --shots=DIR`: GPU street-level views of the landscaping (residential, shops, dining) by day and night.
+- `--streetshots --dtonly --shots=DIR`: GPU aerial, top-down and lane views of the Herfy and Kudu drive-thrus (day and night). `--dttrace` logs each drive-thru car's state during the restaurant test.
 - `--noqueue` starts without the Al Baik customers (perf A/B).
 - Always close a running HAFRIYAT.exe before measuring performance (it shares the GPU and roughly halves the numbers).
 - Characters: `scenes/dev/rig_test.tscn -- --out=DIR --only=a,b` (pose close-ups); sculpt with `tools/sculpt_characters.py`, bake with `tools/bake_characters.gd`.
@@ -83,14 +84,22 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
   - Measured planted-foot slide, before → after: 1.2 m/s 0.06 → 0.04; 3.3 m/s 0.07 → 0.01; 4.8 m/s 0.11 → 0.01; 6.4 m/s 0.23 → 0.06 m/s. The per-frame trace shows the foot exactly still (0.00 m/s) for the whole stance and a smooth release.
   - The remaining 1–1.6 m/s "peak" is the touchdown frame: the foot is still landing, like a heel strike. It isn't a slide.
   - Autotest limit tightened from 0.20 / 0.35 to 0.12 m/s at every speed. The GPU run filmstrip shows no pop at lift-off.
+- **Iteration 11 – Drive-thru cars at Herfy and Kudu**:
+  - `Brands.DriveThru`: cars arrive on the near lane of the road, turn in at the driveway, cross the lot through a marked entry column on the far side, go round the back of the building, stop at the menu board (4 s) and the window (5 s), then leave through a marked exit column and the driveway, turning right onto the road. The path is a smoothed polyline. Cars keep a 6 m gap and brake to stop exactly at each stop (v² = 2ad). Each keeps 3 waiting cars, at most 6 in total. Cars only spawn and despawn out of the camera's view. Cars on the road legs are obstacles for city traffic. Paused beyond 160 m. `--noqueue` disables it.
+  - Layout: Herfy's and Kudu's solid back (kitchen) section is 2.5 m shorter (z0 −22.5 → −20; the dining room is unchanged) so a one-way lane fits behind. The menu board now stands at the back corner where the lane turns in, and the window moved forward on the side wall so the stops are about 6.6–7.6 m apart. Lot bays on the entry and exit columns lose their wheel stops and get direction arrows.
+  - Bugs fixed while building it:
+    - A car that starts at the window jumped back to the menu stop. Each car's first stop now depends on where it starts.
+    - The queue drained because cars that had already left still counted towards the limit. Only waiting cars count now.
+  - Autotest (182 checks): lanes exist with cars; cars stop at the menu board and window and are served (3 served in 20 s); no car sample ever inside a building footprint.
+  - Perf (GPU exe): driving 290 fps by day and 304 at night (301 / 320 last iteration, within about 5 % run-to-run noise); lobby 221.
 
 ## Next priorities
-1. Drive-thru cars at Herfy / Kudu; customers at the other restaurants.
-2. More landscaping: ring-road medians, junction planting.
-3. Character model / skinning quality pass (close-up shots of hands, shoulders and elbows in poses).
+1. More landscaping: ring-road medians, junction planting.
+2. Character model / skinning quality pass (close-up shots of hands, shoulders and elbows in poses).
+3. Drive-thru polish: wheel spin, brake lights at the stops, a car hop or staff hand at the window.
 
 ## Known issues
 - Shaded areas take a strong blue tint from sky ambient (city-wide lighting choice).
 
 ## Latest commit
-- 5294fac (iteration 10, running foot slip)
+- (iteration 11 – see git log)

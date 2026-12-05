@@ -153,6 +153,7 @@ func build() -> void:
 	rnd = U.Seeded.new(7)
 	Brands.lights.clear()
 	Brands.placed.clear()
+	Brands.drive_thrus.clear()
 	_make_materials()
 	body = StaticBody3D.new()
 	body.name = "CityCollision"
