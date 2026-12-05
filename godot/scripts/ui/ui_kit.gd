@@ -1,16 +1,32 @@
 class_name UIKit
-## Shared look for HAFRIYAT's interface (municipal green + sand palette, IBM Plex Sans Arabic) and
-## small factory helpers so panels can be built in code. All text goes through I18n.t().
+## HAFRIYAT design system. One dark, quiet surface language for the HUD and every full-screen sheet:
+## near-black green-tinted glass, white text in three weights of emphasis, one accent (municipal green)
+## and two status colours (amber, red). No borders except focus/selection; radius 8 everywhere.
+## Fonts: IBM Plex Sans Arabic (UI), Reem Kufi (logo only). All text goes through I18n.t().
+##
+## Type scale (px at the 1600×900 reference): DISPLAY 40 · TITLE 22 · HEAD 17 · BODY 15 · SMALL 13 · TINY 11
 
-const GREEN := Color("#0f7a4a")
-const GREEN_L := Color("#2fbf7a")
-const SAND := Color("#e9d8b4")
-const INK := Color("#14201b")
-const PAPER := Color("#f7f3ea")
-const MUTED := Color("#6b736e")
-const RED := Color("#d23a2a")
-const AMBER := Color("#f2b01e")
-const GLASS := Color(0.05, 0.09, 0.08, 0.78)
+# --- palette (names kept from the first UI so the panels keep compiling; values are the new system)
+const GREEN := Color("#16a36a")        # primary action fill
+const GREEN_L := Color("#3fd68f")      # accent: progress, selected, "good" text on dark
+const SAND := Color("#d9c79f")         # warm secondary text (place names, hints)
+const INK := Color("#eef2f0")          # primary text (on dark surfaces)
+const PAPER := Color("#111816")        # sheet background
+const MUTED := Color("#93a09a")        # secondary text
+const FAINT := Color(1, 1, 1, 0.38)    # tertiary text / disabled
+const RED := Color("#ff6b5b")
+const AMBER := Color("#f5b83d")
+const GLASS := Color(0.035, 0.05, 0.045, 0.72)   # HUD surface
+const LINE := Color(1, 1, 1, 0.08)
+const RAISED := Color(1, 1, 1, 0.045)  # cards inside a sheet
+
+const DISPLAY := 40
+const TITLE := 22
+const HEAD := 17
+const BODY := 15
+const SMALL := 13
+const TINY := 11
+const R := 8                           # corner radius
 
 static var _theme: Theme
 static var font_bold: Font
@@ -20,7 +36,7 @@ static var font_semi: Font
 static func rtl() -> bool:
 	return I18n.lang == "ar"
 
-static func sb(bg: Color, radius := 10, border := 0, bc := Color.TRANSPARENT, pad := 10) -> StyleBoxFlat:
+static func sb(bg: Color, radius := R, border := 0, bc := Color.TRANSPARENT, pad := 10) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = bg
 	s.set_corner_radius_all(radius)
@@ -33,6 +49,10 @@ static func sb(bg: Color, radius := 10, border := 0, bc := Color.TRANSPARENT, pa
 	s.anti_aliasing = true
 	return s
 
+## text colour helpers for BBCode
+static func hx(c: Color) -> String:
+	return "#" + c.to_html(c.a < 1.0)
+
 static func theme() -> Theme:
 	if _theme:
 		return _theme
@@ -41,52 +61,68 @@ static func theme() -> Theme:
 	font_semi = load("res://assets/fonts/IBMPlexSansArabic-SemiBold.ttf")
 	var t := Theme.new()
 	t.default_font = font_semi
-	t.default_font_size = 16
-	t.set_color("font_color", "Label", Color.WHITE)
-	t.set_stylebox("normal", "Button", sb(GREEN, 9, 0, Color.TRANSPARENT, 14))
-	t.set_stylebox("hover", "Button", sb(GREEN.lightened(0.15), 9, 0, Color.TRANSPARENT, 14))
-	t.set_stylebox("pressed", "Button", sb(GREEN.darkened(0.2), 9, 0, Color.TRANSPARENT, 14))
-	t.set_stylebox("disabled", "Button", sb(Color("#b9bdb9"), 9, 0, Color.TRANSPARENT, 14))
-	t.set_stylebox("focus", "Button", sb(Color.TRANSPARENT, 9, 2, GREEN_L, 14))
-	t.set_color("font_color", "Button", Color.WHITE)
-	t.set_color("font_hover_color", "Button", Color.WHITE)
-	t.set_color("font_pressed_color", "Button", Color.WHITE)
-	t.set_color("font_disabled_color", "Button", Color("#eef0ee"))
-	t.set_font("font", "Button", font_bold)
-	t.set_font_size("font_size", "Button", 15)
-	t.set_stylebox("panel", "PanelContainer", sb(PAPER, 14, 0, Color.TRANSPARENT, 16))
+	t.default_font_size = BODY
+	t.set_color("font_color", "Label", INK)
+	_button_styles(t, "Button", GREEN, Color.WHITE)
+	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	t.set_font("font", "Button", font_semi)
+	t.set_font_size("font_size", "Button", BODY)
+	t.set_stylebox("panel", "PanelContainer", sb(PAPER, R, 0, Color.TRANSPARENT, 16))
 	t.set_stylebox("normal", "RichTextLabel", StyleBoxEmpty.new())
 	t.set_font("normal_font", "RichTextLabel", font_reg)
 	t.set_font("bold_font", "RichTextLabel", font_bold)
-	t.set_font_size("normal_font_size", "RichTextLabel", 15)
-	t.set_font_size("bold_font_size", "RichTextLabel", 15)
+	t.set_font_size("normal_font_size", "RichTextLabel", BODY)
+	t.set_font_size("bold_font_size", "RichTextLabel", BODY)
 	t.set_color("default_color", "RichTextLabel", INK)
 	var sbb := StyleBoxFlat.new()
-	sbb.bg_color = Color(0, 0, 0, 0.18)
-	sbb.set_corner_radius_all(5)
+	sbb.bg_color = Color(1, 1, 1, 0.10)
+	sbb.set_corner_radius_all(4)
 	t.set_stylebox("background", "ProgressBar", sbb)
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = GREEN_L
-	fill.set_corner_radius_all(5)
+	fill.set_corner_radius_all(4)
 	t.set_stylebox("fill", "ProgressBar", fill)
 	t.set_constant("separation", "HBoxContainer", 8)
 	t.set_constant("separation", "VBoxContainer", 6)
-	# sliders: a visible track, green filled part and a round grabber (the track had no height before)
+	# sliders: thin track, accent fill, round grabber
 	var track := StyleBoxFlat.new()
-	track.bg_color = Color(0, 0, 0, 0.16)
-	track.set_corner_radius_all(4)
-	track.content_margin_top = 4
-	track.content_margin_bottom = 4
+	track.bg_color = Color(1, 1, 1, 0.12)
+	track.set_corner_radius_all(3)
+	track.content_margin_top = 3
+	track.content_margin_bottom = 3
 	t.set_stylebox("slider", "HSlider", track)
 	var area := track.duplicate()
 	area.bg_color = GREEN_L
 	t.set_stylebox("grabber_area", "HSlider", area)
 	t.set_stylebox("grabber_area_highlight", "HSlider", area)
-	for k in [["grabber", GREEN], ["grabber_highlight", GREEN_L], ["grabber_disabled", MUTED]]:
-		t.set_icon(k[0], "HSlider", _dot(18, k[1]))
+	for k in [["grabber", Color.WHITE], ["grabber_highlight", Color.WHITE], ["grabber_disabled", MUTED]]:
+		t.set_icon(k[0], "HSlider", _dot(16, k[1]))
 	t.set_stylebox("panel", "ScrollContainer", StyleBoxEmpty.new())
+	# thin, unobtrusive scrollbars
+	var grab := sb(Color(1, 1, 1, 0.16), 3, 0, Color.TRANSPARENT, 0)
+	var grab_h := sb(Color(1, 1, 1, 0.3), 3, 0, Color.TRANSPARENT, 0)
+	var sc_bg := StyleBoxFlat.new()
+	sc_bg.bg_color = Color.TRANSPARENT
+	sc_bg.content_margin_left = 3
+	sc_bg.content_margin_right = 3
+	t.set_stylebox("scroll", "VScrollBar", sc_bg)
+	t.set_stylebox("grabber", "VScrollBar", grab)
+	t.set_stylebox("grabber_highlight", "VScrollBar", grab_h)
+	t.set_stylebox("grabber_pressed", "VScrollBar", grab_h)
+	t.set_color("font_color", "TooltipLabel", INK)
+	t.set_stylebox("panel", "TooltipPanel", sb(Color("#1c2421"), 6, 0, Color.TRANSPARENT, 8))
 	_theme = t
 	return t
+
+static func _button_styles(t, type: String, bg: Color, fg: Color) -> void:
+	t.set_stylebox("normal", type, sb(bg, R, 0, Color.TRANSPARENT, 16))
+	t.set_stylebox("hover", type, sb(bg.lightened(0.12), R, 0, Color.TRANSPARENT, 16))
+	t.set_stylebox("pressed", type, sb(bg.darkened(0.15), R, 0, Color.TRANSPARENT, 16))
+	t.set_stylebox("disabled", type, sb(Color(1, 1, 1, 0.06), R, 0, Color.TRANSPARENT, 16))
+	t.set_color("font_color", type, fg)
+	t.set_color("font_hover_color", type, fg)
+	t.set_color("font_pressed_color", type, fg)
+	t.set_color("font_disabled_color", type, FAINT)
 
 static func _dot(d: int, col: Color) -> ImageTexture:
 	var img := Image.create(d, d, false, Image.FORMAT_RGBA8)
@@ -131,34 +167,37 @@ static func rich(bb: String, size := 15, col := INK) -> RichTextLabel:
 	r.text = bb
 	return r
 
+## kinds: "" primary (green) · "sand" secondary (neutral fill) · "ghost" quiet (text only, fill on hover)
+## · "danger" (red text) · "tab" / "tab_on" segmented choices
 static func btn(text: String, cb: Callable, kind := "", disabled := false, params := {}) -> Button:
 	var b := Button.new()
 	b.text = I18n.t(text, params)
 	b.disabled = disabled
 	b.focus_mode = Control.FOCUS_NONE
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.custom_minimum_size.y = 40
+	var flat := func(bg: Color, hover: Color, fg: Color, pad := 16):
+		b.add_theme_stylebox_override("normal", sb(bg, R, 0, Color.TRANSPARENT, pad))
+		b.add_theme_stylebox_override("hover", sb(hover, R, 0, Color.TRANSPARENT, pad))
+		b.add_theme_stylebox_override("pressed", sb(hover.darkened(0.1), R, 0, Color.TRANSPARENT, pad))
+		b.add_theme_stylebox_override("disabled", sb(Color(bg, bg.a * 0.5), R, 0, Color.TRANSPARENT, pad))
+		for k in ["font_color", "font_hover_color", "font_pressed_color"]:
+			b.add_theme_color_override(k, fg)
 	match kind:
 		"sand":
-			b.add_theme_stylebox_override("normal", sb(SAND, 9, 0, Color.TRANSPARENT, 14))
-			b.add_theme_stylebox_override("hover", sb(SAND.lightened(0.2), 9, 0, Color.TRANSPARENT, 14))
-			b.add_theme_color_override("font_color", INK)
-			b.add_theme_color_override("font_hover_color", INK)
+			flat.call(Color(1, 1, 1, 0.09), Color(1, 1, 1, 0.15), INK)
 		"ghost":
-			b.add_theme_stylebox_override("normal", sb(Color.TRANSPARENT, 9, 2, Color("#c9cec9"), 14))
-			b.add_theme_stylebox_override("hover", sb(Color(0, 0, 0, 0.05), 9, 2, Color("#9aa39d"), 14))
-			b.add_theme_color_override("font_color", INK)
+			flat.call(Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.08), MUTED)
 			b.add_theme_color_override("font_hover_color", INK)
 		"danger":
-			b.add_theme_stylebox_override("normal", sb(Color.TRANSPARENT, 9, 2, RED, 14))
-			b.add_theme_stylebox_override("hover", sb(Color(0.8, 0.2, 0.1, 0.08), 9, 2, RED, 14))
-			b.add_theme_color_override("font_color", RED)
-			b.add_theme_color_override("font_hover_color", RED)
+			flat.call(Color(1, 0.42, 0.36, 0.0), Color(1, 0.42, 0.36, 0.12), RED)
 		"tab":
-			b.add_theme_stylebox_override("normal", sb(Color(0, 0, 0, 0.06), 20, 0, Color.TRANSPARENT, 14))
-			b.add_theme_color_override("font_color", INK)
-			b.add_theme_color_override("font_hover_color", GREEN)
+			flat.call(Color(1, 1, 1, 0.05), Color(1, 1, 1, 0.1), MUTED, 14)
+			b.add_theme_color_override("font_hover_color", INK)
+			b.custom_minimum_size.y = 36
 		"tab_on":
-			b.add_theme_stylebox_override("normal", sb(INK, 20, 0, Color.TRANSPARENT, 14))
+			flat.call(Color(1, 1, 1, 0.92), Color(1, 1, 1, 0.92), Color("#101614"), 14)
+			b.custom_minimum_size.y = 36
 	b.pressed.connect(func():
 		Sfx.play("click", null, 0.35)
 		cb.call())
@@ -178,17 +217,26 @@ static func vb(children: Array = [], sep := 6) -> VBoxContainer:
 		v.add_child(c)
 	return v
 
-static func card(children: Array = [], bg := Color.WHITE) -> PanelContainer:
+static func card(children: Array = [], bg := RAISED) -> PanelContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", sb(bg, 12, 1, Color("#e4e0d6"), 14))
-	p.add_child(vb(children, 8))
+	p.add_theme_stylebox_override("panel", sb(bg, R, 0, Color.TRANSPARENT, 16))
+	p.add_child(vb(children, 10))
 	return p
 
-static func glass(child: Control, radius := 12, pad := 12, bg := GLASS) -> PanelContainer:
+static func glass(child: Control, radius := R, pad := 12, bg := GLASS) -> PanelContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", sb(bg, radius, 1, Color(1, 1, 1, 0.08), pad))
+	p.add_theme_stylebox_override("panel", sb(bg, radius, 0, Color.TRANSPARENT, pad))
 	p.add_child(child)
 	return p
+
+## small all-caps section label used above groups in sheets
+static func section(text: String) -> Label:
+	var l := lbl(text, SMALL, MUTED, true)
+	return l
+
+## keycap: the key name in a small rounded box (for prompts and hints)
+static func key_bb(k: String) -> String:
+	return "[bgcolor=#ffffff26][color=#ffffff][b] %s [/b][/color][/bgcolor]" % k
 
 static func icon_rect(id: String, size := 28) -> TextureRect:
 	var t := TextureRect.new()
@@ -216,6 +264,10 @@ static func bar(v: float, col: Color, w := 160.0, h := 10.0) -> ProgressBar:
 	f.bg_color = col
 	f.set_corner_radius_all(int(h / 2))
 	p.add_theme_stylebox_override("fill", f)
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(1, 1, 1, 0.12)
+	bg.set_corner_radius_all(int(h / 2))
+	p.add_theme_stylebox_override("background", bg)
 	return p
 
 static func spacer() -> Control:

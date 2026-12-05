@@ -27,6 +27,7 @@ func _ready() -> void:
 		Display.apply_saved()
 	else:
 		Display.load_settings()
+	Display.watch_ui_scale()
 	saved_career = Game.load_save()
 	world = World.new()
 	world.name = "World"

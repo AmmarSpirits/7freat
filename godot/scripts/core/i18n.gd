@@ -30,6 +30,7 @@ const EXTRA := {
 	"Loading Al Rimal…": "جارٍ تحميل الرمال…",
 	"Quit to desktop": "الخروج إلى سطح المكتب",
 	"Mouse sensitivity": "حساسية الفأرة",
+	"Window size": "حجم النافذة",
 	"Fullscreen": "ملء الشاشة",
 	"Display": "وضع العرض", "Windowed": "نافذة", "Borderless": "ملء الشاشة بلا إطار",
 	"Graphics quality": "جودة الرسوميات", "High": "عالية", "Medium": "متوسطة", "Low": "منخفضة",

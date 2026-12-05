@@ -10,6 +10,11 @@ const MODE_NAMES := {"windowed": "Windowed", "borderless": "Borderless", "fullsc
 ## windowed sizes offered (only those that fit the current screen are listed)
 const SIZES := [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1440)]
 
+## Small windows: the 1600 × 900 base would shrink text below ~10 px at 1024 × 768. The UI never drops below
+## this fraction of its designed size; the logical canvas grows instead (the HUD has room up to 1280 × 720).
+const MIN_UI_SCALE := 0.8
+const BASE := Vector2(1600, 900)
+
 static var mode := "windowed"
 static var size := Vector2i(1600, 900)
 static var _loaded := false
@@ -107,3 +112,20 @@ static func _restore_mouse(was: Input.MouseMode) -> void:
 ## F11 / Alt+Enter: fullscreen <-> the last windowed state
 static func toggle_fullscreen() -> void:
 	apply("windowed" if current_mode() != "windowed" else "borderless", size)
+
+## keeps 2D UI at least MIN_UI_SCALE of its designed size (3D is unaffected by canvas_items scaling)
+static func fit_ui_scale() -> void:
+	var root := (Engine.get_main_loop() as SceneTree).root
+	var ws := Vector2(root.size)
+	if ws.x < 1 or ws.y < 1:
+		return
+	var r := minf(ws.x / BASE.x, ws.y / BASE.y)
+	var f := maxf(1.0, MIN_UI_SCALE / r)
+	if absf(root.content_scale_factor - f) > 0.001:
+		root.content_scale_factor = f
+
+static func watch_ui_scale() -> void:
+	var root := (Engine.get_main_loop() as SceneTree).root
+	if not root.size_changed.is_connected(fit_ui_scale):
+		root.size_changed.connect(fit_ui_scale)
+	fit_ui_scale()

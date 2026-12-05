@@ -439,10 +439,67 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
     - Full headless suite: 248 passed, 0 failed, including the five new visual-audit checks. The audit caught one regression during this work (night-glow emission left enabled but black by day), which is now fixed.
     - GPU capture tour checked by eye, about 170 shots across cars (new lineup in a live traffic lane), truck, HQ interiors and grounds, streets, drive-throughs, Aramco, the four times of day, characters and tools, rifle, creatures and boss.
 
+- **2-hour loop · Iteration 1 (2026-12-05) – UI/UX redesign, part 1: design system, HUD, menus**
+  - **Why:** the HUD covered a large part of the screen. It had:
+    - a 15-line mission tracker (main objective, the 5-step window, "+n completed / +n more", every secondary objective);
+    - a stats strip (money, clock, level, reputation, empty XP bar);
+    - labelled health and stamina bars that were always shown, plus a "hands free" line;
+    - a tool description line, a permanent key-hint bar and empty consumable slots (×0);
+    - a second "[7] AK-47 30/∞" box that repeated the hotbar slot.
+  - Sheets were cream paper with white bordered cards that filled the window even with one line of content, which clashed with the dark HUD.
+  - **Design system** (`scripts/ui/ui_kit.gd`):
+    - One dark, green-tinted surface language for the HUD and every sheet.
+    - Type scale: DISPLAY 40, TITLE 22, HEAD 17, BODY 15, SMALL 13, TINY 11.
+    - Text colours: primary, muted and faint.
+    - One accent (green) and two status colours (amber, red). Radius 8, no borders except selection.
+    - Buttons: primary (green), `sand` (neutral fill), `ghost` (text only), `danger` (red text), and segmented `tab`/`tab_on`.
+    - Thin sliders and scrollbars.
+    - Constant names are unchanged, so all panels still compile.
+  - **HUD** (`scripts/ui/hud.gd`), showing only what matters now:
+    - **Mission card.** Title with a priority dot, street and number, then the current step in bold with its hint and the tools or materials it needs. Below that, a progress line with the time against par (red when over), and a thin progress bar. Broken secondary objectives appear only once broken.
+    - **Minimap card.** The navigation arrow and distance, the place, then the clock and money. Level and reputation live on the Career tab.
+    - **Vitals.** Two thin unlabelled bars that appear only when health or stamina is below full, or a creature is near, and fade 2.5 s later. The carry line shows only when carrying materials.
+    - **Belt.** 50 px slots with the selected one filled green with an accent underline. Flare and medkit slots appear only when you have some. The tool name shows for 1.8 s on switch; the permanent description line is gone.
+    - **Key hints.** Tab, M and Esc show for the first 40 s of a session, then only contextual keys (F light; H first aid when health < 60). Hidden while an interaction prompt is up.
+    - **Toasts:** neutral glass with a coloured underline, at most 3. **Radio:** plain glass with no emoji.
+    - **Prompt:** amber title for warnings instead of a tinted box.
+    - **Sheets:** sized to the window (max 1180×780, 32 px margin). The result, knock-out and pause sheets size to their content.
+  - **Combat HUD** (`scripts/ui/combat_hud.gd`):
+    - Ammo is a compact `30 / ∞` with the fire mode and a thin magazine bar. The 30 round pips, the "AK-47" label and the holstered-weapon box were removed (the hotbar slot covers them).
+    - Boss bar: the name in the current language only, one 8 px bar with a damage trail and phase ticks, with no hazard stripes.
+  - **Menus** (`scripts/ui/panels.gd`):
+    - **Pause:** side navigation with Resume, Settings, Controls, then New career (red) and Quit at the bottom. Settings are label/control rows: Language, Display, Window size, Graphics, Volume and Sensitivity. Controls show as keycaps. The tip paragraph was removed.
+    - **Title:** logo, a spaced Latin wordmark, the tagline, one primary action, a neutral secondary action, a quiet Quit, and a language toggle.
+    - Repeated row actions (Take 1, +1/+5, Buy, belt tools) are neutral; green is kept for the one main action per screen.
+    - The Career and Crew-room cards no longer stretch to the full sheet height.
+    - Result grade colour follows the grade.
+  - **Small windows** (`scripts/core/display.gd`, `main.gd`):
+    - The 1600×900 canvas_items base shrank the UI to 64 % at 1024×768 (body text about 9 px).
+    - `Display.fit_ui_scale()` keeps the 2D UI at 80 % or more of its designed size by growing the logical canvas instead. 3D is unaffected.
+  - **Tests:**
+    - Full GPU suite with screenshots (Windows, `--pauseen`): **248 passed, 0 failed**, run twice. The baseline before the change was 248/1; the single failure was the known intermittent "Unbolt the damaged pipe section", where a crawler knocks the player off the target.
+    - `--displaytest`: **32/32**, before and after the scale change. Covers Windowed, Borderless and Fullscreen, plus 1280×720, 1280×1024, 1024×768, 1920×820 and 1600×900. At each size the Settings UI and HUD fit inside the screen, in Arabic and English.
+    - Quick headless suite: 186/186. Full headless suite (with the scale change): **248 passed, 0 failed**.
+    - Screens checked by eye in Arabic and English:
+      - title, HQ intro, mission HUD and the AK aim HUD;
+      - driving with the speedo, pause, dispatch Career tab, truck storage, depot crew room and work-order result;
+      - all display sizes.
+  - **Bugs found while testing:**
+    - An empty mission card showed for 0.25 s after a language switch; it now renders at rebuild.
+    - The pause sheet was oversized and the Career cards stretched; both fixed.
+  - **Remaining UI work (next iterations):**
+    - Dispatch report list and report card: the long key/value list, the "Available information" bullets, and tool/material lines.
+    - City map panel: legend clutter, waypoint card.
+    - Depot tabs: dense grids.
+    - Boss intro title card restyle.
+    - There is no loading screen; the world builds behind the title.
+
 ## Next priorities
-1. Traffic behaviour: stopping at red lights, gentle turns through junctions, lane spacing at junctions.
-2. Seated driver visible in the truck cab; door animation on enter and exit.
-3. Remaining AAA stages: facades, characters (receptionist face), road wear, dig VFX, HQ polish.
+1. UI part 2: dispatch reports and report card, map panel, depot grids, boss title card (same design system).
+2. Performance pass: profile driving and lobby (fps and GPU ms), distance-based update rates for traffic and NPCs.
+3. Traffic behaviour: stopping at red lights, gentle turns through junctions, lane spacing at junctions.
+4. Seated driver visible in the truck cab; door animation on enter and exit.
+5. Remaining AAA stages: facades, characters (receptionist face), road wear, dig VFX, HQ polish.
 
 ## Known issues
 - Shaded areas take a strong blue tint from sky ambient (city-wide lighting choice).

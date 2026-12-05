@@ -82,72 +82,54 @@ func _draw() -> void:
 		_txt(card_sub, Vector2(0, c.y + 82), 18, Color(0.9, 0.85, 0.78, 0.85 * a), HORIZONTAL_ALIGNMENT_CENTER, vs.x, 4)
 	if not hud_on:
 		return
-	# ---- boss bar
+	# ---- boss bar: the name in the current language, one slim bar with a damage trail, phase ticks
 	if _bar_a > 0.0:
-		var bw := minf(760.0, vs.x * 0.5)
+		var bw := minf(640.0, vs.x * 0.44)
 		var x0 := (vs.x - bw) / 2.0
-		var y0 := 58.0 + letterbox * vs.y * 0.12
+		var y0 := 64.0 + letterbox * vs.y * 0.12
 		var a := _bar_a
 		var f := maxf(0.0, boss_frac)
-		_txt(boss_name_ar + "   ·   " + boss_name_en, Vector2(0, y0 - 10), 24, Color(1.0, 0.88, 0.35, a), HORIZONTAL_ALIGNMENT_CENTER, vs.x, 6)
-		draw_rect(Rect2(x0 - 3, y0 - 3, bw + 6, 20), Color(0, 0, 0, 0.7 * a))
-		draw_rect(Rect2(x0, y0, bw * _trail, 14), Color(1.0, 0.95, 0.85, 0.75 * a))
-		var col := Color("#d8a21a").lerp(Color("#d2301e"), clampf((boss_phase - 1) / 2.0, 0, 1))
-		draw_rect(Rect2(x0, y0, bw * f, 14), Color(col, a))
-		# hazard stripes on the fill, like the bump's paint
-		var sx := 0.0
-		while sx < bw * f:
-			var p0 := Vector2(x0 + sx, y0 + 14)
-			var xe := x0 + bw * f
-			var poly := PackedVector2Array()
-			for v in [p0, p0 + Vector2(8, 0), p0 + Vector2(22, -14), p0 + Vector2(14, -14)]:
-				poly.append(Vector2(minf(v.x, xe), v.y))
-			draw_colored_polygon(poly, Color(0, 0, 0, 0.22 * a))
-			sx += 28.0
+		var nm := boss_name_ar if I18n.lang == "ar" else boss_name_en
+		_txt(nm, Vector2(0, y0 - 12), 20, Color(1, 1, 1, a), HORIZONTAL_ALIGNMENT_CENTER, vs.x, 5)
+		draw_rect(Rect2(x0, y0, bw, 8), Color(0, 0, 0, 0.55 * a))
+		draw_rect(Rect2(x0, y0, bw * _trail, 8), Color(1.0, 0.95, 0.85, 0.6 * a))
+		var col := Color("#f5b83d").lerp(Color("#ff5a4f"), clampf((boss_phase - 1) / 2.0, 0, 1))
+		draw_rect(Rect2(x0, y0, bw * f, 8), Color(col, a))
 		for k in [1.0 / 3.0, 2.0 / 3.0]:
-			draw_rect(Rect2(x0 + bw * k - 1, y0 - 4, 2, 22), Color(1, 1, 1, 0.8 * a))
-		for i in 3:
-			var on := i < boss_phase
-			var pc := Vector2(vs.x / 2.0 + (i - 1) * 26.0, y0 + 32)
-			draw_circle(pc, 7.0, Color(0, 0, 0, 0.7 * a))
-			draw_circle(pc, 5.0, Color(col, a) if on else Color(0.4, 0.4, 0.4, 0.8 * a))
+			draw_rect(Rect2(x0 + bw * k - 1, y0, 2, 8), Color(0, 0, 0, 0.6 * a))
 		if boss_phase_name != "":
-			_txt(boss_phase_name, Vector2(0, y0 + 62), 17, Color(1, 1, 1, 0.9 * a), HORIZONTAL_ALIGNMENT_CENTER, vs.x, 5)
+			_txt(boss_phase_name, Vector2(0, y0 + 30), 14, Color(1, 1, 1, 0.75 * a), HORIZONTAL_ALIGNMENT_CENTER, vs.x, 4)
 	if P.in_vehicle or W == null or not W.owned():
 		return
 	var S: Dictionary = Game.S.ak
 	var equipped: bool = P.tool == "ak47"
-	# ---- ammo panel (bottom right; mirrored for Arabic)
+	# ---- ammo (bottom, reading-end side): big magazine count, "/ ∞", fire mode, a thin magazine bar.
+	# Holstered, the hotbar's weapon slot already says everything, so nothing is drawn here.
 	var rtl := I18n.is_rtl()
-	var pw := 230.0
-	var px: float = 24.0 if rtl else vs.x - pw - 24.0
-	var py := vs.y - 210.0
+	var pw := 176.0
+	var px: float = 20.0 if rtl else vs.x - pw - 20.0
+	var py := vs.y - 20.0 - 70.0
 	if equipped:
-		draw_rect(Rect2(px, py, pw, 86), Color(0.03, 0.05, 0.05, 0.72))
-		draw_rect(Rect2(px, py, 4, 86), Color("#d8a21a"))
+		draw_style_box(UIKit.sb(UIKit.GLASS, UIKit.R, 0, Color.TRANSPARENT, 0), Rect2(px, py, pw, 70))
 		var mag := int(S.mag)
-		var mcol := Color.WHITE if mag > 8 else (Color("#ffb020") if mag > 0 else Color("#ff4a3a"))
-		_txt(str(mag), Vector2(px + 16, py + 54), 46, mcol, HORIZONTAL_ALIGNMENT_LEFT, -1, 5)
-		var mw := font.get_string_size(str(mag), HORIZONTAL_ALIGNMENT_LEFT, -1, 46).x
-		_txt("/ ∞", Vector2(px + 22 + mw, py + 54), 26, Color(0.85, 0.85, 0.85), HORIZONTAL_ALIGNMENT_LEFT, -1, 4)
+		var mcol := Color.WHITE if mag > 8 else (UIKit.AMBER if mag > 0 else UIKit.RED)
+		_txt(str(mag), Vector2(px + 16, py + 48), 40, mcol, HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
+		var mw := font.get_string_size(str(mag), HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x
+		_txt("/ ∞", Vector2(px + 22 + mw, py + 48), 18, UIKit.MUTED, HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
 		var mode_s := I18n.t("AUTO") if S.get("mode", "auto") == "auto" else I18n.t("SEMI")
-		_txt("AK-47", Vector2(px + pw - 14, py + 24), 15, Color(1, 1, 1, 0.75), HORIZONTAL_ALIGNMENT_RIGHT, 0, 3)
-		_txt(mode_s + "  [V]", Vector2(px + pw - 14, py + 46), 15, Color("#d8a21a"), HORIZONTAL_ALIGNMENT_RIGHT, 0, 3)
-		# round pips for the magazine
-		for i in 30:
-			var on := i < mag
-			draw_rect(Rect2(px + 16 + i * 6.6, py + 66, 4.2, 10), Color(1, 0.85, 0.4, 0.95) if on else Color(1, 1, 1, 0.14))
+		_txt(mode_s, Vector2(px + pw - 14, py + 26), 12, UIKit.MUTED, HORIZONTAL_ALIGNMENT_RIGHT, 0, 0)
+		_txt("V", Vector2(px + pw - 14, py + 44), 11, Color(1, 1, 1, 0.4), HORIZONTAL_ALIGNMENT_RIGHT, 0, 0)
+		draw_rect(Rect2(px + 16, py + 58, pw - 32, 3), Color(1, 1, 1, 0.12))
+		draw_rect(Rect2(px + 16, py + 58, (pw - 32) * mag / 30.0, 3), mcol)
 		if W.reload_t >= 0.0:
 			var k: float = clampf(W.reload_t / W.reload_len, 0, 1)
-			draw_rect(Rect2(px, py - 10, pw * k, 4), Color("#2fbf7a"))
-			_txt(I18n.t("Reloading…"), Vector2(px, py - 16), 15, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, pw, 4)
+			draw_rect(Rect2(px, py - 8, pw, 3), Color(1, 1, 1, 0.12))
+			draw_rect(Rect2(px, py - 8, pw * k, 3), UIKit.GREEN_L)
+			_txt(I18n.t("Reloading…"), Vector2(px, py - 16), 14, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, pw, 4)
 		elif mag == 0:
-			_txt(I18n.t("EMPTY — R to reload"), Vector2(px, py - 12), 15, Color("#ff5a4a"), HORIZONTAL_ALIGNMENT_CENTER, pw, 4)
+			_txt(I18n.t("EMPTY — R to reload"), Vector2(px, py - 12), 14, UIKit.RED, HORIZONTAL_ALIGNMENT_CENTER, pw, 4)
 		elif mag <= 8:
-			_txt(I18n.t("Low — R to reload"), Vector2(px, py - 12), 14, Color("#ffb020"), HORIZONTAL_ALIGNMENT_CENTER, pw, 4)
-	else:
-		draw_rect(Rect2(px + pw - 150, py + 48, 150, 38), Color(0.03, 0.05, 0.05, 0.55))
-		_txt("[7]  AK-47  " + ammo_label(), Vector2(px + pw - 150, py + 73), 15, Color(1, 1, 1, 0.8), HORIZONTAL_ALIGNMENT_CENTER, 150, 3)
+			_txt(I18n.t("Low — R to reload"), Vector2(px, py - 12), 13, UIKit.AMBER, HORIZONTAL_ALIGNMENT_CENTER, pw, 4)
 	# ---- crosshair
 	if equipped and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var c := vs / 2.0
