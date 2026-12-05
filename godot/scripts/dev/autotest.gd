@@ -88,6 +88,10 @@ func _run() -> void:
 		await env_shots()
 		get_tree().quit(0)
 		return
+	if "--looks" in OS.get_cmdline_user_args():
+		await look_shots()
+		get_tree().quit(0)
+		return
 	if "--streetshots" in OS.get_cmdline_user_args():
 		await street_shots()
 		get_tree().quit(0)
@@ -497,6 +501,37 @@ func measure_gait(v: float, secs := 3.0, scale_override := -1.0, move := -1.0) -
 	r.queue_free()
 	# stride calibration: with a stationary rig the planted foot's speed is the clip's own stride rate
 	return {"slide": slide_sum / maxf(slide_n, 1), "max": slide_max, "steps_per_s": contacts / secs, "planted": float(slide_n) / (2 * n), "ankle_y": miny - 40.0}
+
+## Fixed "look" set for visual before/after comparisons: city views at four times of day, HQ interiors
+## at midday. HUD hidden. Same cameras every run.
+func look_shots() -> void:
+	var W = main.world
+	var H: HQ = main.world.hq
+	main.hud.hud_layer.visible = false
+	await clear_traffic(Vector3(0, 0, 0), 400.0)
+	P.place_at(Vector3(-60.0, 0.2, -60.0), 0.0)
+	var city := [
+		["c1_residential", Vector3(W.R[0] + 9.0, 1.7, W.R[2] - 4.0), Vector3(W.R[0] + 6.0, 2.0, W.R[3] - 6.0)],
+		["c2_shops", Vector3(W.R[3] - 6.0, 1.7, W.R[2] - 8.5), Vector3(W.R[4], 2.5, W.R[2] - 9.5)],
+		["c3_dining", Vector3(-36.0, 1.7, -98.0), Vector3(-90.0, 2.0, -96.5)],
+		["c4_hq_front", H.wp(-8.0, 3.0, 34.0), H.wp(0.0, 4.0, 10.0)],
+		["c5_aerial", Vector3(-20.0, 45.0, -20.0), Vector3(-80.0, 0.0, -80.0)],
+	]
+	for tm in [[7 * 60 + 30, "a_morning"], [12 * 60, "b_noon"], [17 * 60 + 20, "c_golden"], [22 * 60, "d_night"]]:
+		Game.S.clock = tm[0]
+		await wait(1.0)
+		for v in city:
+			main.cam.free_cam = [v[1], v[2]]
+			await wait(0.5)
+			await shot("%s_%s" % [v[0], tm[1]])
+	Game.S.clock = 11 * 60
+	P.place_at(H.wp(0, HQ.F0 + 0.05, 9.0), PI)
+	await wait(1.0)
+	for v in [["h1_lobby", 0.0, 1.5, 7.5, 0.0, 0.8, 2.5, HQ.F0], ["h2_open_office", 6.8, 1.5, 9.8, 11.0, 0.5, 2.0, HQ.F0], ["h3_eng_office", -11.6, 1.8, 9.6, -14.2, 1.3, 1.0, HQ.F1]]:
+		main.cam.free_cam = [H.wp(v[1], v[7] + v[2], v[3]), H.wp(v[4], v[7] + v[5], v[6])]
+		await wait(0.6)
+		await shot(v[0])
+	main.cam.free_cam = null
 
 ## Street-level views of the landscaping (street trees, grates), by day and at night.
 func street_shots() -> void:

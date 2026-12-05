@@ -12,6 +12,7 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
 - `--streetshots --shots=DIR`: GPU street-level views of the landscaping (residential, shops, dining) by day and night.
 - `--streetshots --dtonly --shots=DIR`: GPU aerial, top-down and lane views of the Herfy and Kudu drive-thrus (day and night). `--dttrace` logs each drive-thru car's state during the restaurant test.
 - `--streetshots --vergeonly --shots=DIR`: GPU views of the ring-road verge (north, east, NE corner, approach-road gap).
+- `--looks --shots=DIR`: the fixed visual comparison set (5 city views × morning / noon / golden hour / night, plus lobby, open office and engineer's office). Use it before and after every visual change.
 - `--noqueue` starts without the Al Baik customers (perf A/B).
 - Always close a running HAFRIYAT.exe before measuring performance (it shares the GPU and roughly halves the numbers).
 - Characters: `scenes/dev/rig_test.tscn -- --out=DIR --only=a,b` (pose close-ups); sculpt with `tools/sculpt_characters.py`, bake with `tools/bake_characters.gd`.
@@ -99,11 +100,32 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
   - Perf (GPU exe, same session, before → after): driving by day 219 → 209 fps, night 229 → 236, lobby 215 → 217, High-preset lobby GPU 4.10 → 4.09 ms. Within noise. The whole machine measured slower this session than earlier today (219 vs 290 fps for the same commit), so only compare numbers taken in the same session.
   - The gravel was tuned twice on GPU shots: red (#a5674a / #7a4330) washed out to pink in the desert haze, so it's now a neutral grey-brown (#5f5140).
   - Autotest: "Ring roads have a planted outer verge" (> 60 palms). 183 checks.
+- **Visual upgrade, stage 1 – lighting and grade** (user brief: "AAA-level visual quality without sacrificing performance"):
+  - Problems from the baseline `--looks` set:
+    - Noon sky nearly white (horizon #e9e2cf).
+    - Ambient ×1.6 against a 1.45 sun, so shaded and lit surfaces were almost equal (flat, pastel look).
+    - Distant buildings dissolved into white haze.
+    - Interiors flat and over-bright.
+  - Changes:
+    - Daytime sky keys: bluer zenith and a less white horizon. Sun energy 1.45 → 2.15 at noon (morning and afternoon 1.7). Ambient multiplier 1.6 → 1.05.
+    - Fog density 0.0018 → 0.0012, with aerial perspective 0.25 → 0.6 so distance takes on sky colour instead of white.
+    - SSAO tuned (intensity 2, power 1.5). Contrast 1.07, saturation 1.1.
+    - SSIL (screen-space bounce light) on the High preset only.
+    - Tonemap white 6 → 10 to keep sunlit pale stone from clipping.
+    - HQ: lobby floor albedo from paper-white #efe9de to limestone #dcd4c5; interior lights at 78 %; probe ambient 0.55 → 0.38.
+  - Measured, A/B in the same session against the previous commit:
+    - Lobby GPU time on High: 4.18 → 4.55 ms (SSIL ≈ 0.4 ms). Medium and Low unchanged.
+    - Contact-hardening sun shadows (`light_angular_distance` 0.6) were tried and rejected: about 1 ms GPU on *every* preset for a subtle effect.
+    - Driving fps unchanged within noise.
+    - Lobby clipped pixels 1.9 % → 7 % (only real sun patches). An intermediate version without the white-point fix clipped 26 %.
+  - Noted for later stages:
+    - The palms (flat blade fronds) read as low-poly.
+    - The receptionist's face shows a wide red mouth.
 
 ## Next priorities
-1. Character model / skinning quality pass (close-up shots of hands, shoulders and elbows in poses).
-2. Drive-thru polish: wheel spin, brake lights at the stops, staff hand at the window.
-3. Junction planting inside the city (corner planters at the traffic-light junctions).
+1. Visual stage 2: palms and shade trees (they are everywhere, so the biggest per-asset win).
+2. Visual stage 3: building facades, then characters' faces and hands, then the truck.
+3. Drive-thru polish: wheel spin, brake lights at the stops.
 
 ## Known issues
 - Shaded areas take a strong blue tint from sky ambient (city-wide lighting choice).

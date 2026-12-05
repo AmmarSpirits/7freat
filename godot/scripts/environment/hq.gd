@@ -240,7 +240,7 @@ func light(x: float, y: float, z: float, rng := 8.0, energy := 0.9) -> void:
 	add_child(l)
 	l.position = wp(x, y, z)
 	l.omni_range = rng
-	l.light_energy = energy
+	l.light_energy = energy * 0.78   # SSIL (High preset) adds bounce; keep direct light for contrast
 	l.light_color = Color("#fff3e0")
 	l.shadow_enabled = false
 	l.light_specular = 0.3
@@ -294,7 +294,7 @@ func _materials() -> void:
 	M.door_wood = U.mat(Color("#8a6446"), 0.5)
 	M.cab_floor = U.mat(Color("#3b3f44"), 0.5, 0.3)
 	M.lift_door = U.mat(Color("#b9bec3"), 0.25, 0.85)
-	M.tile = _tile_mat(Color("#efe9de"), Color("#d8d0c2"), 0.22, 48)
+	M.tile = _tile_mat(Color("#dcd4c5"), Color("#c4bba9"), 0.22, 48)   # polished limestone, not paper white
 	M.carpet = _noise_mat(Color("#5e6b78"), 1.0)
 	M.wc_tile = _tile_mat(Color("#f4f4f2"), Color("#c9ccce"), 0.15, 24)
 	M.asphalt = W.M.asphalt
@@ -1513,6 +1513,6 @@ func _interior_light() -> void:
 		pr.update_mode = ReflectionProbe.UPDATE_ONCE
 		pr.ambient_mode = ReflectionProbe.AMBIENT_COLOR
 		pr.ambient_color = Color("#e9dcc6")
-		pr.ambient_color_energy = 0.55
+		pr.ambient_color_energy = 0.38
 		pr.intensity = 0.5
 		pr.blend_distance = 0.5

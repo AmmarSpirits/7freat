@@ -17,11 +17,11 @@ var _lamp_t := 0.0
 const KEYS := [
 	[0, "#050912", "#101a2c", "#8fa8d8", 0.16, 0.16, 1.0],
 	[300, "#0b1428", "#2a2a40", "#8fa8d8", 0.16, 0.17, 1.0],
-	[345, "#2b3d66", "#e39a6a", "#ffb070", 0.45, 0.30, 0.6],
-	[420, "#4d8ad0", "#f2d6a4", "#fff0d0", 1.1, 0.55, 0.0],
-	[720, "#3b7fd0", "#e9e2cf", "#ffffff", 1.45, 0.65, 0.0],
-	[1020, "#4c86c8", "#f0d3a0", "#ffe6b8", 1.15, 0.55, 0.0],
-	[1080, "#3a4a7a", "#f08a4a", "#ff9a50", 0.65, 0.38, 0.35],
+	[345, "#2b3d66", "#e39a6a", "#ffb070", 0.55, 0.30, 0.6],
+	[420, "#3f7fcc", "#e6cfa2", "#ffe9c4", 1.7, 0.50, 0.0],
+	[720, "#2c6dc9", "#c9d6df", "#fffaf0", 2.15, 0.56, 0.0],
+	[1020, "#3a78c2", "#e8c99a", "#ffe0ae", 1.75, 0.50, 0.0],
+	[1080, "#3a4a7a", "#f08a4a", "#ff9a50", 0.9, 0.36, 0.35],
 	[1125, "#141d3a", "#5a3a50", "#9fb0e0", 0.16, 0.2, 0.85],
 	[1200, "#060b18", "#141c30", "#8fa8d8", 0.16, 0.17, 1.0],
 	[1440, "#050912", "#101a2c", "#8fa8d8", 0.16, 0.16, 1.0],
@@ -42,23 +42,29 @@ func setup(parent: Node3D) -> void:
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 1.0
-	env.tonemap_white = 6.0
+	env.tonemap_white = 10.0   # keeps sunlit pale stone from clipping
 	env.glow_enabled = true
 	env.glow_intensity = 0.6
 	env.glow_bloom = 0.04
 	env.glow_hdr_threshold = 1.1
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	env.ssao_enabled = true
-	env.ssao_radius = 1.2
-	env.ssao_intensity = 1.6
+	env.ssao_radius = 1.0
+	env.ssao_intensity = 2.0
+	env.ssao_power = 1.5
+	env.ssao_detail = 0.6
+	# screen-space indirect light (bounce): High preset only, see apply_quality
+	env.ssil_radius = 4.0
+	env.ssil_intensity = 0.9
+	env.ssil_sharpness = 0.98
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-	env.fog_density = 0.0018
-	env.fog_sky_affect = 0.35
-	env.fog_aerial_perspective = 0.25
+	env.fog_density = 0.0012
+	env.fog_sky_affect = 0.3
+	env.fog_aerial_perspective = 0.6
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.08
-	env.adjustment_contrast = 1.04
+	env.adjustment_saturation = 1.1
+	env.adjustment_contrast = 1.07
 	env_node.environment = env
 	parent.add_child(env_node)
 	sun = DirectionalLight3D.new()
@@ -68,7 +74,8 @@ func setup(parent: Node3D) -> void:
 	sun.directional_shadow_max_distance = 170
 	sun.shadow_bias = 0.04
 	sun.shadow_normal_bias = 1.2
-	sun.shadow_blur = 1.2
+	sun.shadow_blur = 1.0
+	# light_angular_distance (contact-hardening sun shadows) measured at ~1 ms GPU on every preset: off
 	parent.add_child(sun)
 	var cfg := ConfigFile.new()
 	apply_quality(int(cfg.get_value("graphics", "quality", 2)) if cfg.load(I18n.SETTINGS) == OK else 2)
@@ -113,10 +120,10 @@ func update(minute: float, focus: Vector3, dread: float, dt: float) -> float:
 	sun.global_transform = Transform3D(Basis.looking_at(-Vector3(ld.x, maxf(ld.y, 0.15), ld.z).normalized(), up), focus)
 	sun.light_color = sc if not is_night else Color("#9fb4e8")
 	sun.light_energy = lerpf(a[4], b[4], t) * (1.0 - dread * 0.75)
-	env.ambient_light_energy = lerpf(a[5], b[5], t) * 1.6 * (1.0 - dread * 0.7)
+	env.ambient_light_energy = lerpf(a[5], b[5], t) * 1.05 * (1.0 - dread * 0.7)
 	env.fog_light_color = hor
-	env.fog_density = lerpf(0.0016 + night * 0.0012, 0.03, dread)
-	env.adjustment_saturation = lerpf(1.08, 0.55, dread)
+	env.fog_density = lerpf(0.0011 + night * 0.0012, 0.03, dread)
+	env.adjustment_saturation = lerpf(1.1, 0.55, dread)
 	env.tonemap_exposure = 1.0 + night * 0.35
 	Game.world.set_night(night, dread)
 	# street lamps nearest the camera become real lights after dark
@@ -147,6 +154,7 @@ func apply_quality(q: int) -> void:
 	vp.scaling_3d_scale = 0.77 if quality == 0 else 1.0
 	vp.mesh_lod_threshold = [2.5, 1.5, 1.0][quality]
 	env.ssao_enabled = quality > 0
+	env.ssil_enabled = quality == 2
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if quality == 0 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.directional_shadow_max_distance = 120.0 if quality == 0 else 170.0
 	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_HIGH][quality])
