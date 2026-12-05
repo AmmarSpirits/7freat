@@ -34,6 +34,8 @@ var lamp_pool_mat: StandardMaterial3D
 var bulb_mat: StandardMaterial3D
 var tlights: Array = []
 var _shop_i := 0
+var parked_near := MeshBatch.new()   # parked cars of the block being built (full detail)
+var parked_far := MeshBatch.new()    # their far-LOD proxies
 var tree_keepout: Array = []   # Rect2 (x, z) where street trees must not stand: driveways, site gear
 var street_trees := 0
 var rnd: U.Seeded
@@ -631,6 +633,12 @@ func _build_block(b: Dictionary) -> void:
 			b.raised = false
 	_street_trees(B, b)
 	B.build(self, true, "Block_%d_%d" % [b.i, b.j])
+	for mi in parked_near.build(self, true, "Parked_%d_%d" % [b.i, b.j]):
+		mi.visibility_range_end = CarModel.NEAR_PARKED
+	for mi in parked_far.build(self, false, "ParkedFar_%d_%d" % [b.i, b.j]):
+		mi.visibility_range_begin = CarModel.NEAR_PARKED
+	parked_near = MeshBatch.new()
+	parked_far = MeshBatch.new()
 
 ## Street trees in grates along the sidewalks, between the street lamps: date palms on commercial
 ## streets, round shade trees on residential ones. Skips driveways, site gear (valves, cabinets,
@@ -705,9 +713,9 @@ func _ring_mesh(r0: float, r1: float, seg: int) -> ArrayMesh:
 	return st.commit()
 
 func traffic_parked(B: MeshBatch, x: float, z: float, ry: float) -> void:
-	var col: Color = [Color("#f4f4f4"), Color("#1b1b1b"), Color("#c9b28a"), Color("#6b6f73"), Color("#8c1c1c")][int(rnd.next() * 5)]
-	B.box(M.metal, Vector3(x, 0.85, z), Vector3(2.0, 0.9, 4.8), col, ry)
-	B.box(M.metal, Vector3(x, 1.6, z), Vector3(1.85, 0.7, 2.9), Color("#1d2a33"), ry)
+	var col: Color = [Color("#f4f4f4"), Color("#1b1b1b"), Color("#c9b28a"), Color("#6b6f73"), Color("#8c1c1c"), Color("#2b4a7a"), Color("#d9d9d9")][int(rnd.next() * 7)]
+	var kind: String = ["sedan", "suv", "hatch", "pickup", "suv", "sedan", "van"][int(rnd.next() * 7)]
+	CarModel.add_parked(parked_near, parked_far, kind, col, Transform3D(Basis(Vector3.UP, ry), Vector3(x, 0.0, z)))
 	add_box(x - 2.4, z - 1.1, x + 2.4, z + 1.1, 2)
 
 func _excavator(B: MeshBatch, x: float, z: float) -> void:

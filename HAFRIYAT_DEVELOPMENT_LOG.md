@@ -13,6 +13,7 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
 - `--streetshots --dtonly --shots=DIR`: GPU aerial, top-down and lane views of the Herfy and Kudu drive-thrus (day and night). `--dttrace` logs each drive-thru car's state during the restaurant test.
 - `--streetshots --vergeonly --shots=DIR`: GPU views of the ring-road verge (north, east, NE corner, approach-road gap).
 - `--looks --shots=DIR`: the fixed visual comparison set (5 city views × morning / noon / golden hour / night, plus lobby, open office and engineer's office). Use it before and after every visual change.
+- `--carmodels --shots=DIR`: GPU line-up of every traffic car kind (front/rear 3/4, close-ups, wheel).
 - `--truckmodel --shots=DIR`: GPU turntable of the player's truck (front/rear 3/4, side, front, rear, wheel, cab, top; night with lights).
 - `--noqueue` starts without the Al Baik customers (perf A/B).
 - Always close a running HAFRIYAT.exe before measuring performance (it shares the GPU and roughly halves the numbers).
@@ -154,11 +155,39 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
     - The glass was so transparent the cab looked open.
     - The plate rows overlapped and were blurry.
   - Perf (A/B, two runs each): driving 264 → 259 fps (noise), draw calls −35, triangles +70k including shadow passes. Handling, collision and cargo positions unchanged (all 183 checks pass).
+- **Vehicle overhaul, part 2 – traffic and parked cars**:
+  - Problem: city cars were 3–4 plain boxes with coin wheels; parked cars were two boxes.
+  - `CarModel` (scripts/vehicle/car_model.gd) has six kinds: sedan, SUV, hatchback, family pickup, delivery van and taxi.
+    - Bodywork: each kind is an extruded side profile with chamfers and both wheel arches cut out, plus a glass greenhouse, roof skin and pillars.
+    - Details: door seams, handles, mirrors, bumpers, grille, headlights and tail lights.
+    - Interior: dashboard and seats behind darker glass.
+    - Wheels: rounded tyres with 5-spoke rims.
+    - Taxi: white, with a yellow roof sign reading "تاكسي TAXI".
+  - Saudi plates:
+    - Real text: numbers on the left, letters on the right, Arabic over Latin, blue KSA band.
+    - The six plates are rendered once through a SubViewport into one atlas; each kind has its own number.
+  - Sharing: meshes are built once per kind and shared. Paint is a per-colour material override for moving cars and a vertex colour for parked cars. Build materials collapse into shared vertex-coloured dark and metal materials, and each wheel is one draw call.
+  - LOD: moving cars switch to a body, glass and wheel-disc proxy beyond 70 m. Parked cars are batched per block, with their own near batch and far-proxy batch switching at 110 m.
+  - MeshBatch.add_mesh gained `keep_colors`, so batched meshes keep their own vertex colours.
+  - Traffic behaviour:
+    - Cars ease up to cruising speed and brake firmly when held up; brake lights follow.
+    - Wheels roll with distance travelled; drive-thru cars do the same and show brake lights in the queue.
+    - The mix now includes vans, hatchbacks and taxis.
+  - Villa parked cars use random kinds and colours, standing on the ground.
+  - Fixed during GPU inspection:
+    - The glass was see-through onto an empty cabin.
+    - The plate glyphs were abstract blocks, then RTL shaping put the letters over the numbers.
+    - The trim was white because MeshBatch overwrote the vertex colours.
+    - Vertex colours read as linear (grey bumpers); fixed with `vertex_color_is_srgb`.
+  - Perf:
+    - The first attempt without LOD failed the budget: +35 % triangles and +150 draw calls.
+    - Final A/B, second pair: driving day 262 → 257 fps (−2 %, noise level); draw calls 1229 → 1202; triangles 1.04M → 1.17M; street GPU 2.34 → 2.30 ms.
+  - Tests: traffic has ≥ 5 kinds (6/6); wheels roll (16/16); brake lights come on when held up. 186/186 pass.
 
 ## Next priorities
-1. Vehicle overhaul part 2: traffic and parked cars (sedan, SUV, pickup, van, taxi, delivery) built with the same extrusion approach; Saudi plates; brake lights; wheel spin.
-2. Traffic behaviour: smooth acceleration and braking, stopping at red lights, gentle turns.
-3. Seated driver visible in the cab; door animation on enter and exit.
+1. Traffic behaviour: stopping at red lights, gentle turns through junctions, lane spacing at junctions.
+2. Seated driver visible in the truck cab; door animation on enter and exit.
+3. Remaining AAA stages: facades, characters (receptionist face), road wear, dig VFX, HQ polish.
 
 ## Known issues
 - Shaded areas take a strong blue tint from sky ambient (city-wide lighting choice).

@@ -28,8 +28,12 @@ func _arrays(mesh: Mesh) -> Array:
 	return _cache[mesh]
 
 ## Generic: any mesh (surface 0) placed with a transform.
-func add_mesh(mesh: Mesh, mat: Material, xf: Transform3D, color := Color.WHITE, uv_scale := Vector2.ONE) -> void:
+## keep_colors: use the mesh's own vertex colours (when it has them) instead of `color`
+func add_mesh(mesh: Mesh, mat: Material, xf: Transform3D, color := Color.WHITE, uv_scale := Vector2.ONE, keep_colors := false) -> void:
 	var a := _arrays(mesh)
+	var cols = a[Mesh.ARRAY_COLOR] if keep_colors else null
+	if cols != null and cols.size() == 0:
+		cols = null
 	var b := _bucket(mat)
 	var base: int = b.v.size()
 	var verts: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
@@ -41,7 +45,7 @@ func add_mesh(mesh: Mesh, mat: Material, xf: Transform3D, color := Color.WHITE, 
 		b.v.append(xf * verts[k])
 		b.n.append((nb * norms[k]).normalized())
 		b.uv.append((uvs[k] * uv_scale) if uvs != null and uvs.size() > k else Vector2.ZERO)
-		b.c.append(color)
+		b.c.append(cols[k] if cols != null else color)
 	var idx = a[Mesh.ARRAY_INDEX]
 	if profile:
 		_note((idx.size() if idx != null and idx.size() > 0 else verts.size()) / 3)

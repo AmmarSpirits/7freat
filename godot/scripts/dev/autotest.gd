@@ -96,6 +96,10 @@ func _run() -> void:
 		await street_shots()
 		get_tree().quit(0)
 		return
+	if "--carmodels" in OS.get_cmdline_user_args():
+		await car_model_shots()
+		get_tree().quit(0)
+		return
 	if "--truckmodel" in OS.get_cmdline_user_args():
 		await truck_model_shots()
 		get_tree().quit(0)
@@ -134,6 +138,7 @@ func _run() -> void:
 		get_tree().quit(failed)
 		return
 	await test_tools()
+	await test_traffic_cars()
 	await test_truck()
 	await test_aramco()
 	await test_daynight()
@@ -570,6 +575,41 @@ func street_shots() -> void:
 			await shot("%s_%s" % [v[0], tm[1]])
 	main.cam.free_cam = null
 
+## Line-up of every traffic car kind (moving-car nodes) on an open road, front/rear 3/4 and close-ups,
+## then a parked car from a villa gate (merged into the block batch) and live traffic.
+func car_model_shots() -> void:
+	main.hud.hud_layer.visible = false
+	await clear_traffic(Vector3(-102, 0, -160), 90.0)
+	P.place_at(Vector3(-90.0, 0.2, -140.0), 0.0)
+	var root := Node3D.new()
+	main.add_child(root)
+	var x0 := -110.0
+	for i in CarModel.KINDS.size():
+		var car := CarModel.make(Color(["#2b4a7a", "#8c1c1c", "#d9d9d9", "#1b1b1b", "#f4f4f4", "#c9b28a"][i]), CarModel.KINDS[i])
+		root.add_child(car)
+		car.global_position = Vector3(x0 + i * 3.2, 0.02, -160.0 + (i % 2) * 0.6)
+	Game.S.clock = 12 * 60 + 30
+	await wait(1.0)
+	var c := Vector3(x0 + 8.0, 0, -160.0)
+	for v in [["cm01_front", Vector3(-2.0, 2.6, 10.0), Vector3(0, 0.8, 0)], ["cm02_rear", Vector3(2.0, 2.6, -10.0), Vector3(0, 0.8, 0)],
+			["cm03_near_front", Vector3(-9.0, 1.4, 5.0), Vector3(-6.0, 0.8, 0)], ["cm04_near_rear", Vector3(9.0, 1.4, -5.0), Vector3(6.0, 0.8, 0)],
+			["cm05_wheel", Vector3(-9.4, 0.55, 3.0), Vector3(-6.9, 0.35, 1.4)]]:
+		main.cam.free_cam = [c + v[1], c + v[2]]
+		await wait(0.5)
+		await shot(v[0])
+	root.queue_free()
+	# a villa gate with a parked car (static batch)
+	var W = main.world
+	var best := Vector3.ZERO
+	for n in W.get_children():
+		if n is MeshInstance3D and n.mesh and n.mesh.get_surface_count() > 0 and n.mesh.surface_get_material(0) == CarModel.mats().paint:
+			best = n.get_aabb().get_center() + n.global_position
+			break
+	print("[CARS] parked batch near ", best)
+	# live traffic from a street corner
+	main.cam.free_cam = null
+	await shot("cm06_traffic")
+
 ## Turntable of the player's truck on an open road: 3/4 front and rear, side, front, rear, wheel
 ## close-up, cab interior through the side window, roof; then night with lights and beacons on.
 func truck_model_shots() -> void:
@@ -760,6 +800,42 @@ func clear_traffic(center: Vector3, r: float) -> int:
 			n += 1
 	await frames(2)
 	return n
+
+## Traffic cars are modelled vehicles of several kinds; wheels roll while driving; brake lights
+## come on when a car is held up.
+func test_traffic_cars() -> void:
+	var tr = main.world.traffic
+	var kinds := {}
+	var rot0 := []
+	for c in tr.cars:
+		kinds[c.node.get_meta("wheels").size()] = true
+		rot0.append(c.node.get_meta("wheels")[0].rotation.x)
+	var n_kinds := 0
+	for c in tr.cars:
+		for k in CarModel.KINDS:
+			if CarModel.kind_meshes(k).meshes.values().has(c.node.get_child(1).mesh):
+				kinds[k] = true
+	for k in CarModel.KINDS:
+		if kinds.has(k):
+			n_kinds += 1
+	check("Traffic has varied vehicle types", n_kinds >= 5, "%d of %d kinds" % [n_kinds, CarModel.KINDS.size()])
+	await wait(3.0)
+	var rolled := 0
+	for i in tr.cars.size():
+		if absf(tr.cars[i].node.get_meta("wheels")[0].rotation.x - rot0[i]) > 0.5:
+			rolled += 1
+	check("Traffic car wheels roll as they drive", rolled >= 10, "%d of %d cars" % [rolled, tr.cars.size()])
+	# hold one car with an obstacle just ahead of it and watch its brake lights
+	var c: Dictionary = tr.cars[0]
+	var node: Node3D = c.node
+	var fwd := node.global_basis.z
+	var obs := [{"x": node.global_position.x + fwd.x * 5.0, "z": node.global_position.z + fwd.z * 5.0, "ahead": 11.0, "w": 3.0}]
+	var lit := false
+	for f in 20:
+		tr.update(1.0 / 60.0, obs, Game.S.clock, 0.0)
+		if node.get_meta("tail").emission_energy_multiplier > 3.0:
+			lit = true
+	check("Traffic brake lights come on when held up", lit, "v=%.1f" % c.v)
 
 func test_truck() -> void:
 	log_("--- truck")

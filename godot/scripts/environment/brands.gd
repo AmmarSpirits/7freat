@@ -865,7 +865,7 @@ class DriveThru:
 		if tr == null:
 			return
 		var cols := ["#f4f4f4", "#1b1b1b", "#c9b28a", "#6b6f73", "#2b4a7a", "#e8e4da", "#8c1c1c"]
-		var kinds := ["suv", "sedan", "pickup", "suv"]
+		var kinds := ["suv", "sedan", "pickup", "hatch", "suv", "van"]
 		var n: int = served + cars.size()
 		var node: AnimatableBody3D = tr._car_model(Color(cols[(n * 3 + int(side * 2)) % cols.size()]), kinds[n % kinds.size()])
 		add_child(node)
@@ -886,6 +886,10 @@ class DriveThru:
 		var d := ahead - behind
 		if d.length() > 0.01:
 			node.rotation.y = atan2(d.x, d.z)
+		CarModel.spin_wheels(node, c.s - c.get("ps", c.s))
+		var tl: StandardMaterial3D = node.get_meta("tail")
+		tl.emission_energy_multiplier = 4.0 if c.v < 1.5 else 0.5   # brake lights in the queue
+		c.ps = c.s
 
 	func _visible(p: Vector3) -> bool:
 		var cam := get_viewport().get_camera_3d()
