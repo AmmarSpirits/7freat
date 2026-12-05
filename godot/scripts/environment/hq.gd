@@ -893,7 +893,6 @@ func _gallery() -> void:
 	Furniture.sofa(BI, M, wp(-1.6, y, -3.2), 0.0, 2.4, Color("#2f6b55"))
 	Furniture.coffee_table(BI, M, wp(-1.6, y, -2.1), 0.0, 1.1, 0.55)
 	coll(-2.8, -3.65, -0.4, -2.75, y, y + 0.8)
-	Furniture.palm_pot(BI, M, wp(5.3, y, -0.3))
 	Furniture.plant(BI, M, wp(-5.4, y, -10.3), 1.0)
 	Furniture.water_cooler(BI, M, wp(0.5, y, -10.6), 0.0)
 	wsign(-6.0 + 0.09, y + 2.85, -0.5, PI / 2, "← مكتب المهندس · قاعة الاجتماعات · الاستراحة", "Engineer's office · Meeting room · Lounge", 2.0)
