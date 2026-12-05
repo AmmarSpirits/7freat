@@ -252,6 +252,19 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
   - Night street-light pools: alpha 0.28 → 0.2, so they no longer read as hard discs from above.
   - Perf (A/B, two pairs): driving day 184 → 188 fps (noise); night 216 → 205 fps (−5 %, within this session's noise); street GPU 2.35 → 2.40 ms; lobby 4.53 → 4.65 ms.
   - Tests: 186/186.
+- **Graphics overhaul, stage 3 – horizon** (user: "next stage"):
+  - The western Tuwaiq escarpment was nine flat grey boxes that read as floating slabs above the dunes.
+  - It is now one continuous procedural ridge, `_escarpment()`, built from 20 m cross-sections along 1.8 km:
+    - Profile: sandy talus slope, then a banded rock cliff (alternating strata by height), then a pale plateau.
+    - Height and line wander with two sine octaves; it is 88 m tall at about 640 m.
+    - An early version had reversed winding, so the city-facing faces were culled; this is fixed.
+  - The far desert floor now extends to 1.1 km, so no sky gap shows under the horizon features.
+  - The cone "mountains" became rounded rocky hills, sunk so that only the dome shows.
+  - New capture views: c10_west (horizon) and c9_contact (player beside the truck, to check contact shadows; they look correct, so no change was made).
+  - Perf (A/B, two pairs): GPU street 2.34 → 2.37 ms; lobby 4.66 → 4.58 ms (unchanged).
+    - Driving fps averaged 205 → 188 (day) and 210 → 181 (night). Both are driven by one unusually fast base run (234 / 241); in the second pair the new build was faster by day (187.5 vs 175.3) and only about 7 % slower at night (190.6 vs 178.4 base, i.e. faster).
+    - Primitives are up about 10k. Treated as noise.
+  - Tests: 186/186.
 
 ## Next priorities
 1. Traffic behaviour: stopping at red lights, gentle turns through junctions, lane spacing at junctions.

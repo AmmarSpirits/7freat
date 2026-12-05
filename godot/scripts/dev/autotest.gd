@@ -522,6 +522,8 @@ func look_shots() -> void:
 	var T0 := Vector3(W.R[1] + 3.5, 0.02, W.R[2] - 30.0)
 	main.truck.place(T0, 0.0)
 	var city := [
+		["c10_west", Vector3(-150.0, 25.0, 0.0), Vector3(-700.0, 30.0, -40.0)],
+		["c9_contact", T0 + Vector3(-3.2, 1.0, 4.2), T0 + Vector3(-1.4, 0.5, 1.0)],
 		["c1_residential", Vector3(W.R[0] + 9.0, 1.7, W.R[2] - 4.0), Vector3(W.R[0] + 6.0, 2.0, W.R[3] - 6.0)],
 		["c2_shops", Vector3(W.R[3] - 6.0, 1.7, W.R[2] - 8.5), Vector3(W.R[4], 2.5, W.R[2] - 9.5)],
 		["c3_dining", Vector3(-36.0, 1.7, -98.0), Vector3(-90.0, 2.0, -96.5)],
@@ -535,6 +537,10 @@ func look_shots() -> void:
 		Game.S.clock = tm[0]
 		await wait(1.0)
 		for v in city:
+			if v[0] == "c9_contact":
+				P.place_at(T0 + Vector3(-1.8, 0.05, 2.2), 0.4)
+			elif v[0] == "c1_residential":
+				P.place_at(Vector3(-60.0, 0.2, -60.0), 0.0)
 			main.cam.free_cam = [v[1], v[2]]
 			await wait(0.5)
 			await shot("%s_%s" % [v[0], tm[1]])

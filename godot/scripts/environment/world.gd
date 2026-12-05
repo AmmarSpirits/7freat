@@ -1199,14 +1199,21 @@ func _outskirts() -> void:
 		var sz := rnd.rr(10, 26)
 		var bas := Basis(Vector3.UP, rnd.rr(0, 3)).scaled(Vector3(sx, sy, sz))
 		B.add_mesh(U.sphere(1.0, 14, 8), M.dune, Transform3D(bas, Vector3(cos(a) * d, -rnd.rr(2, 5), sin(a) * d)), Color.WHITE, Vector2(6, 3))
-	# the Tuwaiq escarpment on the western horizon: a long flat-topped cliff
-	for i in 9:
-		var z := -700.0 + i * 175
-		B.box(M.plain, Vector3(-760 + rnd.rr(-30, 30), 22, z), Vector3(rnd.rr(160, 240), rnd.rr(50, 70), 190), Color("#b88d60"))
+	# far desert floor out to the horizon features (visual only; the play area ends at 450 m)
+	for q in [[-1100.0, -1100.0, 1100.0, -450.0], [-1100.0, 450.0, 1100.0, 1100.0], [-1100.0, -450.0, -450.0, 450.0], [450.0, -450.0, 1100.0, 450.0]]:
+		B.quad_y(M.sand, q[0], q[1], q[2], q[3], -0.02, Color.WHITE, 6.0)
+	# the Tuwaiq escarpment on the western horizon: one continuous ridge (talus slope, banded cliff,
+	# flat plateau), see _escarpment
+	B.add_mesh(_escarpment(), M.plain, Transform3D.IDENTITY, Color.WHITE, Vector2.ONE, true)
+	# rounded rocky hills further round the horizon
 	for i in 10:
 		var a := rnd.rr(0.6, 5.2)
 		var d := rnd.rr(650, 820)
-		B.add_mesh(_cone(rnd.rr(60, 140), rnd.rr(30, 70), 6), M.plain, Transform3D(Basis(Vector3.UP, rnd.rr(0, 3)), Vector3(cos(a) * d, 10, sin(a) * d)), Color("#b08a63"))
+		var r := rnd.rr(60, 130)
+		var hh := rnd.rr(40, 75)
+		var bas := Basis(Vector3.UP, rnd.rr(0, 3)).scaled(Vector3(r, hh, r * rnd.rr(0.6, 1.0)))
+		# sunk well below the ground line so only the upper dome shows (no floating rounded underside)
+		B.add_mesh(U.sphere(1.0, 16, 8), M.plain, Transform3D(bas, Vector3(cos(a) * d, -hh * 0.55, sin(a) * d)), Color("#a8835e"))
 	B.build(self, false, "Outskirts")
 	# billboards on the approach road
 	var pm := U.mat(Color("#777777"), 0.5, 0.5)
@@ -1216,6 +1223,46 @@ func _outskirts() -> void:
 		U.mesh_node(U.cyl(0.3, 0.3, 6, 8), pm, p + Vector3(0, 3, 0), self)
 		sign_board(p + Vector3(0, 8, 0), 0.0, 14, 4.6, bb[1], bb[2], bb[3], Color.WHITE, true, null, true)
 		add_cyl(p.x, p.z, 0.35, 6)
+
+## The escarpment west of the city: cross-sections every 20 m along z, each a profile in x from the
+## desert floor up a talus slope, a near-vertical banded cliff and back across the plateau. Height and
+## position wander with two sine octaves; vertex colours give sandy talus, layered rock and a pale top.
+func _escarpment() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var sections := []
+	var z := -900.0
+	while z <= 900.0:
+		var w := sin(z * 0.004) * 40.0 + sin(z * 0.013 + 1.3) * 14.0
+		var h := 88.0 + sin(z * 0.006 + 0.4) * 16.0 + sin(z * 0.021) * 6.0
+		var x0 := -640.0 + w             # foot of the talus
+		var pts := [Vector2(x0 + 30.0, -2.0), Vector2(x0, 0.0), Vector2(x0 - 34.0, h * 0.38), Vector2(x0 - 41.0, h * 0.7),
+			Vector2(x0 - 44.0, h), Vector2(x0 - 300.0, h + 4.0)]
+		sections.append([z, pts])
+		z += 20.0
+	var cols := [Color("#c9a77b"), Color("#c3a074"), Color("#b38a60"), Color("#9c7350"), Color("#d2b58c"), Color("#d8bd94")]
+	for i in sections.size() - 1:
+		var a: Array = sections[i]
+		var b: Array = sections[i + 1]
+		for k in a[1].size() - 1:
+			var p00 := Vector3(a[1][k].x, a[1][k].y, a[0])
+			var p01 := Vector3(a[1][k + 1].x, a[1][k + 1].y, a[0])
+			var p10 := Vector3(b[1][k].x, b[1][k].y, b[0])
+			var p11 := Vector3(b[1][k + 1].x, b[1][k + 1].y, b[0])
+			var n := (p01 - p00).cross(p10 - p00).normalized()
+			if n.x < 0:
+				n = -n
+			for t in [[p00, p11, p01], [p00, p10, p11]]:   # front faces towards the city (+x)
+				for v in t:
+					# rock strata on the cliff band: alternate lighter / darker layers by height
+					var c: Color = cols[k]
+					if k == 3 or k == 2:
+						c = c.darkened(0.12 * (0.5 + 0.5 * sin(v.y * 0.9)))
+					st.set_color(c)
+					st.set_normal(n)
+					st.add_vertex(v)
+	st.generate_normals()
+	return st.commit()
 
 # ------------------------------------------------------------------ queries
 func ground_height(x: float, z: float) -> float:
