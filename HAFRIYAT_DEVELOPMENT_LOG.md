@@ -13,6 +13,7 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
 - `--streetshots --dtonly --shots=DIR`: GPU aerial, top-down and lane views of the Herfy and Kudu drive-thrus (day and night). `--dttrace` logs each drive-thru car's state during the restaurant test.
 - `--streetshots --vergeonly --shots=DIR`: GPU views of the ring-road verge (north, east, NE corner, approach-road gap).
 - `--looks --shots=DIR`: the fixed visual comparison set (5 city views × morning / noon / golden hour / night, plus lobby, open office and engineer's office). Use it before and after every visual change.
+- `--truckmodel --shots=DIR`: GPU turntable of the player's truck (front/rear 3/4, side, front, rear, wheel, cab, top; night with lights).
 - `--noqueue` starts without the Al Baik customers (perf A/B).
 - Always close a running HAFRIYAT.exe before measuring performance (it shares the GPU and roughly halves the numbers).
 - Characters: `scenes/dev/rig_test.tscn -- --out=DIR --only=a,b` (pose close-ups); sculpt with `tools/sculpt_characters.py`, bake with `tools/bake_characters.gd`.
@@ -131,11 +132,33 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
   - Perf, A/B against stage 1 (two runs each):
     - Driving 270 → 263 fps. Street GPU on High 2.25 → 2.34 ms. Lobby unchanged.
     - Triangles while driving went *down* 1.07M → 0.98M (the old fronds were boxes). Draw calls +120 (two new materials per city chunk).
+- **Vehicle overhaul, part 1 – the player's municipal truck** (user brief: professional vehicle overhaul):
+  - Problem: the truck was about 40 plain boxes (square wheel openings, a coin-shaped wheel, flat lights), each its own draw call.
+  - `TruckModel` (scripts/vehicle/truck_model.gd):
+    - Bodywork: cab and hood, and both bed sides, are extruded side profiles with chamfered edges and curved wheel-arch cut-outs (`TruckModel.extrude` / `arch`). Separate tinted-glass greenhouse with painted roof and A/B/C pillars.
+    - Body details: door seams, handles, body-colour mirrors, black arch flares, lower cladding, side steps, mud flaps, wipers, antenna.
+    - Front: grille with chrome bars and a green emblem, plastic bumper, skid plate, headlight housings with chrome reflectors, DRL strips, fog lights.
+    - Rear: tailgate with handle, red/yellow reflective chevrons, steel step bumper with tow ball.
+    - Bed and equipment: bedliner, rails and stake pockets; an aluminium cross-bed toolbox; headache rack; roof LED light bar on feet.
+    - Interior: dash, steering wheel, console, front seats with headrests, rear bench.
+    - Wheels: rounded tyres (tread cylinder plus torus shoulders), dark barrel, 6-spoke alloy, chrome hub, lug nuts, brake drum.
+    - Batching: everything static is merged per material by MeshBatch (body, lights and light bar), and each wheel is one batch.
+  - Livery: green band and yellow retro-reflective stripe; "أمانة منطقة الرياض / RIYADH REGION MUNICIPALITY" on the doors (Reem Kufi); "صيانة الطرق والحفريات / ROAD MAINTENANCE · 940" on the bed; unit number on the rail.
+  - Plates: front and rear Saudi-format plates (٧٠٠٧ ط س ر over 7007 R S T). Glyphs are rendered at 68 px and scaled down so they stay sharp.
+  - Lights:
+    - Tail cluster: red tail/brake over amber indicator over white reverse; third brake light; front indicators and side repeaters.
+    - New behaviour: reverse lights while reversing; indicators blink on the steering side below 30 km/h, with a soft click; hazards while parked at a work site.
+  - Fixed during GPU inspection:
+    - The A-pillars were rotated the wrong way and stuck out over the hood.
+    - The rim dish matched the spokes, so they disappeared.
+    - The glass was so transparent the cab looked open.
+    - The plate rows overlapped and were blurry.
+  - Perf (A/B, two runs each): driving 264 → 259 fps (noise), draw calls −35, triangles +70k including shadow passes. Handling, collision and cargo positions unchanged (all 183 checks pass).
 
 ## Next priorities
-1. Visual stage 3: building facades (window depth, frames, roof parapets and rooftop units, material variation).
-2. Visual stage 4: characters (faces: the receptionist's red open mouth; hands; clothing materials), then the truck.
-3. Roads: asphalt wear and patches, manholes and drain grates, kerb detail.
+1. Vehicle overhaul part 2: traffic and parked cars (sedan, SUV, pickup, van, taxi, delivery) built with the same extrusion approach; Saudi plates; brake lights; wheel spin.
+2. Traffic behaviour: smooth acceleration and braking, stopping at red lights, gentle turns.
+3. Seated driver visible in the cab; door animation on enter and exit.
 
 ## Known issues
 - Shaded areas take a strong blue tint from sky ambient (city-wide lighting choice).

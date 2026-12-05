@@ -36,6 +36,9 @@ var cargo: Node3D
 var heads := []
 var head_mat: StandardMaterial3D
 var tail_mat: StandardMaterial3D
+var rev_mat: StandardMaterial3D
+var ind_mats: Array = []
+var _ind_t := 0.0
 var beacon_mats := []
 var beacon_light: OmniLight3D
 var _thr := 0.0
@@ -59,63 +62,21 @@ func _bx(w: float, h: float, d: float, m: Material, x: float, y: float, z: float
 	return U.mesh_node(U.box(w, h, d), m, Vector3(x, y, z), p if p else body)
 
 func _build_model() -> void:
-	body = Node3D.new()
-	body.name = "Body"
-	add_child(body)
-	var white := U.mat(Color("#f6f6f2"), 0.25, 0.15)
-	white.clearcoat_enabled = true
-	white.clearcoat = 0.6
-	var glass := U.mat(Color("#1a2630"), 0.05, 0.6)
-	var dark := U.mat(Color("#2a2c2f"), 0.6)
-	var green := U.mat(Color("#0f7a4a"), 0.4)
-	var yellow := U.mat(Color("#f2b01e"), 0.4)
-	var chrome := U.mat(Color("#cfd4d8"), 0.15, 0.9)
-	_bx(2.0, 0.35, 5.3, dark, 0, 0.55, 0)
-	_bx(2.1, 0.95, 2.1, white, 0, 1.22, 0.95)
-	_bx(2.08, 0.55, 1.35, white, 0, 0.98, 2.35)
-	_bx(2.0, 0.12, 1.25, white, 0, 1.28, 2.33).rotation.x = -0.06
-	_bx(2.14, 0.24, 0.35, dark, 0, 0.75, 3.02)
-	_bx(1.5, 0.3, 0.06, chrome, 0, 1.0, 3.04)
-	var ws := _bx(1.9, 0.66, 0.06, glass, 0, 1.58, 1.98)
-	ws.rotation.x = -0.38
-	_bx(2.12, 0.48, 1.45, glass, 0, 1.47, 0.85)
-	_bx(2.14, 0.08, 2.1, white, 0, 1.74, 0.95)
-	_bx(1.6, 0.42, 0.06, glass, 0, 1.46, -0.12)
-	for s in [-1, 1]:
-		_bx(0.22, 0.14, 0.06, dark, s * 1.16, 1.5, 1.85)  # mirrors
-		_bx(0.04, 0.5, 2.0, green, s * 1.065, 0.98, 0.9)    # door stripe
-		_bx(0.04, 0.1, 5.0, yellow, s * 1.07, 0.7, 0.2)
-	# bed
-	_bx(2.1, 0.1, 2.8, dark, 0, 0.8, -1.5)
-	_bx(0.08, 0.55, 2.8, white, 1.03, 1.05, -1.5)
-	_bx(0.08, 0.55, 2.8, white, -1.03, 1.05, -1.5)
-	_bx(0.09, 0.14, 2.8, green, 1.04, 1.25, -1.5)
-	_bx(0.09, 0.14, 2.8, green, -1.04, 1.25, -1.5)
-	_bx(2.1, 0.55, 0.08, white, 0, 1.05, -2.9)
-	_bx(2.1, 0.1, 0.1, green, 0, 1.34, -2.9)
-	# headache rack + light bar
-	_bx(2.0, 0.08, 0.08, dark, 0, 1.97, -0.15)
-	_bx(0.08, 0.9, 0.08, dark, 0.95, 1.52, -0.15)
-	_bx(0.08, 0.9, 0.08, dark, -0.95, 1.52, -0.15)
-	_bx(1.9, 0.05, 0.3, dark, 0, 1.79, 0.6)
-	for i in 4:
-		var m := U.emissive(Color("#ffa21a"), 0.0)
-		m.albedo_color = Color("#553300")
-		beacon_mats.append(m)
-		_bx(0.38, 0.14, 0.24, m, -0.66 + i * 0.44, 1.86, 0.6)
+	var parts: Dictionary = TruckModel.new().build(self)
+	body = parts.body
+	wheels = parts.wheels
+	head_mat = parts.head_mat
+	tail_mat = parts.tail_mat
+	rev_mat = parts.rev_mat
+	ind_mats = parts.ind_mats
+	beacon_mats = parts.beacon_mats
 	beacon_light = OmniLight3D.new()
 	beacon_light.light_color = Color("#ffa21a")
 	beacon_light.omni_range = 9
 	beacon_light.light_energy = 0
-	beacon_light.position = Vector3(0, 2.2, 0.6)
+	beacon_light.position = Vector3(0, 2.3, 0.6)
 	body.add_child(beacon_light)
-	# lights
-	head_mat = U.emissive(Color("#fffbe8"), 0.0)
-	tail_mat = U.emissive(Color("#ff2020"), 0.3)
-	tail_mat.albedo_color = Color("#661010")
 	for s in [-1, 1]:
-		_bx(0.42, 0.18, 0.05, head_mat, s * 0.72, 1.08, 3.03)
-		_bx(0.18, 0.3, 0.05, tail_mat, s * 0.92, 1.0, -2.95)
 		var sp := SpotLight3D.new()
 		sp.light_color = Color("#fff4dc")
 		sp.spot_range = 60
@@ -123,52 +84,42 @@ func _build_model() -> void:
 		sp.spot_attenuation = 1.0
 		sp.light_energy = 0
 		sp.shadow_enabled = s < 0
-		sp.position = Vector3(s * 0.7, 1.1, 3.1)
+		sp.position = Vector3(s * 0.72, 1.08, 3.15)
 		sp.rotation = Vector3(-0.08, PI, 0)
 		body.add_child(sp)
 		heads.append(sp)
-	# livery: Arabic + English municipal text on doors and bed sides
+	# livery: Arabic + English municipal identification on the doors, service text on the bed sides
 	var font: Font = load("res://assets/fonts/IBMPlexSansArabic-Bold.ttf")
+	var kufi: Font = load("res://assets/fonts/ReemKufi.ttf")
 	for s in [-1, 1]:
-		for spec in [[0.9, 1.35, "أمانة الرياض", 44, Color("#0f7a4a")], [0.9, 1.12, "RIYADH MUNICIPALITY · ROAD MAINTENANCE", 16, Color("#2a2c2f")], [-1.5, 1.06, "صيانة الطرق · 940", 30, Color.WHITE], [0.9, 0.98, "UNIT 07", 18, Color.WHITE]]:
+		for spec in [[0.95, 1.0, "أمانة منطقة الرياض", 40, Color.WHITE, kufi], [0.95, 0.88, "RIYADH REGION MUNICIPALITY", 15, Color(1, 1, 1, 0.92), font],
+				[-1.55, 1.02, "صيانة الطرق والحفريات", 30, Color.WHITE, font], [-1.55, 0.9, "ROAD MAINTENANCE · 940", 15, Color(1, 1, 1, 0.92), font],
+				[0.0, 1.27, "وحدة ٠٧ · UNIT 07", 14, Color("#1d2023"), font]]:
 			var l := Label3D.new()
-			l.font = font
+			l.font = spec[5]
 			l.text = spec[2]
 			l.font_size = spec[3]
 			l.pixel_size = 0.004
 			l.modulate = spec[4]
 			l.outline_size = 0
 			l.alpha_cut = Label3D.ALPHA_CUT_DISCARD
-			l.position = Vector3(s * 1.092, spec[1], spec[0])
+			l.position = Vector3(s * (TruckModel.W + 0.012), spec[1], spec[0])
 			l.rotation.y = s * PI / 2
 			body.add_child(l)
-	var plate := Label3D.new()
-	plate.font = font
-	plate.text = "ح ف ر  7007"
-	plate.font_size = 40
-	plate.pixel_size = 0.0035
-	plate.modulate = Color.BLACK
-	plate.alpha_cut = Label3D.ALPHA_CUT_DISCARD
-	plate.position = Vector3(0, 0.78, -2.98)
-	plate.rotation.y = PI
-	body.add_child(plate)
-	_bx(0.5, 0.13, 0.02, U.mat(Color.WHITE, 0.4), 0, 0.78, -2.965)
-	# wheels
-	var tire := U.cyl(0.42, 0.42, 0.32, 20)
-	var hub := U.cyl(0.24, 0.24, 0.34, 10)
-	var tm := U.mat(Color("#161616"), 0.9)
-	var hm := U.mat(Color("#b8bcc0"), 0.25, 0.8)
-	for w in [[0.98, 1.95, true], [-0.98, 1.95, true], [0.98, -1.75, false], [-0.98, -1.75, false]]:
-		var sg := Node3D.new()
-		sg.position = Vector3(w[0], 0.42, w[1])
-		add_child(sg)
-		var spin := Node3D.new()
-		sg.add_child(spin)
-		var t := U.mesh_node(tire, tm, Vector3.ZERO, spin)
-		t.rotation.z = PI / 2
-		var h := U.mesh_node(hub, hm, Vector3.ZERO, spin)
-		h.rotation.z = PI / 2
-		wheels.append({"steer": sg, "spin": spin, "front": w[2]})
+	# Saudi plates (numbers left, letters right; Arabic over Latin): front and rear
+	for pl in [[Vector3(0, 0.64, 3.21), 0.0], [Vector3(0, 0.75, -3.142), PI]]:
+		# rows are ~4 cm tall on the 13 cm plate
+		for row in [["٧٠٠٧   ط س ر", 0.028, 68], ["7007   R S T", -0.03, 56]]:
+			var t := Label3D.new()
+			t.font = font
+			t.text = row[0]
+			t.font_size = row[2]
+			t.pixel_size = 0.0007   # large glyphs scaled down: sharp at close range
+			t.modulate = Color("#111111")
+			t.alpha_cut = Label3D.ALPHA_CUT_DISCARD
+			t.position = pl[0] + Vector3(0, row[1], 0)
+			t.rotation.y = pl[1]
+			body.add_child(t)
 	cargo = Node3D.new()
 	cargo.name = "Cargo"
 	body.add_child(cargo)
@@ -399,6 +350,23 @@ func update(dt: float) -> void:
 		h.spot_range = 90.0 if int(S.upg.lights) > 0 else 60.0
 	head_mat.emission_energy_multiplier = 3.0 if on else 0.0
 	tail_mat.emission_energy_multiplier = 4.0 if (brk > 0 and v > 0.2) else (1.5 if on else 0.2)
+	rev_mat.emission_energy_multiplier = 3.0 if v < -0.2 else 0.0
+	# indicators: follow the steering input at town speeds; hazards while parked at a work site
+	var hazard := parked_at_site and not occupied
+	var want_l := hazard or (occupied and st_in > 0.3 and absf(v) < 8.5)
+	var want_r := hazard or (occupied and st_in < -0.3 and absf(v) < 8.5)
+	if want_l or want_r:
+		var was := fmod(_ind_t, 0.7) < 0.35
+		_ind_t += dt
+		var lit := fmod(_ind_t, 0.7) < 0.35
+		if lit != was and occupied:
+			Sfx.play("click", global_position + Vector3(0, 1, 0), 0.12)
+		ind_mats[0].emission_energy_multiplier = 3.5 if (lit and want_r) else 0.0
+		ind_mats[1].emission_energy_multiplier = 3.5 if (lit and want_l) else 0.0
+	else:
+		_ind_t = 0.0
+		ind_mats[0].emission_energy_multiplier = 0.0
+		ind_mats[1].emission_energy_multiplier = 0.0
 	var bk := beacon and (occupied or parked_at_site)
 	var any := false
 	for i in beacon_mats.size():

@@ -96,6 +96,10 @@ func _run() -> void:
 		await street_shots()
 		get_tree().quit(0)
 		return
+	if "--truckmodel" in OS.get_cmdline_user_args():
+		await truck_model_shots()
+		get_tree().quit(0)
+		return
 	if "--truckshots" in OS.get_cmdline_user_args():
 		await truck_shots()
 		get_tree().quit(0)
@@ -563,6 +567,32 @@ func street_shots() -> void:
 		for v in views:
 			main.cam.free_cam = [v[1], v[2]]
 			await wait(0.4)
+			await shot("%s_%s" % [v[0], tm[1]])
+	main.cam.free_cam = null
+
+## Turntable of the player's truck on an open road: 3/4 front and rear, side, front, rear, wheel
+## close-up, cab interior through the side window, roof; then night with lights and beacons on.
+func truck_model_shots() -> void:
+	T = main.truck
+	main.hud.hud_layer.visible = false
+	await clear_traffic(Vector3(-102, 0, -160), 90.0)
+	T.place(Vector3(-102.0, 0.02, -160.0), 0.0)
+	T.beacon = true
+	T.parked_at_site = true
+	P.place_at(Vector3(-96.0, 0.2, -150.0), 0.0)
+	var c := T.global_position
+	var views := [["tm01_front34", Vector3(5.5, 1.9, 6.5), Vector3(0, 1.0, 0.3)], ["tm02_rear34", Vector3(-5.5, 2.2, -7.0), Vector3(0, 1.0, -0.6)],
+		["tm03_side", Vector3(-8.5, 1.3, 0.2), Vector3(0, 1.0, 0.2)], ["tm04_front", Vector3(0.0, 1.2, 7.0), Vector3(0, 1.0, 2.0)],
+		["tm05_rear", Vector3(0.0, 1.5, -7.5), Vector3(0, 1.0, -2.0)], ["tm06_wheel", Vector3(-2.4, 0.6, 2.9), Vector3(-1.0, 0.42, 1.95)],
+		["tm07_cab", Vector3(-2.2, 1.75, 0.9), Vector3(0.3, 1.25, 1.2)], ["tm08_top", Vector3(4.0, 6.5, -1.0), Vector3(0, 1.0, 0.0)]]
+	for tm in [[12 * 60 + 30, "day"], [21 * 60, "night"]]:
+		Game.S.clock = tm[0]
+		await wait(1.0)
+		for v in views:
+			if tm[1] == "night" and not (v[0] in ["tm01_front34", "tm02_rear34"]):
+				continue
+			main.cam.free_cam = [c + v[1], c + v[2]]
+			await wait(0.5)
 			await shot("%s_%s" % [v[0], tm[1]])
 	main.cam.free_cam = null
 
