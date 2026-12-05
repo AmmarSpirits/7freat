@@ -265,6 +265,14 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
     - Driving fps averaged 205 → 188 (day) and 210 → 181 (night). Both are driven by one unusually fast base run (234 / 241); in the second pair the new build was faster both by day (187.5 vs 175.3) and at night (190.6 vs 178.4).
     - Primitives are up about 10k. Treated as noise.
   - Tests: 186/186.
+- **Graphics overhaul, stage 4 – storefronts and signage at night** (user: "next stage"):
+  - Close-ups (`--envshots --brands`, day and night) showed two problems: the roadside pylon signs went dark after sunset (Kudu's was a black square), and the restaurant shells were bare boxes.
+  - Pylon signs: now internally lit cabinets. The faces glow in the brand colour at night, the accent strip glows on both faces, and metal top and bottom caps were added.
+  - Fascias: Albaik's and Herfy's white name boards and Kudu's orange top band are now backlit at night.
+  - `_body`: a granite kick plinth runs along the solid back and side walls.
+  - New `_roof_kit`: two condenser units with fan grilles on plinths, a refrigerant duct and a kitchen extract stack with a cowl, on the kitchen section of Albaik, Herfy (on the mansard deck), Kudu and Maestro.
+  - Perf (A/B, two pairs): GPU street 2.39 → 2.38 ms; lobby 4.55 → 4.59 ms (unchanged). Driving fps landed higher this time (day 172 → 228, night 187 → 226), which is noise.
+  - Tests: 186/186.
 
 ## Next priorities
 1. Traffic behaviour: stopping at red lights, gentle turns through junctions, lane spacing at junctions.

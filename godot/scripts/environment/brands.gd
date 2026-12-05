@@ -346,8 +346,12 @@ static func _pylon(W, B: MeshBatch, F: Dictionary, x: float, h: float, bg: Color
 	_bx(B, F, W.M.stone, p + Vector3(0, 0.5, 0), Vector3(1.8, 1.0, 0.9), Color("#d8cbb4"))
 	_bx(B, F, W.M.plain, p + Vector3(0, h / 2 + 0.5, 0), Vector3(0.35, h, 0.35), Color("#5a6066"))
 	var sp := p + Vector3(0, h + 0.2, 0)
-	_bx(B, F, W.M.plain, sp, Vector3(3.0, 2.4, 0.5), bg)
-	_bx(B, F, W.M.plain, sp + Vector3(0, -1.05, 0.26), Vector3(3.0, 0.22, 0.02), accent)
+	# internally lit sign cabinet: the faces glow in the brand colour after dark
+	_bx(B, F, _glow(W, bg, 0.9), sp, Vector3(3.0, 2.4, 0.5), Color.WHITE)
+	_bx(B, F, W.M.metal, sp + Vector3(0, 1.24, 0), Vector3(3.08, 0.08, 0.58), Color("#3c4146"))
+	_bx(B, F, W.M.metal, sp + Vector3(0, -1.24, 0), Vector3(3.08, 0.08, 0.58), Color("#3c4146"))
+	for zz in [0.26, -0.26]:
+		_bx(B, F, _glow(W, accent, 1.2), sp + Vector3(0, -1.05, zz), Vector3(3.0, 0.22, 0.02), Color.WHITE)
 	for face in [0.0, PI]:
 		var zz := 0.26 if face == 0.0 else -0.26
 		_tx(W, F, ar, sp + Vector3(0, 0.35, zz), 0.85, fg, ar_font if ar_font else W.font_kufi, 2.7, face)
@@ -389,7 +393,25 @@ static func _body(W, B: MeshBatch, F: Dictionary, hw: float, z0: float, z1: floa
 	for sx in [-1, 1]:
 		_bx(B, F, W.M.facade, Vector3(sx * (hw - 0.15), y + h / 2, (zb + z1) / 2), Vector3(0.3, h, D), col)
 	_bx(B, F, W.M.facade, Vector3(0, y + 3.05 + (h - 3.05) / 2, (zb + z1) / 2), Vector3(hw * 2, h - 3.05, D), col)
+	# granite kick plinth around the solid walls (back and sides), proud of the render
+	var gr := Color("#7d766c")
+	_bx(B, F, W.M.stone, Vector3(0, y + 0.18, z0), Vector3(hw * 2 + 0.08, 0.36, 0.08), gr)
+	for sx in [-1, 1]:
+		_bx(B, F, W.M.stone, Vector3(sx * (hw + 0.0), y + 0.18, (z0 + z1) / 2), Vector3(0.08, 0.36, z1 - z0), gr)
 	return zb
+
+## Rooftop plant on the kitchen section: condenser units with fan grilles, a kitchen extract stack
+## and a refrigerant duct run; `top` = roof surface height.
+static func _roof_kit(W, B: MeshBatch, F: Dictionary, hw: float, z0: float, zb: float, top: float) -> void:
+	var cz := (z0 + zb) / 2
+	for k in 2:
+		var x := -hw * 0.45 + k * 1.7
+		_bx(B, F, W.M.metal, Vector3(x, top + 0.45, cz), Vector3(1.4, 0.9, 1.0), Color("#c9ccc8"))
+		_cy(B, F, W.M.plain, Vector3(x, top + 0.91, cz), 0.38, 0.03, Color("#2b2e31"), 14)
+		_bx(B, F, W.M.metal, Vector3(x, top + 0.06, cz), Vector3(1.5, 0.12, 1.1), Color("#6e7378"))
+	_bx(B, F, W.M.metal, Vector3(-hw * 0.45 + 0.85, top + 0.12, cz - 0.7), Vector3(2.6, 0.2, 0.2), Color("#9aa0a5"))
+	_cy(B, F, W.M.metal, Vector3(hw * 0.55, top + 0.8, cz), 0.25, 1.6, Color("#b9bec2"), 10)
+	_cy(B, F, W.M.metal, Vector3(hw * 0.55, top + 1.68, cz), 0.4, 0.12, Color("#8d9296"), 10)
 
 ## Interior seen through the glass. S: floor, wall, counter, accent, menu (board colour), menu_fg, seat,
 ## heads ([ar, en] per menu board).
@@ -517,7 +539,7 @@ static func albaik(W, B: MeshBatch, F: Dictionary) -> void:
 		_bx(B, F, W.M.plain, Vector3(0, y + h - 0.35 - k * 0.42, (z0 + z1) / 2), Vector3(15.06, 0.2, z1 - z0 + 0.06), red)
 	_bx(B, F, W.M.plain, Vector3(0, y + h + 0.15, (z0 + z1) / 2), Vector3(15.4, 0.3, z1 - z0 + 0.4), Color("#ffffff"))
 	# raised fascia box over the entrance with the name
-	_bx(B, F, W.M.plain, Vector3(0, y + h + 0.9, z1 - 0.4), Vector3(8.0, 1.8, 0.9), Color("#ffffff"))
+	_bx(B, F, _glow(W, Color("#ffffff"), 0.7), Vector3(0, y + h + 0.9, z1 - 0.4), Vector3(8.0, 1.8, 0.9), Color.WHITE)
 	_bx(B, F, W.M.plain, Vector3(0, y + h + 0.05, z1 + 0.06), Vector3(8.0, 0.12, 0.02), red)
 	_tx(W, F, "البيك", Vector3(-1.9, y + h + 0.95, z1 + 0.07), 1.25, red, W.font_kufi, 3.4)
 	_tx(W, F, "ALBAIK", Vector3(2.0, y + h + 0.9, z1 + 0.07), 0.85, red, W.font_ar, 3.6)
@@ -527,6 +549,7 @@ static func albaik(W, B: MeshBatch, F: Dictionary) -> void:
 	_bx(B, F, W.M.plain, Vector3(0, y + 3.3, z1 + 1.1), Vector3(15.0, 0.14, 2.2), Color("#ffffff"))   # entrance canopy
 	_bx(B, F, W.M.plain, Vector3(0, y + 3.2, z1 + 2.2), Vector3(15.0, 0.12, 0.04), red)
 	_queue(W, B, F, -2.0, z1 + 0.9, 2, red)
+	_roof_kit(W, B, F, 7.5, z0, zb, y + h + 0.3)
 	_coll(W, F, -7.5, z0, 7.5, z1, y + h + 1.8)
 	var q := CustomerQueue.new()
 	q.name = "AlbaikQueue"
@@ -555,11 +578,12 @@ static func herfy(W, B: MeshBatch, F: Dictionary) -> void:
 		var bas := Basis(Vector3.UP, s[3]) * Basis(Vector3.RIGHT, -0.5)
 		_bx(B, F, W.M.plain, Vector3(s[0], y + h + 0.6, s[1]), Vector3(s[2], 1.5, 0.12), Color("#a30d24"), bas)
 	_bx(B, F, W.M.plain, Vector3(0, y + h + 1.2, (z0 + z1) / 2), Vector3(hw * 2 - 0.6, 0.15, z1 - z0 - 0.8), Color("#8c0b20"))
-	_bx(B, F, W.M.plain, Vector3(0, y + h + 0.95, z1 + 0.55), Vector3(7.5, 1.6, 0.3), Color("#ffffff"))
+	_bx(B, F, _glow(W, Color("#ffffff"), 0.7), Vector3(0, y + h + 0.95, z1 + 0.55), Vector3(7.5, 1.6, 0.3), Color.WHITE)
 	_tx(W, F, "هرفي", Vector3(-1.7, y + h + 1.0, z1 + 0.72), 1.1, red, W.font_kufi, 3.2)
 	_tx(W, F, "HERFY", Vector3(1.9, y + h + 0.95, z1 + 0.72), 0.8, red, W.font_ar, 3.2)
 	_front(W, B, F, z1, -hw + 0.4, hw - 0.4, 0.0, red, Color("#fff1dd"))
 	_bx(B, F, W.M.plain, Vector3(0, y + 0.35, z1 + 0.05), Vector3(hw * 2, 0.7, 0.1), red)
+	_roof_kit(W, B, F, hw - 1.0, z0 + 1.0, zb, y + h + 1.275)
 	_coll(W, F, -hw, z0, hw, z1, y + h + 1.5)
 	var side := -1.0 if dx > 0.5 else 1.0
 	_drive_thru(W, B, F, side, hw, red, Color("#ffc20e"), z0, z1, dx)
@@ -583,12 +607,13 @@ static func kudu(W, B: MeshBatch, F: Dictionary) -> void:
 		_bx(B, F, W.M.plain, Vector3(sx * (hw - 0.15), y + 0.5, (zb + z1) / 2), Vector3(0.32, 1.0, z1 - zb), brown)
 	_interior(W, B, F, -hw + 0.3, hw - 0.3, zb, z1, {"floor": Color("#6b4a32"), "wall": Color("#f1e4d2"), "counter": Color("#4a2a16"), "accent": orange, "menu": Color("#2b1a10"), "menu_fg": Color("#ffb066"), "seat": orange,
 		"heads": [["الساندويتشات", "Sandwiches"], ["الفطور", "Breakfast"], ["المشروبات", "Drinks"]]})
-	_bx(B, F, W.M.plain, Vector3(0, y + h + 0.6, (z0 + z1) / 2), Vector3(hw * 2 + 0.3, 1.2, z1 - z0 + 0.3), orange)
+	_bx(B, F, _glow(W, orange, 0.55), Vector3(0, y + h + 0.6, (z0 + z1) / 2), Vector3(hw * 2 + 0.3, 1.2, z1 - z0 + 0.3), Color.WHITE)
 	for k in 14:
 		_bx(B, F, W.M.plain, Vector3(-hw + 0.45 + k * (hw * 2 - 0.9) / 13.0, y + h / 2 + 0.5, z1 + 0.25), Vector3(0.12, h - 0.4, 0.45), orange)
 	_tx(W, F, "كودو", Vector3(-2.2, y + h + 0.62, z1 + 0.17), 1.15, Color.WHITE, W.font_kufi, 3.0)
 	_tx(W, F, "KUDU", Vector3(2.2, y + h + 0.6, z1 + 0.17), 0.85, Color.WHITE, W.font_ar, 3.0)
 	_front(W, B, F, z1, -hw + 0.3, hw - 0.3, 2.5, brown, Color("#ffe6c4"))
+	_roof_kit(W, B, F, hw, z0, zb, y + h + 1.2)
 	_coll(W, F, -hw, z0, hw, z1 + 0.5, y + h + 1.3)
 	# terrace with parasols in front of the shop (on the apron, clear of the bays)
 	for k in 3:
@@ -627,6 +652,7 @@ static func maestro(W, B: MeshBatch, F: Dictionary) -> void:
 		var c := red if k % 2 == 0 else Color("#ffffff")
 		_bx(B, F, W.M.plain, Vector3(-hw + 0.5 + k * 1.0, y + 2.95, z1 + 0.75), Vector3(1.0, 0.06, 1.5), c, Basis(Vector3.RIGHT, -0.3))
 	_front(W, B, F, z1, -hw + 0.3, hw - 0.3, -2.8, black, Color("#ffe9d2"))
+	_roof_kit(W, B, F, hw, z0, zb, y + h)
 	_coll(W, F, -hw, z0, hw, z1 + 0.3, y + h + 0.3)
 	# delivery scooters with red top boxes, parked beside the shop
 	var sx := hw + 1.2 if dx <= 0.5 else -hw - 1.2
