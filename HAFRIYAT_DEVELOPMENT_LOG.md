@@ -189,6 +189,12 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
   - Right-hand band carries "السعودية" and K / S / A.
   - The truck now uses the same atlas (its own row: ٧٠٠٧ ر س ط / 7007 RST) instead of two Label3D rows.
   - Verified on GPU, front and rear of the truck and on traffic cars.
+- **Truck rear chevrons** (user report: the red/yellow stripes on the tailgate looked wrong):
+  - Problem: eight loose tilted bars poked past the tailgate edges, overlapped the tail lights and formed no pattern.
+  - Fix: `TruckModel.chevron_panel` builds two rectangular yellow retro-reflective panels either side of the plate, with 45° red stripes clipped exactly to each panel (Geometry2D.intersect_polygons).
+  - The stripes rise towards the centre, so together they form an upward-pointing chevron, as on municipal work vehicles.
+  - The rear step bumper is now black textured, not steel that reflected the sky as navy.
+  - Verified on GPU, day and night.
 
 ## Next priorities
 1. Traffic behaviour: stopping at red lights, gentle turns through junctions, lane spacing at junctions.

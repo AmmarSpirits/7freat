@@ -118,6 +118,43 @@ static func arch(cz: float, cy: float, r: float, y_cut: float, steps := 10) -> P
 		out.append(Vector2(cz + cos(a) * r, cy + sin(a) * r))
 	return out
 
+## A rectangular chevron panel on a rear face (facing -z) at depth z: background sheet `bg` from
+## x = xa (inner edge, towards the centre) to xb (outer edge), y0..y1, with 45° stripes in `fg` that
+## rise towards the inner edge. Stripes are clipped to the panel, so nothing pokes out.
+static func chevron_panel(B: MeshBatch, bg: Material, fg: Material, xa: float, xb: float, y0: float, y1: float, z: float) -> void:
+	var lo := minf(xa, xb)
+	var hi := maxf(xa, xb)
+	var rect := PackedVector2Array([Vector2(lo, y0), Vector2(hi, y0), Vector2(hi, y1), Vector2(lo, y1)])
+	_flat_poly(B, bg, rect, z)
+	var h := y1 - y0
+	var dir := signf(xa - xb)       # stripes lean towards the inner edge as they rise
+	var w := 0.075                  # stripe width (horizontal)
+	var period := 0.15
+	var c := lo - h - period
+	while c < hi + h:
+		var stripe := PackedVector2Array([Vector2(c, y0), Vector2(c + w, y0), Vector2(c + w + dir * h, y1), Vector2(c + dir * h, y1)])
+		for piece in Geometry2D.intersect_polygons(stripe, rect):
+			_flat_poly(B, fg, piece, z - 0.002)
+		c += period
+
+## flat polygon in the x/y plane at depth z, visible from both sides (tiny: a few triangles)
+static func _flat_poly(B: MeshBatch, mat: Material, poly: PackedVector2Array, z: float) -> void:
+	var tri := Geometry2D.triangulate_polygon(poly)
+	if tri.is_empty():
+		return
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for facing in [-1.0, 1.0]:
+		for t in range(0, tri.size(), 3):
+			var idx := [tri[t], tri[t + 1], tri[t + 2]]
+			if facing > 0:
+				idx.reverse()
+			for k in idx:
+				st.set_normal(Vector3(0, 0, facing))
+				st.set_uv(poly[k])
+				st.add_vertex(Vector3(poly[k].x, poly[k].y, z))
+	B.add_mesh(st.commit(), mat, Transform3D.IDENTITY, Color.WHITE)
+
 static func rbox(w: float, h: float, d: float, r: float) -> Mesh:
 	return Furniture.rbox(w, h, d, r)
 
@@ -236,13 +273,13 @@ func build(T: Node3D) -> Dictionary:
 	B.box(P.paint, Vector3(0, 0.97, -0.17), Vector3(2.0, 0.82, 0.06), white)
 	B.add_mesh(rbox(2.02, 0.8, 0.07, 0.02), P.paint, Transform3D(Basis.IDENTITY, Vector3(0, 0.98, -2.93)), white)
 	B.add_mesh(rbox(0.3, 0.07, 0.04, 0.015), P.trim, Transform3D(Basis.IDENTITY, Vector3(0, 1.22, -2.975)), white)
-	for i in 8:
-		var cx := -0.98 + i * 0.28
-		var stripe: Material = P.reflect_red if i % 2 == 0 else P.reflect_yellow
-		B.add_mesh(U.box(0.13, 0.3, 0.006), stripe, Transform3D(Basis(Vector3.FORWARD, 0.6), Vector3(cx + 0.14, 0.78, -2.97)), white)
+	# rear chevron panels either side of the plate: yellow retro-reflective sheet with red stripes
+	# clipped to the panel, slanting up towards the centre (an upward-pointing chevron)
+	for side in [-1.0, 1.0]:
+		chevron_panel(B, P.reflect_yellow, P.reflect_red, side * 0.3, side * 0.84, 0.6, 0.92, -2.968)
 	# rear bumper with step and tow hitch
-	B.add_mesh(rbox(2.06, 0.18, 0.24, 0.06), P.steel, Transform3D(Basis.IDENTITY, Vector3(0, 0.55, -3.0)), white)
-	B.box(P.steel, Vector3(0, 0.45, -3.1), Vector3(0.12, 0.08, 0.25), white)
+	B.add_mesh(rbox(2.06, 0.18, 0.24, 0.06), P.trim, Transform3D(Basis.IDENTITY, Vector3(0, 0.55, -3.0)), white)   # black step bumper
+	B.box(P.trim, Vector3(0, 0.45, -3.1), Vector3(0.12, 0.08, 0.25), white)
 	B.add_mesh(U.sphere(0.045, 10, 6), P.chrome, Transform3D(Basis.IDENTITY, Vector3(0, 0.52, -3.2)), white)
 	# cross-bed tool box (aluminium tread plate) right behind the cab
 	B.add_mesh(rbox(1.96, 0.42, 0.55, 0.03), P.alloy, Transform3D(Basis.IDENTITY, Vector3(0, BELT + 0.16, -0.48)), white)
