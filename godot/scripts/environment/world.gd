@@ -954,6 +954,7 @@ func _highways() -> void:
 			B.box(M.concrete, Vector3(R[k], 0.45, mid), Vector3(0.5, 0.9, ln), conc)
 			add_box(R[k] - 0.3, a0, R[k] + 0.3, a1, 1)
 	B.build(self, true, "Medians")
+	_ring_verge()
 	var gm := U.mat(Color("#9aa0a4"), 0.4, 0.7)
 	var gantries := [[Vector3(-HALF + 35, 0, R[0]), 0.0, "الدائري الشمالي ← طريق الملك فهد", "Northern Ring Rd → King Fahd Rd"],
 		[Vector3(R[N], 0, -HALF + 105), PI / 2, "الدائري الشرقي ← مطار الملك خالد", "Eastern Ring Rd → King Khalid Airport"],
@@ -985,6 +986,79 @@ func _highways() -> void:
 			inner.rotation.x = PI / 2
 			var l := _label("60", Vector3(x, 2.7, z + 0.035), 0.0, 40, Color.BLACK)
 			l.pixel_size = 0.009
+
+## Outer verge of the ring roads: a kerbed 5 m strip of desert gravel with drought-tolerant shrubs and
+## date palms every 17.5 m, broken where the approach road leaves the city, with palm clusters at
+## the four outer corners.
+var verge_palms := 0
+func _ring_verge() -> void:
+	# one batch per 70 m chunk of each side, so chunks are frustum- and shadow-culled individually
+	var chunks := {}
+	var chunk := func(p: Vector3) -> MeshBatch:
+		var key := "%d_%d" % [int(floor((p.x + 400.0) / 70.0)), int(floor((p.z + 400.0) / 70.0))]
+		if not chunks.has(key):
+			chunks[key] = MeshBatch.new()
+		return chunks[key]
+	var e0 := HALF + RW / 2 + 0.6      # kerb line, just off the asphalt
+	var e1 := e0 + 5.0
+	var em := (e0 + e1) / 2
+	var gap_lo := R[2] - RW / 2 - 3.0   # approach road (north side, x around R[2])
+	var gap_hi := R[2] + RW / 2 + 3.0
+	verge_palms = 0
+	for sd in 4:
+		# along: coordinate along the road; the strip spans [-e1, e1] so the corners join up
+		var pieces := [[-e1, e1]]
+		if sd == 0:
+			pieces = [[-e1, gap_lo], [gap_hi, e1]]
+		var split := []
+		for pc in pieces:
+			var a: float = pc[0]
+			while a < pc[1] - 0.01:
+				var b := minf(pc[1], floor((a + 400.0) / 70.0) * 70.0 - 400.0 + 70.0)
+				split.append([a, b])
+				a = b
+		for pc in split:
+			var a0: float = pc[0]
+			var a1: float = pc[1]
+			var ln := a1 - a0
+			var mid := (a0 + a1) / 2
+			var c := Vector3.ZERO
+			var sz := Vector3.ZERO
+			match sd:
+				0: c = Vector3(mid, 0, -em); sz = Vector3(ln, 0, 5.0)
+				1: c = Vector3(mid, 0, em); sz = Vector3(ln, 0, 5.0)
+				2: c = Vector3(-em, 0, mid); sz = Vector3(5.0, 0, ln)
+				3: c = Vector3(em, 0, mid); sz = Vector3(5.0, 0, ln)
+			var B: MeshBatch = chunk.call(c)
+			B.box(M.plain, c + Vector3(0, 0.05, 0), Vector3(sz.x, 0.1, sz.z), Color("#5f5140"))          # desert gravel
+			for ed in [-1.0, 1.0]:
+				var kp := c + (Vector3(0, 0.09, ed * 2.5) if sd < 2 else Vector3(ed * 2.5, 0.09, 0))
+				B.box(M.concrete, kp, Vector3(sz.x if sd < 2 else 0.25, 0.18, 0.25 if sd < 2 else sz.z), Color("#d6d0c4"))
+			var u := a0 + 4.0
+			var k := 0
+			while u < a1 - 3.0:
+				var p := Vector3(u, 0, -em) if sd == 0 else (Vector3(u, 0, em) if sd == 1 else (Vector3(-em, 0, u) if sd == 2 else Vector3(em, 0, u)))
+				B = chunk.call(p)
+				if k % 2 == 0 and absf(u) < e0 - 2.0:
+					palm(B, p.x, p.z, 0.1)
+					verge_palms += 1
+				else:
+					# shrub clump: low rounded masses in sage / olive greens
+					for j in 3:
+						var off := Vector3(rnd.rr(-1.6, 1.6), 0, rnd.rr(-1.2, 1.2)) if sd < 2 else Vector3(rnd.rr(-1.2, 1.2), 0, rnd.rr(-1.6, 1.6))
+						var r := rnd.rr(0.35, 0.6)
+						B.add_mesh(U.sphere(1.0, 8, 5), M.plain, Transform3D(Basis.IDENTITY.scaled(Vector3(r * 1.3, r * 0.75, r * 1.3)), p + off + Vector3(0, 0.1 + r * 0.3, 0)), [Color("#7d8a4e"), Color("#5f7a3c"), Color("#8f9a6a")][j])
+				u += 8.75
+				k += 1
+	# palm clusters at the four outer corners
+	for cx in [-1.0, 1.0]:
+		for cz in [-1.0, 1.0]:
+			for j in 3:
+				var p := Vector3(cx * (em + [0.0, 1.2, -1.2][j] * 0.0 + [0.0, 1.6, 0.0][j]), 0, cz * (em + [0.0, 0.0, 1.6][j]))
+				palm(chunk.call(p), p.x + cx * 0.6 * j, p.z + cz * 0.6 * j, 0.1)
+				verge_palms += 1
+	for key in chunks:
+		chunks[key].build(self, true, "Verge_" + key)
 
 func _outskirts() -> void:
 	var B := MeshBatch.new()

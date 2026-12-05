@@ -513,6 +513,11 @@ func street_shots() -> void:
 		views.append(["dt_%s_air" % d.name, F.xf * Vector3(0, 24, 6), F.xf * Vector3(0, 0, -13)])
 		views.append(["dt_%s_lane" % d.name, F.xf * Vector3(d.side * 11.3, 2.2, -4.0), F.xf * Vector3(d.lane_x, 1.0, -19.0)])
 		views.append(["dt_%s_top" % d.name, F.xf * Vector3(0, 46, -9.0), F.xf * Vector3(0, 0, -11.0)])
+	if "--vergeonly" in OS.get_cmdline_user_args():
+		views = [["verge_north", Vector3(-60.0, 1.8, -178.0), Vector3(-20.0, 1.5, -186.0)],
+			["verge_corner", Vector3(150.0, 12.0, 150.0), Vector3(186.0, 0.0, 186.0)],
+			["verge_east", Vector3(178.0, 1.8, 40.0), Vector3(186.0, 1.5, 0.0)],
+			["verge_gap", Vector3(-35.0, 14.0, -160.0), Vector3(-35.0, 0.0, -190.0)]]
 	if "--dtonly" in OS.get_cmdline_user_args():
 		views = views.slice(4)
 	P.place_at(Vector3(-60.0, 0.2, -60.0), 0.0)
@@ -799,6 +804,7 @@ func test_aramco() -> void:
 		check("Exactly one %s restaurant" % brand, Brands.placed.count(brand) == 1, "%d" % Brands.placed.count(brand))
 	check("No Shawarmer branch", not ("shawarmer" in Brands.placed))
 	check("Streets are lined with trees", main.world.street_trees > 250, "%d trees" % main.world.street_trees)
+	check("Ring roads have a planted outer verge", main.world.verge_palms > 60, "%d palms" % main.world.verge_palms)
 	var q = main.world.get_node_or_null("AlbaikQueue")
 	check("Customers queue at Al Baik", q != null and q.members.size() >= 5, "%d" % (q.members.size() if q else 0))
 	if q:

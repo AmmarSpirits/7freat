@@ -11,6 +11,7 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
 - `--truckshots --shots=DIR`: GPU filmstrip of the suspension (side view of a hard stop, front view of a left turn).
 - `--streetshots --shots=DIR`: GPU street-level views of the landscaping (residential, shops, dining) by day and night.
 - `--streetshots --dtonly --shots=DIR`: GPU aerial, top-down and lane views of the Herfy and Kudu drive-thrus (day and night). `--dttrace` logs each drive-thru car's state during the restaurant test.
+- `--streetshots --vergeonly --shots=DIR`: GPU views of the ring-road verge (north, east, NE corner, approach-road gap).
 - `--noqueue` starts without the Al Baik customers (perf A/B).
 - Always close a running HAFRIYAT.exe before measuring performance (it shares the GPU and roughly halves the numbers).
 - Characters: `scenes/dev/rig_test.tscn -- --out=DIR --only=a,b` (pose close-ups); sculpt with `tools/sculpt_characters.py`, bake with `tools/bake_characters.gd`.
@@ -92,14 +93,20 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
     - The queue drained because cars that had already left still counted towards the limit. Only waiting cars count now.
   - Autotest (182 checks): lanes exist with cars; cars stop at the menu board and window and are served (3 served in 20 s); no car sample ever inside a building footprint.
   - Perf (GPU exe): driving 290 fps by day and 304 at night (301 / 320 last iteration, within about 5 % run-to-run noise); lobby 221.
+- **Iteration 12 – Ring-road verge planting**:
+  - The ring road's centre is only a 0.5 m concrete barrier, so the planting went on the outer side. `World._ring_verge` adds a kerbed 5 m desert-gravel strip just off the asphalt on all four ring roads: date palms every 17.5 m alternating with clumps of sage and olive shrubs, palm clusters at the four outer corners, and a gap where the northern approach road leaves the city. 91 palms with collision.
+  - Perf lesson: first built into the city-wide "Medians" batch, the verge became one 1.4 km mesh per material that is never culled and goes into every shadow cascade. Driving primitives went 1.02M → 1.46M, lobby 1.78M → 2.21M. It's now 70 m chunks (`Verge_x_z` batches) that cull individually: 1.06M driving, 1.82M lobby. **Rule: never put city-spanning geometry in a single MeshBatch.**
+  - Perf (GPU exe, same session, before → after): driving by day 219 → 209 fps, night 229 → 236, lobby 215 → 217, High-preset lobby GPU 4.10 → 4.09 ms. Within noise. The whole machine measured slower this session than earlier today (219 vs 290 fps for the same commit), so only compare numbers taken in the same session.
+  - The gravel was tuned twice on GPU shots: red (#a5674a / #7a4330) washed out to pink in the desert haze, so it's now a neutral grey-brown (#5f5140).
+  - Autotest: "Ring roads have a planted outer verge" (> 60 palms). 183 checks.
 
 ## Next priorities
-1. More landscaping: ring-road medians, junction planting.
-2. Character model / skinning quality pass (close-up shots of hands, shoulders and elbows in poses).
-3. Drive-thru polish: wheel spin, brake lights at the stops, a car hop or staff hand at the window.
+1. Character model / skinning quality pass (close-up shots of hands, shoulders and elbows in poses).
+2. Drive-thru polish: wheel spin, brake lights at the stops, staff hand at the window.
+3. Junction planting inside the city (corner planters at the traffic-light junctions).
 
 ## Known issues
 - Shaded areas take a strong blue tint from sky ambient (city-wide lighting choice).
 
 ## Latest commit
-- ff0d2c0 (iteration 11, drive-thru cars)
+- (iteration 12 – see git log)
