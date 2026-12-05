@@ -1,5 +1,5 @@
 class_name TruckModel
-## The municipality's road-maintenance pickup (double-cab-style work truck, white with the Riyadh
+## The municipality's road-maintenance pickup (double-cab-style work truck, white with the Al Rimal
 ## municipality green livery). Built in code from extruded side profiles with chamfered edges, so
 ## the silhouette has a sloped hood, raked windscreen, rounded wheel arches and a proper bed.
 ## All static parts of the body are merged by MeshBatch into a handful of meshes (one per material);

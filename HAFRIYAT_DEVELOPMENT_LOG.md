@@ -195,6 +195,12 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
   - The stripes rise towards the centre, so together they form an upward-pointing chevron, as on municipal work vehicles.
   - The rear step bumper is now black textured, not steel that reflected the sky as navy.
   - Verified on GPU, day and night.
+- **City renamed: Riyadh → Al Rimal (الرمال)** (user request: replace the word الرياض with الرمال everywhere):
+  - In-game text: signs, truck livery, HQ signage, dialogue, the director's line, menus and the map title, plus translations (i18n keys and values).
+  - Project files: project and exe descriptions, README and code comments.
+  - Mapping: الرياض → الرمال, Riyadh → Al Rimal, RIYADH → AL RIMAL. "رياضة" (exercise) is untouched.
+  - Earlier entries in this log keep the old name as history.
+  - Verified on GPU: title screen, reception desk, HQ plaza, depot sign, engineer's office map caption, truck doors.
 
 ## Next priorities
 1. Traffic behaviour: stopping at red lights, gentle turns through junctions, lane spacing at junctions.

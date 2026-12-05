@@ -1,5 +1,5 @@
 extends Node3D
-## HAFRIYAT bootstrap + game loop. Builds the Riyadh district, systems, player, truck, camera and UI,
+## HAFRIYAT bootstrap + game loop. Builds the Al Rimal district, systems, player, truck, camera and UI,
 ## then runs gameplay in _physics_process (fixed 60 Hz, interpolated) and camera / sky / HUD per frame.
 ## Contextual "E" interactions (truck door, tailgate storage, depot, ladders, notes) live here.
 
@@ -108,7 +108,7 @@ func start_game(fresh: bool) -> void:
 	player.set_tool("")
 	Game.changed()
 	if int(Game.S.get("intro", 2)) == 0:
-		hud.radio("Dispatch", "Good morning, Engineer, and welcome to Riyadh Municipality. Your first assignment is on your office computer. Walk over to the desk and press E.")
+		hud.radio("Dispatch", "Good morning, Engineer, and welcome to Al Rimal Municipality. Your first assignment is on your office computer. Walk over to the desk and press E.")
 	else:
 		hud.radio("Dispatch", "Morning, Unit 07. You're at headquarters. Your truck is in bay 07 in the car park — check your tablet (Tab) for reports.")
 		if not Game.autotest:

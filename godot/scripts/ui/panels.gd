@@ -216,7 +216,7 @@ static func map_panel(h) -> Control:
 				UIKit.btn("Clear waypoint", func():
 					h.waypoint = null
 					h.render_panel(), "ghost")])])
-	return UIKit.vb([_head(h, "City map · Riyadh", "خريطة الرياض"), _cols(UIKit.vb([mv, legend]), right, 1.6, 1.0)], 10)
+	return UIKit.vb([_head(h, "City map · Al Rimal", "خريطة الرمال"), _cols(UIKit.vb([mv, legend]), right, 1.6, 1.0)], 10)
 
 # ------------------------------------------------------------------ truck storage
 static func load_kit(h) -> void:
@@ -557,7 +557,7 @@ static func title(h) -> Control:
 	var logo := UIKit.raw("حفريات", 96, Color.WHITE, true)
 	logo.add_theme_font_override("font", load("res://assets/fonts/ReemKufi.ttf"))
 	var sub := UIKit.raw("HAFRIYAT", 34, UIKit.SAND, true)
-	var tag := UIKit.para("Municipal engineering in Riyadh. Fix the city. Don't dig after Maghrib.", 18, Color(1, 1, 1, 0.85))
+	var tag := UIKit.para("Municipal engineering in Al Rimal. Fix the city. Don't dig after Maghrib.", 18, Color(1, 1, 1, 0.85))
 	tag.custom_minimum_size = Vector2(520, 0)
 	var btns := UIKit.vb([], 10)
 	var has_save: bool = Game.main.saved_career

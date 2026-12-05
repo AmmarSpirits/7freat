@@ -1,12 +1,12 @@
 class_name HQ
 extends Node3D
-## Riyadh Municipality headquarters ("الأمانة") — the game's starting point.
+## Al Rimal Municipality headquarters ("الأمانة") — the game's starting point.
 ## A modern two-storey government office (sand-stone cladding, glass curtain wall, vertical sun fins,
 ## an entrance portal with the الأمانة sign and a canopy) with a COMPLETE interior you can walk:
 ##   Ground floor: double-height lobby with reception, waiting lounge, information screens, glass lift,
 ##                 grand staircase, security office, restrooms, the open-plan service office and the
 ##                 manager's glass office.
-##   First floor : gallery over the atrium, the engineer's office (your desk + computer, Riyadh map,
+##   First floor : gallery over the atrium, the engineer's office (your desk + computer, Al Rimal map,
 ##                 plans, equipment), meeting room, staff lounge with kitchenette, planning department
 ##                 and the director's office.
 ## Outside: plaza with palms, flags and the monument sign, bollards, a car park with the maintenance
@@ -525,7 +525,7 @@ func _shell() -> void:
 	big.pixel_size = 0.0055
 	_fit(big, 13.0)
 	W.sign_labels.append(big)
-	var sub: Label3D = W._label("أمانة منطقة الرياض · RIYADH REGION MUNICIPALITY", wp(0, F2 + 1.08, HZ + 1.63), 0.0, 64, Color("#3a3f44"), Color(0, 0, 0, 0), self)
+	var sub: Label3D = W._label("أمانة منطقة الرمال · AL RIMAL REGION MUNICIPALITY", wp(0, F2 + 1.08, HZ + 1.63), 0.0, 64, Color("#3a3f44"), Color(0, 0, 0, 0), self)
 	sub.pixel_size = 0.0055
 	_fit(sub, 13.5)
 	# canopy
@@ -584,7 +584,7 @@ func _lobby() -> void:
 		BI.add_mesh(Furniture.rbox(0.78, 0.05, 0.66, 0.02), M.stone_top, Transform3D(Basis(Vector3.UP, ry), rc + Vector3(px, 1.1, pz - 0.05)), Color("#2f3a35"))
 		BI.add_mesh(Furniture.rbox(0.7, 0.07, 0.52, 0.02), M.wood, Transform3D(Basis(Vector3.UP, ry), rc + Vector3(px * 0.92, 0.76, pz * 0.92 - 0.35)), Color("#d9d2c3"))
 	BI.box(M.plain, rc + Vector3(0, 0.6, 0.27), Vector3(1.6, 0.5, 0.02), Color("#0f7a4a"))
-	var lg: Label3D = W._label("أمانة منطقة الرياض", rc + Vector3(0, 0.66, 0.29), 0.0, 48, Color.WHITE, Color(0, 0, 0, 0), self)
+	var lg: Label3D = W._label("أمانة منطقة الرمال", rc + Vector3(0, 0.66, 0.29), 0.0, 48, Color.WHITE, Color(0, 0, 0, 0), self)
 	lg.pixel_size = 0.0045
 	_fit(lg, 1.5)
 	var lg2: Label3D = W._label("RECEPTION · الاستقبال", rc + Vector3(0, 0.5, 0.29), 0.0, 30, Color(1, 1, 1, 0.85), Color(0, 0, 0, 0), self)
@@ -611,7 +611,7 @@ func _lobby() -> void:
 	# information screens on the back wall of the atrium + queue display
 	var sx := wp(-2.2, y + 3.0, -HZ + 0.3)
 	Furniture.screen_tv(BI, M, sx, 0.0, 2.6, 1.45, M.info)
-	var t1: Label3D = W._label("مرحباً بكم في أمانة منطقة الرياض", sx + Vector3(0, 0.38, 0.05), 0.0, 64, Color.WHITE, Color(0, 0, 0, 0), self)
+	var t1: Label3D = W._label("مرحباً بكم في أمانة منطقة الرمال", sx + Vector3(0, 0.38, 0.05), 0.0, 64, Color.WHITE, Color(0, 0, 0, 0), self)
 	t1.pixel_size = 0.0034
 	_fit(t1, 2.4)
 	var t2: Label3D = W._label("بلّغ عن الحفر والتسربات عبر تطبيق بلدي أو 940", sx + Vector3(0, 0.05, 0.05), 0.0, 44, Color("#bdf5d6"), Color(0, 0, 0, 0), self)
@@ -805,7 +805,7 @@ func _engineer_office() -> void:
 	Furniture.guest_chair(BI, M, wp(-15.0, y, 6.2), 0.0)
 	Furniture.guest_chair(BI, M, wp(-14.0, y, 6.2), 0.0)
 	Furniture.poster(BI, M, M.map, wp(-HX + 0.2, y + 1.75, 5.5), PI / 2, 2.2, 2.2)
-	var cap: Label3D = W._label("خريطة الرياض · مواقع البلاغات", wp(-HX + 0.21, y + 3.0, 5.5), PI / 2, 40, Color("#14201b"), Color(0, 0, 0, 0), self)
+	var cap: Label3D = W._label("خريطة الرمال · مواقع البلاغات", wp(-HX + 0.21, y + 3.0, 5.5), PI / 2, 40, Color("#14201b"), Color(0, 0, 0, 0), self)
 	cap.pixel_size = 0.004
 	_fit(cap, 2.1)
 	Furniture.poster(BI, M, M.plan, wp(-14.65, y + 1.7, 1.0 + 0.09), 0.0, 1.5, 1.05, Color("#e8e4dc"))   # between the door and the second plan
@@ -1074,7 +1074,7 @@ func _site() -> void:
 	var m1: Label3D = W._label("الأمانة", ms + Vector3(0.3, 1.15, 0.42), 0.0, 120, Color("#0f7a4a"), Color(0, 0, 0, 0), self, W.font_kufi)
 	m1.pixel_size = 0.0055
 	_fit(m1, 5.4)
-	var m2: Label3D = W._label("أمانة منطقة الرياض · Riyadh Region Municipality", ms + Vector3(0.3, 0.45, 0.42), 0.0, 48, Color("#3a3f44"), Color(0, 0, 0, 0), self)
+	var m2: Label3D = W._label("أمانة منطقة الرمال · Al Rimal Region Municipality", ms + Vector3(0.3, 0.45, 0.42), 0.0, 48, Color("#3a3f44"), Color(0, 0, 0, 0), self)
 	m2.pixel_size = 0.0052
 	_fit(m2, 6.2)
 	W.sign_labels.append(m1)
@@ -1164,7 +1164,7 @@ func _pickup(p: Vector3, ry: float, municipal: bool) -> void:
 	for w in [Vector3(-0.9, 0.38, 1.6), Vector3(0.9, 0.38, 1.6), Vector3(-0.9, 0.38, -1.6), Vector3(0.9, 0.38, -1.6)]:
 		BX.add_mesh(Furniture.cyl(0.38, 0.38, 0.26, 14), M.plain, Transform3D(b * Basis(Vector3.FORWARD, PI / 2), p + b * w), Color("#151515"))
 	for s in [-1, 1]:
-		var l: Label3D = W._label("أمانة الرياض", p + b * Vector3(s * 0.99, 1.05, 0.6), ry + s * PI / 2, 34, Color("#0f7a4a"), Color(0, 0, 0, 0), self)
+		var l: Label3D = W._label("أمانة الرمال", p + b * Vector3(s * 0.99, 1.05, 0.6), ry + s * PI / 2, 34, Color("#0f7a4a"), Color(0, 0, 0, 0), self)
 		l.pixel_size = 0.006
 	W.add_box(p.x - 1.05, p.z - 2.65, p.x + 1.05, p.z + 2.65, p.y + 1.9)
 
@@ -1214,7 +1214,7 @@ func _people() -> void:
 	npc.call("clerk_shemagh", "desk", wp(8.2, y1, 3.12), PI, "Planning engineer", ["We're redesigning the drainage on Olaya Street. Don't dig there without asking us."])
 	npc.call("receptionist", "desk", wp(14.4, y1, 7.52), PI, "GIS analyst", ["Every report you close updates the city map. Good data, good decisions."])
 	npc.call("officer_woman", "desk", wp(11.3, y1, 7.52), PI, "Projects officer", ["The Al-Ward Tower site has been abandoned for years. Strange noises at night, they say."])
-	var t1: OfficeNPC = npc.call("manager", "talk", wp(-15.0, y1, -4.1), PI / 2, "Director", ["Welcome to the team, Engineer. Riyadh is counting on you."])
+	var t1: OfficeNPC = npc.call("manager", "talk", wp(-15.0, y1, -4.1), PI / 2, "Director", ["Welcome to the team, Engineer. Al Rimal is counting on you."])
 	var t2: OfficeNPC = npc.call("worker", "talk", wp(-13.6, y1, -4.1), -PI / 2, "Site supervisor", ["Shoring first, then digging. Always."])
 	t1.partner = t2
 	t2.partner = t1
@@ -1422,7 +1422,7 @@ func _decor() -> void:
 		BI.box(M.wood, wp(xs, y0 + 2.1, -HZ + 0.2), Vector3(0.09, 4.0, 0.05), slat)
 		xs += 0.18
 	BI.box(M.metal, wp(-2.0, y0 + 4.12, -HZ + 0.22), Vector3(7.7, 0.06, 0.08), Color("#2b2f33"))
-	var lg: Label3D = W._label("أمانة منطقة الرياض", wp(-2.2, y0 + 1.25, -HZ + 0.25), 0.0, 90, Color("#f3e7cf"), Color(0, 0, 0, 0), self, W.font_kufi)
+	var lg: Label3D = W._label("أمانة منطقة الرمال", wp(-2.2, y0 + 1.25, -HZ + 0.25), 0.0, 90, Color("#f3e7cf"), Color(0, 0, 0, 0), self, W.font_kufi)
 	lg.pixel_size = 0.005
 	_fit(lg, 4.0)
 	for e in [[-5.6, -HZ + 0.6, 5.6, -HZ + 0.85], [-5.6, 10.15, 5.6, 10.4], [-5.6, -HZ + 0.6, -5.35, 10.4], [5.35, -HZ + 0.6, 5.6, 10.4]]:

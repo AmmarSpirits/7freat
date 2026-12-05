@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HAFRIYAT texture generator: tileable surface textures (+ normal maps) for the Riyadh city.
+"""HAFRIYAT texture generator: tileable surface textures (+ normal maps) for the Al Rimal city.
 usage: python3 tools/gen_textures.py <out dir>
 """
 import os
@@ -88,7 +88,7 @@ def main():
     speckle(a, 9000, [hexc('#222327'), hexc('#36373b'), hexc('#1d1e21')], 1, 3)
     save(out, 'patch', a, nz, 2)
 
-    # interlocking concrete pavers (very common on Riyadh sidewalks)
+    # interlocking concrete pavers (very common on Al Rimal sidewalks)
     n = 256
     a = np.zeros((n, n, 3)) + hexc('#cbbfa9')
     hm = np.zeros((n, n))

@@ -10,7 +10,7 @@ The game is in Arabic by default, with a right-to-left layout. To switch to Engl
 
 ## Godot 4 edition (`godot/`)
 
-The game has also been rebuilt as a native Godot 4 project set in modern-day Riyadh. It runs as a desktop app, with no browser needed. The web version above is unchanged.
+The game has also been rebuilt as a native Godot 4 project set in modern-day Al Rimal. It runs as a desktop app, with no browser needed. The web version above is unchanged.
 
 - **Play:** run `godot/build/windows/HAFRIYAT.exe`, or use the `HAFRIYAT` shortcut on the Desktop. It is a single self-contained file (about 140 MB). Your career saves to `%APPDATA%\Godot\app_userdata\HAFRIYAT حفريات\career.json`.
 - **Edit:** open `godot/project.godot` in Godot 4.7 (Project Manager → Import). Main scene: `scenes/main.tscn`.
@@ -26,7 +26,7 @@ The game has also been rebuilt as a native Godot 4 project set in modern-day Riy
 - **Municipality headquarters (الأمانة):** every shift starts at your desk inside a two-storey government building next to the depot. All of it can be walked through.
   - Lobby: reception desk and receptionist, waiting lounge, information screens, direction signs.
   - Ground floor: customer-service office with the manager's glass office, security office, restrooms.
-  - First floor: engineer's office (your computer, Riyadh map, plans, equipment), meeting room, staff lounge, planning department, director's office.
+  - First floor: engineer's office (your computer, Al Rimal map, plans, equipment), meeting room, staff lounge, planning department, director's office.
   - Automatic sliding entrance doors and swing doors, a glass lift, and a grand staircase. All have collision.
   - About 20 staff and visitors who work at desks, talk, walk the corridors and stairs, and answer when you press E.
   - Outside: a car park with the maintenance truck in bay 07 and municipal pickups, palms, flags, a monument sign, bollards, and a guarded vehicle gate whose barrier lifts for you.
@@ -39,8 +39,8 @@ The game has also been rebuilt as a native Godot 4 project set in modern-day Riy
   - 13 work actions: dig, pickaxe swing, jackhammer, measure, place, compactor, rake, wrench, hands, weld, climb, talk, drive.
   - One-shots: enter/exit vehicle, interact, hurt, land.
   - Flashlight aim and head look use a SkeletonModifier3D.
-- **Maintenance truck:** Riyadh Municipality livery with Arabic text, arcade handling (weight transfer, handbrake slides), headlights, beacon, engine audio, and cargo visible in the bed. You enter and exit at the driver door; the tailgate opens storage.
-- **Riyadh district:**
+- **Maintenance truck:** Al Rimal Municipality livery with Arabic text, arcade handling (weight transfer, handbrake slides), headlights, beacon, engine audio, and cargo visible in the bed. You enter and exit at the driver door; the tailgate opens storage.
+- **Al Rimal district:**
   - Ring roads with gantries; King Fahd Rd, Olaya St, Al-Takhassusi St and more.
   - Najdi villas, glass towers, a sky-bridge landmark tower, a mosque, shops with Arabic signage, a park and a construction site.
   - Traffic with working traffic lights, and the Tuwaiq escarpment on the horizon.

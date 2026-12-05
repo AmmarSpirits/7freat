@@ -1,6 +1,6 @@
 class_name World
 extends Node3D
-## Modern-day Riyadh district: a 5×5 grid of blocks between ring roads, with residential villas,
+## Modern-day Al Rimal district: a 5×5 grid of blocks between ring roads, with residential villas,
 ## glass office towers, shop strips, a mosque, a park, the municipality depot, a construction site and
 ## two abandoned excavation lots. Builds visuals (batched), static collision, and answers spatial queries.
 
@@ -579,7 +579,7 @@ func _build_block(b: Dictionary) -> void:
 			var water := U.mesh_node(U.cyl(2.7, 2.7, 0.1, 24), U.mat(Color("#3f9fc0"), 0.05, 0.1), Vector3(cx, 0.92, cz), self, false)
 			water.name = "Fountain"
 			add_cyl(cx, cz, 3.4, 1)
-			# walking track ring (popular in Riyadh parks)
+			# walking track ring (popular in Al Rimal parks)
 			B.add_mesh(_ring_mesh(15, 17, 40), M.plain, Transform3D(Basis.IDENTITY, Vector3(cx, 0.165, cz)), Color("#b0553a"))
 		"depot":
 			_depot(B, cx, cz)
@@ -741,7 +741,7 @@ func _landmark_tower(B: MeshBatch, cx: float, cz: float) -> void:
 	B.box(M.glass, Vector3(cx, 7, cz), Vector3(30, 14, 30), Color("#e8f0f4"), 0.0, Vector2(6, 4))
 	B.box(M.stone, Vector3(cx, 14.4, cz), Vector3(31, 0.8, 31), Color("#e8dcc4"))
 	add_box(cx - 15, cz - 15, cx + 15, cz + 15, h)
-	sign_board(Vector3(cx, 17.5, cz + 15.4), 0.0, 12, 3.0, "مركز الرياض المالي", "RIYADH FINANCIAL CENTER", Color("#0d2b3e"), Color("#e9f2f7"))
+	sign_board(Vector3(cx, 17.5, cz + 15.4), 0.0, 12, 3.0, "مركز الرمال المالي", "AL RIMAL FINANCIAL CENTER", Color("#0d2b3e"), Color("#e9f2f7"))
 	# aviation light
 	var red := U.emissive(Color("#ff2a1a"), 4.0)
 	U.mesh_node(U.sphere(0.6), red, Vector3(cx, h * 0.82 + 2.2, cz), self, false)
@@ -802,7 +802,7 @@ func _depot(B: MeshBatch, cx: float, cz: float) -> void:
 		B.add_mesh(U.cyl(0.35, 0.35, 6, 12), M.plain, Transform3D(Basis(Vector3.FORWARD, PI / 2), Vector3(cx + 2, 0.5 + (i % 2) * 0.6, cz + 20 + (i - 2) * 0.72)), Color("#2a6fb5"))
 	add_box(cx - 1, cz + 18, cx + 5, cz + 22, 1.5)
 	_lot_wall(B, cx - 27, cz - 27, cx + 27, cz + 27, Color("#0f7a4a"), "e", 9)
-	sign_board(Vector3(bx, 6.4, bz + 7.15), 0.0, 14, 3.2, "أمانة الرياض · مستودع الصيانة", "RIYADH MUNICIPALITY · MAINTENANCE DEPOT", Color("#0f7a4a"))
+	sign_board(Vector3(bx, 6.4, bz + 7.15), 0.0, 14, 3.2, "أمانة الرمال · مستودع الصيانة", "AL RIMAL MUNICIPALITY · MAINTENANCE DEPOT", Color("#0f7a4a"))
 	depot_building = Vector3(bx, 0, bz)
 
 func _hoarding(B: MeshBatch, cx: float, cz: float, h: float, gate: String, broken: bool) -> void:
@@ -1069,7 +1069,7 @@ func _outskirts() -> void:
 	B.build(self, false, "Outskirts")
 	# billboards on the approach road
 	var pm := U.mat(Color("#777777"), 0.5, 0.5)
-	for bb in [[Vector3(R[2] + 14, 0, -HALF - 30), "مترو الرياض · الآن في الخدمة", "RIYADH METRO · NOW OPEN", Color("#0a4a7a")],
+	for bb in [[Vector3(R[2] + 14, 0, -HALF - 30), "مترو الرمال · الآن في الخدمة", "AL RIMAL METRO · NOW OPEN", Color("#0a4a7a")],
 			[Vector3(R[2] - 14, 0, -HALF - 90), "بلّغ عن تلف الطرق · اتصل 940", "REPORT ROAD DAMAGE · DIAL 940", Color("#0f7a4a")]]:
 		var p: Vector3 = bb[0]
 		U.mesh_node(U.cyl(0.3, 0.3, 6, 8), pm, p + Vector3(0, 3, 0), self)

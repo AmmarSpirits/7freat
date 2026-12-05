@@ -1,6 +1,6 @@
 class_name Truck
 extends CharacterBody3D
-## Riyadh Municipality maintenance pickup (Unit 07): model, arcade driving physics with weight transfer
+## Al Rimal Municipality maintenance pickup (Unit 07): model, arcade driving physics with weight transfer
 ## and handbrake slides, collisions, headlights / beacon, engine audio, and the cargo shown in the bed.
 
 var yaw := PI
@@ -92,7 +92,7 @@ func _build_model() -> void:
 	var font: Font = load("res://assets/fonts/IBMPlexSansArabic-Bold.ttf")
 	var kufi: Font = load("res://assets/fonts/ReemKufi.ttf")
 	for s in [-1, 1]:
-		for spec in [[0.95, 1.0, "أمانة منطقة الرياض", 40, Color.WHITE, kufi], [0.95, 0.88, "RIYADH REGION MUNICIPALITY", 15, Color(1, 1, 1, 0.92), font],
+		for spec in [[0.95, 1.0, "أمانة منطقة الرمال", 40, Color.WHITE, kufi], [0.95, 0.88, "AL RIMAL REGION MUNICIPALITY", 15, Color(1, 1, 1, 0.92), font],
 				[-1.55, 1.02, "صيانة الطرق والحفريات", 30, Color.WHITE, font], [-1.55, 0.9, "ROAD MAINTENANCE · 940", 15, Color(1, 1, 1, 0.92), font],
 				[0.0, 1.27, "وحدة ٠٧ · UNIT 07", 14, Color("#1d2023"), font]]:
 			var l := Label3D.new()

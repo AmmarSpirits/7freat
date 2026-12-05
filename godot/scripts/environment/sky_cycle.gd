@@ -1,6 +1,6 @@
 class_name SkyCycle
 extends Node
-## Day/night cycle for Riyadh: sun path (rises east ~06:00, sets west ~18:00), sky gradient keys
+## Day/night cycle for Al Rimal: sun path (rises east ~06:00, sets west ~18:00), sky gradient keys
 ## (dawn / noon / golden hour / Maghrib / night), moon & stars, fog, ambient light, emissive windows,
 ## and a pool of real street-lamp lights placed at the lamps nearest the camera after dark.
 ## "dread" (monster missions) darkens the sky, thickens fog and drains the colour.
@@ -104,7 +104,7 @@ func update(minute: float, focus: Vector3, dread: float, dt: float) -> float:
 	var top := Color(a[1]).lerp(Color(b[1]), t) * dk
 	var hor := Color(a[2]).lerp(Color(b[2]), t).lerp(Color("#1a1412"), dread * 0.75)
 	var sc := Color(a[3]).lerp(Color(b[3]), t)
-	# sun path: east (+x) at 06:00, overhead at noon, west at 18:00, tilted south (Riyadh ~24.7°N)
+	# sun path: east (+x) at 06:00, overhead at noon, west at 18:00, tilted south (Al Rimal ~24.7°N)
 	var ang := ((m - 360.0) / 720.0) * PI
 	var sd := Vector3(cos(ang), sin(ang), 0.42).normalized()
 	var is_night := sd.y < 0.02

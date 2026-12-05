@@ -10,10 +10,10 @@ var AR: Dictionary = {}
 
 const SETTINGS := "user://settings.cfg"
 
-## Strings that are new in the Godot edition, or changed for the Riyadh setting.
+## Strings that are new in the Godot edition, or changed for the Al Rimal setting.
 const EXTRA := {
 	# city & places
-	"Riyadh": "الرياض",
+	"Al Rimal": "الرمال",
 	"Northern Ring Rd": "الطريق الدائري الشمالي", "Southern Ring Rd": "الطريق الدائري الجنوبي",
 	"Western Ring Rd": "الطريق الدائري الغربي", "Eastern Ring Rd": "الطريق الدائري الشرقي",
 	"King Abdullah Rd": "طريق الملك عبدالله", "Al-Urubah Rd": "طريق العروبة", "Al-Tahlia St": "شارع التحلية", "Makkah Rd": "طريق مكة المكرمة",
@@ -23,11 +23,11 @@ const EXTRA := {
 	"District": "حي", "Outskirts": "أطراف المدينة",
 	"Al-Ward Tower Site (abandoned)": "موقع برج الورد (مهجور)", "Old Al-Waha Works (abandoned)": "أعمال الواحة القديمة (مهجورة)",
 	"Maintenance depot": "مستودع الصيانة",
-	"Municipal civil engineer in Riyadh. Fix the roads. Fill the holes. Don't dig after Maghrib.": "مهندس مدني في أمانة الرياض. أصلِح الطرق. اردم الحفر. ولا تحفر بعد المغرب.",
+	"Municipal civil engineer in Al Rimal. Fix the roads. Fill the holes. Don't dig after Maghrib.": "مهندس مدني في أمانة الرمال. أصلِح الطرق. اردم الحفر. ولا تحفر بعد المغرب.",
 	"Best with headphones. Progress is saved automatically.": "التجربة أفضل مع سماعات الرأس. يُحفظ تقدّمك تلقائياً.",
-	"Evening, Unit 07. Welcome to Riyadh Municipality, Engineer. Your truck is in the depot bay — citizens never sleep, so check your tablet (Tab).": "مساء الخير يا الوحدة 07. أهلاً بك في أمانة الرياض يا مهندس. شاحنتك في ساحة المستودع — المواطنون لا ينامون، فتفقّد جهازك اللوحي (Tab).",
-	"City map · Riyadh": "خريطة مدينة الرياض",
-	"Loading Riyadh…": "جارٍ تحميل الرياض…",
+	"Evening, Unit 07. Welcome to Al Rimal Municipality, Engineer. Your truck is in the depot bay — citizens never sleep, so check your tablet (Tab).": "مساء الخير يا الوحدة 07. أهلاً بك في أمانة الرمال يا مهندس. شاحنتك في ساحة المستودع — المواطنون لا ينامون، فتفقّد جهازك اللوحي (Tab).",
+	"City map · Al Rimal": "خريطة مدينة الرمال",
+	"Loading Al Rimal…": "جارٍ تحميل الرمال…",
 	"Quit to desktop": "الخروج إلى سطح المكتب",
 	"Mouse sensitivity": "حساسية الفأرة",
 	"Fullscreen": "ملء الشاشة",
@@ -65,10 +65,10 @@ const EXTRA := {
 	"Jump": "القفز",
 	"Run": "الركض",
 	"Switch tool": "تبديل الأداة",
-	"RIYADH METRO · NOW OPEN": "مترو الرياض · الآن في الخدمة",
+	"AL RIMAL METRO · NOW OPEN": "مترو الرمال · الآن في الخدمة",
 	"REPORT ROAD DAMAGE · DIAL 940": "بلّغ عن تلف الطرق · اتصل 940",
 	# headquarters
-	"Good morning, Engineer, and welcome to Riyadh Municipality. Your first assignment is on your office computer. Walk over to the desk and press E.": "صباح الخير يا مهندس، وأهلاً بك في أمانة الرياض. مهمتك الأولى على حاسوب مكتبك. توجّه إلى المكتب واضغط E.",
+	"Good morning, Engineer, and welcome to Al Rimal Municipality. Your first assignment is on your office computer. Walk over to the desk and press E.": "صباح الخير يا مهندس، وأهلاً بك في أمانة الرمال. مهمتك الأولى على حاسوب مكتبك. توجّه إلى المكتب واضغط E.",
 	"Morning, Unit 07. You're at headquarters. Your truck is in bay 07 in the car park — check your tablet (Tab) for reports.": "صباح الخير يا الوحدة 07. أنت في مقر الأمانة. شاحنتك في الموقف 07 — تفقّد جهازك اللوحي (Tab) للبلاغات.",
 	"There it is: a road collapse on King Abdullah Rd, right outside the building. Read the report, accept it, then head out to your truck in bay 07.": "ها هو: انهيار في طريق الملك عبدالله أمام المبنى مباشرة. اقرأ البلاغ واقبله، ثم اخرج إلى شاحنتك في الموقف 07.",
 	"Good, you're rolling. Leave through the vehicle gate on the west side — the barrier lifts as you approach. Follow the GPS to the site.": "ممتاز، انطلقت. اخرج من بوابة المركبات في الجهة الغربية — يرتفع الحاجز عند اقترابك. اتبع الملاحة إلى الموقع.",
@@ -118,7 +118,7 @@ const EXTRA := {
 	"We're redesigning the drainage on Olaya Street. Don't dig there without asking us.": "نعيد تصميم تصريف شارع العليا. لا تحفر هناك دون الرجوع إلينا.",
 	"Every report you close updates the city map. Good data, good decisions.": "كل بلاغ تغلقه يحدّث خريطة المدينة. بيانات جيدة، قرارات جيدة.",
 	"The Al-Ward Tower site has been abandoned for years. Strange noises at night, they say.": "موقع برج الورد مهجور منذ سنوات. يقولون إن أصواتاً غريبة تُسمع فيه ليلاً.",
-	"Welcome to the team, Engineer. Riyadh is counting on you.": "أهلاً بك في الفريق يا مهندس. الرياض تعتمد عليك.",
+	"Welcome to the team, Engineer. Al Rimal is counting on you.": "أهلاً بك في الفريق يا مهندس. الرمال تعتمد عليك.",
 	"Shoring first, then digging. Always.": "التدعيم أولاً، ثم الحفر. دائماً.",
 	"Tea? It's fresh.": "شاي؟ طازج.",
 	"If your tablet freezes, turn it off and on again.": "إذا علّق جهازك اللوحي، أطفئه وشغّله من جديد.",
