@@ -455,9 +455,25 @@ func _build_tree() -> void:
 
 # ------------------------------------------------------------------ runtime control
 var _night := -1.0
+static var anim_lod := true   # tests that measure motion turn this off
+var _anim_acc := 0.0
+var _anim_skip := 0
+var _lod_every := 1   # foot locking needs every-frame animation; off beyond 20 m (slip isn't visible there)
 func _process(dt: float) -> void:
 	if tree:
-		tree.advance(dt * anim_speed)
+		# animation LOD: distant characters update every 2nd / 4th frame (time is accumulated)
+		_anim_acc += dt * anim_speed
+		var every := 1
+		var cam := get_viewport().get_camera_3d()
+		if cam and anim_lod:
+			var d := cam.global_position.distance_squared_to(global_position)
+			every = 1 if d < 400.0 else (2 if d < 2025.0 else 4)
+		_lod_every = every
+		_anim_skip += 1
+		if _anim_skip >= every:
+			tree.advance(_anim_acc)
+			_anim_acc = 0.0
+			_anim_skip = 0
 	# reflective tape on vests lights up at night
 	if Game.sky and body_mat and absf(Game.sky.night - _night) > 0.02:
 		_night = Game.sky.night
@@ -485,7 +501,7 @@ func set_locomotion(speed: float, turn: float, airborne: float, dt: float) -> vo
 	tree.set("parameters/loco/blend_position", speed)
 	loco_speed = speed
 	if foot_lock:
-		foot_lock.enabled_w = 1.0 if not foot_lock_disabled and _air < 0.1 and action_w < 0.05 and not oneshot_active() else 0.0
+		foot_lock.enabled_w = 1.0 if not foot_lock_disabled and _lod_every == 1 and _air < 0.1 and action_w < 0.05 and not oneshot_active() else 0.0
 	tree.set("parameters/loco_ts/scale", loco_scale_override if loco_scale_override > 0 else gait_rate(speed))
 	tree.set("parameters/turn/blend_amount", _turn * (1.0 - clampf(speed / 1.5, 0, 1)))
 	tree.set("parameters/air/blend_amount", _air)

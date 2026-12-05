@@ -335,17 +335,107 @@ static func _pylon(W, B: MeshBatch, F: Dictionary, x: float, h: float, bg: Color
 	_coll(W, F, x - 0.9, -2.1, x + 0.9, -1.1, h + 1.5)
 
 ## Glass shopfront along local z = zf (facing +z), from x0 to x1, with a door at xd.
+## clear shop glazing (the city's M.glass is opaque tower glass with lit windows at night)
+static var _shop_glass: StandardMaterial3D
+static func shop_glass() -> StandardMaterial3D:
+	if _shop_glass == null:
+		_shop_glass = StandardMaterial3D.new()
+		_shop_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_shop_glass.albedo_color = Color(0.78, 0.88, 0.94, 0.16)
+		_shop_glass.roughness = 0.05
+		_shop_glass.metallic_specular = 0.9
+		_shop_glass.vertex_color_use_as_albedo = false
+	return _shop_glass
+
 static func _front(W, B: MeshBatch, F: Dictionary, zf: float, x0: float, x1: float, xd: float, mull: Color, interior: Color) -> void:
 	var y := 0.16
-	var glow := _glow(W, interior, 1.1)
-	_bx(B, F, glow, Vector3((x0 + x1) / 2, y + 1.5, zf - 0.6), Vector3(x1 - x0 - 0.3, 2.8, 0.05), Color.WHITE)
-	_bx(B, F, W.M.glass, Vector3((x0 + x1) / 2, y + 1.55, zf + 0.02), Vector3(x1 - x0, 2.9, 0.06), Color("#c4dbe8"))
+	_bx(B, F, shop_glass(), Vector3((x0 + x1) / 2, y + 1.55, zf + 0.02), Vector3(x1 - x0, 2.9, 0.06), Color.WHITE)
 	var n := int((x1 - x0) / 1.6)
 	for k in n + 1:
 		_bx(B, F, W.M.metal, Vector3(x0 + k * (x1 - x0) / n, y + 1.55, zf + 0.06), Vector3(0.07, 2.9, 0.07), mull)
 	_bx(B, F, W.M.metal, Vector3((x0 + x1) / 2, y + 3.0, zf + 0.06), Vector3(x1 - x0, 0.08, 0.08), mull)
-	_bx(B, F, W.M.plain, Vector3(xd, y + 1.15, zf + 0.07), Vector3(1.8, 2.3, 0.04), Color("#2a3a45"))
-	_bx(B, F, W.M.metal, Vector3(xd, y + 1.15, zf + 0.1), Vector3(0.04, 2.2, 0.03), mull)
+	for sx in [-0.9, 0.0, 0.9]:
+		_bx(B, F, W.M.metal, Vector3(xd + sx, y + 1.15, zf + 0.08), Vector3(0.06, 2.3, 0.06), mull)
+	_bx(B, F, W.M.metal, Vector3(xd, y + 2.32, zf + 0.08), Vector3(1.86, 0.06, 0.06), mull)
+	for sx in [-0.12, 0.12]:
+		_bx(B, F, W.M.chrome if W.M.has("chrome") else W.M.metal, Vector3(xd + sx, y + 1.05, zf + 0.13), Vector3(0.03, 0.6, 0.03), Color("#c9ced2"))
+
+## Restaurant shell with a real dining room behind the glass: solid back section (kitchen), a room of
+## depth `D` between it and the shopfront, side walls and a solid band above the glazing.
+static func _body(W, B: MeshBatch, F: Dictionary, hw: float, z0: float, z1: float, h: float, col: Color, D: float) -> float:
+	var y := 0.16
+	var zb := z1 - D
+	_bx(B, F, W.M.facade, Vector3(0, y + h / 2, (z0 + zb) / 2), Vector3(hw * 2, h, zb - z0), col)
+	for sx in [-1, 1]:
+		_bx(B, F, W.M.facade, Vector3(sx * (hw - 0.15), y + h / 2, (zb + z1) / 2), Vector3(0.3, h, D), col)
+	_bx(B, F, W.M.facade, Vector3(0, y + 3.05 + (h - 3.05) / 2, (zb + z1) / 2), Vector3(hw * 2, h - 3.05, D), col)
+	return zb
+
+## Interior seen through the glass. S: floor, wall, counter, accent, menu (board colour), menu_fg, seat,
+## heads ([ar, en] per menu board).
+static func _interior(W, B: MeshBatch, F: Dictionary, x0: float, x1: float, zb: float, zf: float, S: Dictionary) -> void:
+	var y := 0.16
+	var w := x1 - x0
+	_bx(B, F, W.M.plain, Vector3((x0 + x1) / 2, y + 0.02, (zb + zf) / 2), Vector3(w, 0.04, zf - zb), S.floor)
+	_bx(B, F, W.M.plain, Vector3((x0 + x1) / 2, y + 1.5, zb + 0.02), Vector3(w, 3.0, 0.04), S.wall)
+	for sx in [x0 + 0.02, x1 - 0.02]:
+		_bx(B, F, W.M.plain, Vector3(sx, y + 1.5, (zb + zf) / 2), Vector3(0.04, 3.0, zf - zb), S.wall)
+	_bx(B, F, W.M.plain, Vector3((x0 + x1) / 2, y + 3.02, (zb + zf) / 2), Vector3(w, 0.04, zf - zb), Color("#f4f2ee"))
+	var lamp := _glow(W, Color("#fff6e8"), 1.6)
+	for k in 2:
+		_bx(B, F, lamp, Vector3((x0 + x1) / 2, y + 2.99, zb + (zf - zb) * (0.3 + k * 0.4)), Vector3(w - 1.0, 0.02, 0.18), Color.WHITE)
+	# the dining room is lit at night (one shadowless light, switched by World.set_night)
+	var ol := OmniLight3D.new()
+	ol.position = F.xf * Vector3((x0 + x1) / 2, y + 2.7, (zb + zf) / 2)
+	ol.omni_range = maxf(w, zf - zb) * 0.75
+	ol.omni_attenuation = 0.8
+	ol.light_color = Color("#fff1dc")
+	ol.light_energy = 0.0
+	ol.shadow_enabled = false
+	W.add_child(ol)
+	lights.append([ol, 2.2])
+	# order counter along the back wall (left part) with tills, kitchen pass behind it
+	var cx0 := x0 + 0.8
+	var cx1 := x0 + 0.8 + w * 0.55
+	var cz := zb + 1.0
+	_bx(B, F, W.M.plain, Vector3((cx0 + cx1) / 2, y + 0.52, cz), Vector3(cx1 - cx0, 1.04, 0.7), S.counter)
+	_bx(B, F, W.M.plain, Vector3((cx0 + cx1) / 2, y + 1.06, cz), Vector3(cx1 - cx0 + 0.06, 0.05, 0.76), S.accent)
+	_bx(B, F, W.M.plain, Vector3((cx0 + cx1) / 2, y + 0.6, cz + 0.36), Vector3(cx1 - cx0, 0.18, 0.02), S.accent)
+	var screen := _glow(W, Color("#cfe8ff"), 0.8)
+	for k in 2:
+		var tx := cx0 + 0.9 + k * 1.6
+		_bx(B, F, W.M.plain, Vector3(tx, y + 1.16, cz + 0.1), Vector3(0.36, 0.14, 0.3), Color("#26292c"))
+		_bx(B, F, screen, Vector3(tx, y + 1.36, cz + 0.12), Vector3(0.3, 0.2, 0.02), Color.WHITE, Basis(Vector3.RIGHT, -0.3))
+	_bx(B, F, W.M.metal, Vector3((cx0 + cx1) / 2, y + 0.5, zb + 0.35), Vector3(cx1 - cx0, 1.0, 0.6), Color("#a9b0b5"))
+	_bx(B, F, W.M.metal, Vector3((cx0 + cx1) / 2, y + 1.02, zb + 0.35), Vector3(cx1 - cx0, 0.04, 0.6), Color("#c9ced2"))
+	# three glowing menu boards over the counter: heading + faux menu lines + a picture block
+	var board := _glow(W, S.menu, 0.9)
+	var bw := minf(1.7, (cx1 - cx0) / 3.0 - 0.15)
+	for k in 3:
+		var bx := cx0 + (cx1 - cx0) * (k + 0.5) / 3.0
+		_bx(B, F, board, Vector3(bx, y + 2.35, zb + 0.06), Vector3(bw, 0.95, 0.04), Color.WHITE)
+		var hd: Array = S.heads[k]
+		_tx(W, F, "%s · %s" % [hd[0], hd[1]], Vector3(bx, y + 2.68, zb + 0.09), 0.13, S.menu_fg, W.font_ar, bw - 0.1)
+		_bx(B, F, W.M.plain, Vector3(bx - bw * 0.22, y + 2.27, zb + 0.085), Vector3(bw * 0.4, 0.42, 0.01), S.accent)
+		for r in 4:
+			_bx(B, F, W.M.plain, Vector3(bx + bw * 0.2, y + 2.45 - r * 0.11, zb + 0.085), Vector3(bw * 0.42, 0.035, 0.01), S.menu_fg)
+	# tables with chairs in the rest of the room and along the glazing
+	var spots := []
+	var x := cx1 + 1.0
+	while x < x1 - 0.6:
+		spots.append(Vector2(x, zb + 1.3))
+		x += 1.5
+	x = x0 + 1.0
+	while x < x1 - 0.6:
+		spots.append(Vector2(x, zf - 1.0))
+		x += 1.7
+	for sp in spots:
+		_cy(B, F, W.M.plain, Vector3(sp.x, y + 0.74, sp.y), 0.36, 0.04, S.counter, 14)
+		_cy(B, F, W.M.metal, Vector3(sp.x, y + 0.37, sp.y), 0.04, 0.72, Color("#4a4f54"), 6)
+		for sz in [-1, 1]:
+			_bx(B, F, W.M.plain, Vector3(sp.x, y + 0.45, sp.y + sz * 0.5), Vector3(0.42, 0.06, 0.4), S.seat)
+			_bx(B, F, W.M.plain, Vector3(sp.x, y + 0.75, sp.y + sz * 0.7), Vector3(0.42, 0.55, 0.05), S.seat)
+			_bx(B, F, W.M.metal, Vector3(sp.x, y + 0.22, sp.y + sz * 0.5), Vector3(0.05, 0.44, 0.05), Color("#4a4f54"))
 
 static func _drive_thru(W, B: MeshBatch, F: Dictionary, side: float, bx1: float, col: Color, accent: Color, building_z0: float, building_z1: float) -> void:
 	var y := 0.16
@@ -387,7 +477,9 @@ static func albaik(W, B: MeshBatch, F: Dictionary) -> void:
 	var z0 := -23.4
 	var z1 := -14.2
 	var h := 5.2
-	_bx(B, F, W.M.facade, Vector3(0, y + h / 2, (z0 + z1) / 2), Vector3(15.0, h, z1 - z0), Color("#fbfaf7"))
+	var zb := _body(W, B, F, 7.5, z0, z1, h, Color("#fbfaf7"), 4.0)
+	_interior(W, B, F, -7.2, 7.2, zb, z1, {"floor": Color("#e9e4dc"), "wall": Color("#fbf7f2"), "counter": Color("#f4f1ec"), "accent": red, "menu": Color("#fff3ea"), "menu_fg": red, "seat": red,
+		"heads": [["وجبات الدجاج", "Chicken meals"], ["الروبيان والسمك", "Shrimp & fish"], ["مشروبات", "Drinks"]]})
 	for k in 3:
 		_bx(B, F, W.M.plain, Vector3(0, y + h - 0.35 - k * 0.42, (z0 + z1) / 2), Vector3(15.06, 0.2, z1 - z0 + 0.06), red)
 	_bx(B, F, W.M.plain, Vector3(0, y + h + 0.15, (z0 + z1) / 2), Vector3(15.4, 0.3, z1 - z0 + 0.4), Color("#ffffff"))
@@ -401,8 +493,15 @@ static func albaik(W, B: MeshBatch, F: Dictionary) -> void:
 	_tx(W, F, "أفراد · Individuals", Vector3(-4.4, y + 3.35, z1 + 0.08), 0.22, red, W.font_ar, 3.0)
 	_bx(B, F, W.M.plain, Vector3(0, y + 3.3, z1 + 1.1), Vector3(15.0, 0.14, 2.2), Color("#ffffff"))   # entrance canopy
 	_bx(B, F, W.M.plain, Vector3(0, y + 3.2, z1 + 2.2), Vector3(15.0, 0.12, 0.04), red)
-	_queue(W, B, F, -6.6, z1 + 0.9, 2, red)
+	_queue(W, B, F, -2.0, z1 + 0.9, 2, red)
 	_coll(W, F, -7.5, z0, 7.5, z1, y + h + 1.8)
+	var q := CustomerQueue.new()
+	q.name = "AlbaikQueue"
+	q.F = F
+	q.z1 = z1
+	q.zb = zb
+	q.door_x = -3.0
+	W.add_child(q)
 	_pylon(W, B, F, -9.4 if dx >= 0 else 9.4, 7.0, Color("#ffffff"), "البيك", "ALBAIK", red, red)
 
 ## HERFY (هرفي) – NE pad, facing Olaya St: red pitched roof band over white walls, drive-thru on the side.
@@ -415,7 +514,9 @@ static func herfy(W, B: MeshBatch, F: Dictionary) -> void:
 	var z1 := -12.0
 	var h := 4.2
 	var hw := 6.0
-	_bx(B, F, W.M.facade, Vector3(0, y + h / 2, (z0 + z1) / 2), Vector3(hw * 2, h, z1 - z0), Color("#f6efe4"))
+	var zb := _body(W, B, F, hw, z0, z1, h, Color("#f6efe4"), 4.0)
+	_interior(W, B, F, -hw + 0.3, hw - 0.3, zb, z1, {"floor": Color("#d9cbb5"), "wall": Color("#f3e6d3"), "counter": Color("#7a2a1e"), "accent": Color("#ffc20e"), "menu": Color("#c8102e"), "menu_fg": Color("#ffffff"), "seat": Color("#c8102e"),
+		"heads": [["برجر", "Burgers"], ["الوجبات", "Meals"], ["آيس كريم", "Ice cream"]]})
 	# sloped red roof band (mansard) on all four sides
 	for s in [[0.0, z1 + 0.25, hw * 2 + 0.6, 0.0], [0.0, z0 - 0.25, hw * 2 + 0.6, PI], [hw + 0.25, (z0 + z1) / 2, z1 - z0 + 0.6, PI / 2], [-hw - 0.25, (z0 + z1) / 2, z1 - z0 + 0.6, -PI / 2]]:
 		var bas := Basis(Vector3.UP, s[3]) * Basis(Vector3.RIGHT, -0.5)
@@ -443,8 +544,12 @@ static func kudu(W, B: MeshBatch, F: Dictionary) -> void:
 	var z1 := -13.0
 	var h := 4.8
 	var hw := 6.5
-	_bx(B, F, W.M.plain, Vector3(0, y + 0.5, (z0 + z1) / 2), Vector3(hw * 2, 1.0, z1 - z0), brown)
-	_bx(B, F, W.M.facade, Vector3(0, y + 1.0 + (h - 1.0) / 2, (z0 + z1) / 2), Vector3(hw * 2, h - 1.0, z1 - z0), Color("#f4ede3"))
+	var zb := _body(W, B, F, hw, z0, z1, h, Color("#f4ede3"), 4.0)
+	_bx(B, F, W.M.plain, Vector3(0, y + 0.5, (z0 + zb) / 2), Vector3(hw * 2 + 0.02, 1.0, zb - z0 + 0.02), brown)
+	for sx in [-1, 1]:
+		_bx(B, F, W.M.plain, Vector3(sx * (hw - 0.15), y + 0.5, (zb + z1) / 2), Vector3(0.32, 1.0, z1 - zb), brown)
+	_interior(W, B, F, -hw + 0.3, hw - 0.3, zb, z1, {"floor": Color("#6b4a32"), "wall": Color("#f1e4d2"), "counter": Color("#4a2a16"), "accent": orange, "menu": Color("#2b1a10"), "menu_fg": Color("#ffb066"), "seat": orange,
+		"heads": [["الساندويتشات", "Sandwiches"], ["الفطور", "Breakfast"], ["المشروبات", "Drinks"]]})
 	_bx(B, F, W.M.plain, Vector3(0, y + h + 0.6, (z0 + z1) / 2), Vector3(hw * 2 + 0.3, 1.2, z1 - z0 + 0.3), orange)
 	for k in 14:
 		_bx(B, F, W.M.plain, Vector3(-hw + 0.45 + k * (hw * 2 - 0.9) / 13.0, y + h / 2 + 0.5, z1 + 0.25), Vector3(0.12, h - 0.4, 0.45), orange)
@@ -476,7 +581,9 @@ static func maestro(W, B: MeshBatch, F: Dictionary) -> void:
 	var z1 := -13.0
 	var h := 4.6
 	var hw := 5.5
-	_bx(B, F, W.M.facade, Vector3(0, y + h / 2, (z0 + z1) / 2), Vector3(hw * 2, h, z1 - z0), Color("#3a3a3c"))
+	var zb := _body(W, B, F, hw, z0, z1, h, Color("#3a3a3c"), 3.6)
+	_interior(W, B, F, -hw + 0.3, hw - 0.3, zb, z1, {"floor": Color("#2e2e30"), "wall": Color("#d9d4cc"), "counter": Color("#1c1c1e"), "accent": red, "menu": Color("#1c1c1e"), "menu_fg": Color("#ffffff"), "seat": red,
+		"heads": [["بيتزا", "Pizza"], ["العروض", "Offers"], ["المقبلات", "Sides"]]})
 	_bx(B, F, W.M.plain, Vector3(0, y + h - 0.6, z1 + 0.15), Vector3(hw * 2 + 0.2, 1.4, 0.3), black)
 	var neon := _glow(W, red, 2.5)
 	_bx(B, F, neon, Vector3(0, y + h - 1.35, z1 + 0.31), Vector3(hw * 2 + 0.2, 0.06, 0.02), Color.WHITE)
@@ -537,3 +644,98 @@ static func shawaya(W, B: MeshBatch, p: Vector3, ry: float) -> void:
 	for side in [1.0, -1.0]:
 		_tx(W, F, "شواية", Vector3(3.55 + side * 0.07, 2.88, 1.0), 0.32, flame, W.font_kufi, 1.0, side * PI / 2)
 		_tx(W, F, "الخليج", Vector3(3.55 + side * 0.07, 2.52, 1.0), 0.28, Color("#ffd9a0"), W.font_kufi, 1.0, side * PI / 2)
+
+
+## Customers at Al Baik on a continuous loop: they wait in the queue between the rails, go in to the
+## counter, come back out and walk round the forecourt to rejoin the end of the line (no teleporting).
+class CustomerQueue:
+	extends Node3D
+	const SPEED := 1.2
+	var F: Dictionary
+	var z1 := 0.0
+	var zb := 0.0
+	var door_x := -3.0
+	var members: Array = []
+	var line: Array = []
+	var inside: Array = []
+	var timer := 3.0
+	var served := 0
+
+	func _ready() -> void:
+		if "--noqueue" in OS.get_cmdline_user_args():
+			return
+		var looks := ["citizen_elder", "citizen_young", "citizen_casual", "citizen_woman", "citizen_elder", "citizen_young"]
+		for i in looks.size():
+			var r := HumanRig.new(looks[i], looks[i])
+			add_child(r)
+			var m := {"rig": r, "path": [], "wait": 0.0, "phase": "line", "yaw": 0.0}
+			members.append(m)
+			line.append(m)
+			r.global_position = _w(_slot(i))
+			m.yaw = F.ang - PI / 2
+			r.rotation.y = m.yaw
+
+	func _w(p: Vector3) -> Vector3:
+		return F.xf * p
+
+	func _slot(i: int) -> Vector3:
+		return Vector3(-1.6 + i * 0.9, 0.16, z1 + 1.45)
+
+	func _process(dt: float) -> void:
+		var pl = Game.player
+		var far: bool = pl != null and pl.global_position.distance_to(_w(Vector3(0, 0, z1))) > 90.0
+		for m in members:
+			m.rig.process_mode = Node.PROCESS_MODE_DISABLED if far else Node.PROCESS_MODE_INHERIT
+		if far:
+			return
+		timer -= dt
+		if timer <= 0.0 and not line.is_empty() and inside.size() < 2 and line[0].path.is_empty():
+			timer = 6.5
+			var m: Dictionary = line.pop_front()
+			var spot := door_x + inside.size() * 1.2
+			m.path = [_w(Vector3(door_x, 0.16, z1 + 1.45)), _w(Vector3(door_x, 0.16, z1 - 0.6)), _w(Vector3(spot, 0.16, zb + 1.9))]
+			m.phase = "in"
+			m.wait = 5.5
+			inside.append(m)
+		for i in line.size():
+			var m: Dictionary = line[i]
+			if m.phase == "line" and m.path.is_empty():
+				var t := _w(_slot(i))
+				if m.rig.global_position.distance_to(t) > 0.12:
+					m.path = [t]
+		for m in members:
+			_step(m, dt)
+
+	func _step(m: Dictionary, dt: float) -> void:
+		var r: HumanRig = m.rig
+		var speed := 0.0
+		var face: float = m.yaw
+		if not m.path.is_empty():
+			var t: Vector3 = m.path[0]
+			var d := t - r.global_position
+			d.y = 0.0
+			if d.length() < 0.08:
+				m.path.pop_front()
+			else:
+				speed = SPEED
+				r.global_position += d.normalized() * minf(SPEED * dt, d.length())
+				face = atan2(d.x, d.z)
+		else:
+			match m.phase:
+				"line":
+					face = F.ang - PI / 2
+				"in":
+					face = F.ang + PI
+					m.wait -= dt
+					if m.wait <= 0.0:
+						m.phase = "out"
+						inside.erase(m)
+						served += 1
+						m.path = [_w(Vector3(door_x, 0.16, z1 - 0.6)), _w(Vector3(door_x - 0.6, 0.16, z1 + 0.8)), _w(Vector3(door_x - 0.6, 0.16, z1 + 3.0)),
+							_w(Vector3(4.6, 0.16, z1 + 3.0)), _w(Vector3(4.6, 0.16, z1 + 1.45))]
+				"out":
+					m.phase = "line"
+					line.append(m)
+		m.yaw = m.yaw + wrapf(face - m.yaw, -PI, PI) * minf(1.0, dt * 8.0)
+		r.rotation.y = m.yaw
+		r.set_locomotion(speed, 0.0, 0.0, dt)

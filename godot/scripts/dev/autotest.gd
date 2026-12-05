@@ -582,6 +582,7 @@ func measure_turn(rate: float, secs: float, stop_from := 0.0) -> Dictionary:
 
 func test_gait() -> void:
 	log_("--- gait")
+	HumanRig.anim_lod = false   # the measuring rig stands far from the camera
 	if "--nolock" in OS.get_cmdline_user_args():
 		HumanRig.foot_lock_disabled = true
 	for rate in [1.5, 4.0]:
@@ -599,6 +600,21 @@ func test_gait() -> void:
 		var g: Dictionary = await measure_gait(v)
 		check("Feet stay planted at %.1f m/s (slide < %.2f m/s)" % [v, 0.35 if v > 6 else 0.2], g.slide < (0.35 if v > 6 else 0.2), "%.2f m/s" % g.slide)
 		print("[GAIT] %.1f m/s: planted-foot slide %.2f m/s (peak %.2f), %.1f steps/s, planted %.0f %%, lowest ankle %.3f m" % [v, g.slide, g.max, g.steps_per_s, g.planted * 100, g.ankle_y])
+	HumanRig.anim_lod = true
+
+## Traffic starts at random places every run; a car on the test road made the drive checks flaky.
+## Moves any car near `center` to a junction on the far side of the city before a drive test.
+func clear_traffic(center: Vector3, r: float) -> int:
+	var n := 0
+	for c in main.world.traffic.cars:
+		var p: Vector3 = c.node.global_position
+		if Vector2(p.x - center.x, p.z - center.z).length() < r:
+			c.ni = 4 + (n % 2)
+			c.nk = 4
+			main.world.traffic._pick_next(c, true)
+			n += 1
+	await frames(2)
+	return n
 
 func test_truck() -> void:
 	log_("--- truck")
@@ -613,6 +629,7 @@ func test_truck() -> void:
 	check("Player hidden while driving", not P.visible)
 	# drive test on the open road (Al-Takhassusi St, southbound): the HQ wall faces the depot gate
 	T.place(Vector3(-102.0, 0.02, -168.0), 0.0)
+	log_("  cleared %d traffic cars from the test road" % await clear_traffic(Vector3(-102, 0, -140), 70.0))
 	await wait(0.3)
 	var a := T.global_position
 	var yaw0 := T.yaw
@@ -684,6 +701,18 @@ func test_aramco() -> void:
 	for brand in ["albaik", "herfy", "kudu", "maestro", "shawayat_al_khaleej"]:
 		check("Exactly one %s restaurant" % brand, Brands.placed.count(brand) == 1, "%d" % Brands.placed.count(brand))
 	check("No Shawarmer branch", not ("shawarmer" in Brands.placed))
+	var q = main.world.get_node_or_null("AlbaikQueue")
+	check("Customers queue at Al Baik", q != null and q.members.size() >= 5, "%d" % (q.members.size() if q else 0))
+	if q:
+		P.place_at(Vector3(-82.25, 0.2, -88.0), 0.0)
+		var served0: int = q.served
+		var start: Array = q.members.map(func(m): return m.rig.global_position)
+		await wait(16.0)
+		var moved := 0
+		for i in q.members.size():
+			if q.members[i].rig.global_position.distance_to(start[i]) > 0.5:
+				moved += 1
+		check("Al Baik queue moves (customers go in and come out)", moved >= 3 and q.served > served0, "%d moved, %d served" % [moved, q.served - served0])
 	# restaurants are solid: walking at Al Baik's shopfront (world z = -80.3) stops at the glass
 	P.place_at(Vector3(-82.25, 0.2, -88.0), 0.0)
 	await wait(0.3)
@@ -697,6 +726,7 @@ func test_aramco() -> void:
 	T.occupied = true
 	P.get_node("CollisionShape3D").disabled = true
 	# in: from Al-Takhassusi St through the east entrance (dropped kerb)
+	await clear_traffic(Vector3(-105, 0, -80), 45.0)
 	T.place(Vector3(-99.0, 0.02, -85.5), -PI / 2)
 	await wait(0.3)
 	Input.action_press("move_forward")
@@ -1293,6 +1323,10 @@ func brand_shots() -> void:
 		["r06_shawaya", Vector3(63, 1.7, -101.5), Vector3(66, 2.4, -94)],
 		["r07_herfy_drive_thru", Vector3(-40, 2.2, -68), Vector3(-52, 1.5, -75)],
 	]
+	# through the glass: camera on the apron, looking into each dining room
+	for it in [["i01_albaik", Vector3(0, 0, -1), -14.2, -18.2], ["i02_herfy", Vector3(1, 0, 0), -12.0, -16.0], ["i03_kudu", Vector3(0, 0, 1), -13.0, -17.0], ["i04_maestro", Vector3(-1, 0, 0), -13.0, -16.6]]:
+		var Fr: Dictionary = Brands._frame(-70, -70, it[1], 1.0)
+		views.append([it[0], Fr.xf * Vector3(1.5, 1.7, it[2] + 4.5), Fr.xf * Vector3(-1.0, 1.5, it[3] + 0.5)])
 	for t in [12 * 60, 21 * 60]:
 		Game.S.clock = t
 		for v in views:

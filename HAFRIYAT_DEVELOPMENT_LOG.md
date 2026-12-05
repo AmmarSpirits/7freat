@@ -8,6 +8,7 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
 - GPU screenshots (Windows binary): `-- --autotest --envshots --shots=DIR` (HQ + grounds), add `--brands` for the Aramco/restaurant tour (day + night). `--perf` measures uncapped fps and GPU time per graphics preset; `--perf --perfdiag` adds a per-feature GPU cost breakdown (MSAA, SSAO, glow, shadows, LOD) and a primitive count per world node.
 - Gait: `-- --autotest --gait` prints planted-foot slide per speed (`--nolock` to compare without foot locking, `--gaitcal` re-measures clip strides for `HumanRig.GAIT`); `--gaitshots --shots=DIR` takes a GPU filmstrip of stroll / walk / run (side view) and turning on the spot. Screenshots are saved at the window's real size (2560×1369 on this machine); crop by proportion.
 - Geometry budget: `-- --autotest --hqonly --meshprof` prints the triangles each MeshBatch receives, attributed to the calling script line (top 25 per batch).
+- `--noqueue` starts without the Al Baik customers (perf A/B).
 - Always close a running HAFRIYAT.exe before measuring performance (it shares the GPU and roughly halves the numbers).
 - Characters: `scenes/dev/rig_test.tscn -- --out=DIR --only=a,b` (pose close-ups); sculpt with `tools/sculpt_characters.py`, bake with `tools/bake_characters.gd`.
 - Export: `taskkill.exe /IM HAFRIYAT.exe /F`, then `--headless --export-release "Windows Desktop" build/windows/HAFRIYAT.exe`; run the autotest on the exe too.
@@ -54,15 +55,23 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
   - `rbox` tessellation now scales with the edge radius (8 segments up to 2 cm, 12 up to 5 cm, 16 above); faces stay flat, only edge rounding changes. Plant leaves use 8 segments instead of 10.
   - Result: HQ interior 152k → 98k triangles (−35%); lobby primitives incl. depth/shadow passes 2.00M → 1.70M (−14%). GPU time unchanged on this machine (4.14 → 4.13 ms; this GPU isn't vertex-bound), and start-up time unchanged within noise. Before/after GPU screenshots of the open office, an engineer's desk and the lounge are visually identical.
   - Exterior (40k) left as is: car bodies use large radii that need the segments.
+- **Iteration 7 – Restaurant interiors, Al Baik queue, animation LOD**:
+  - Al Baik, Herfy, Kudu and Maestro now have a real dining room behind the glass (`Brands._body` + `_interior`). Back section kept solid (kitchen); a 3.6–4 m room with side walls, a solid band above the glazing, floor, wall panels, a ceiling with light strips, an order counter with tills and a steel kitchen pass, three glowing menu boards in brand colours (Arabic + English headings, faux menu lines, a picture block), and tables with chairs. Each brand has its own palette (Al Baik white/red, Herfy cream/red/yellow, Kudu wood/orange, Maestro charcoal/red).
+  - Clear shop glass (`Brands.shop_glass()`). The city's `M.glass` is opaque tower glass that lights up at night, which hid the rooms. Glass doors with handles replace the opaque door panels.
+  - One shadowless night light per dining room (registered in `Brands.lights`).
+  - Al Baik customers (`Brands.CustomerQueue`, 6 people) on a continuous loop with no teleporting: they wait between the queue rails (moved next to the door), go in to the counter, come out and walk round the forecourt to rejoin the line. Paused beyond 90 m.
+  - Animation LOD (`HumanRig`): beyond 20 m from the camera a character animates every 2nd frame, beyond 45 m every 4th (time accumulated). Foot locking is off whenever the rate is reduced. Gait tests switch the LOD off (`HumanRig.anim_lod`).
+  - Perf (uncapped, game closed): the queue first cost driving 300 → 257 fps; with animation LOD, driving is 305 fps by day and 312–319 at night, the lobby 222, so the feature is net-free.
+  - GPU screenshots through the glass, day and night, for all four. Autotest: queue present and moving (173 checks).
+  - Flaky truck checks fixed: traffic spawns at random places each run, and a car on the test road bumped the truck (the trace showed v 12.4 → −2.9 m/s at z −144, failing 2 of 3 exe runs). The drive tests now move nearby traffic to the far side of the city first (`clear_traffic`); 4/4 exe runs pass.
 
 ## Next priorities
-1. Restaurant interiors (counter, menu boards, seating) visible through the glass; NPC customers queueing at Al Baik.
-2. Vehicle suspension / body roll; city landscaping pass.
-3. Running foot slip (0.23 m/s) and the lift-off catch-up.
+1. Vehicle suspension / body roll; city landscaping pass.
+2. Running foot slip (0.23 m/s) and the lift-off catch-up.
+3. Customers at the other restaurants (drive-thru cars at Herfy/Kudu).
 
 ## Known issues
-- In one of four full runs the truck drive checks failed once, probably random traffic on the test road (not reproduced since).
 - Shaded areas take a strong blue tint from sky ambient (city-wide lighting choice).
 
 ## Latest commit
-- a11de2e (iteration 6, HQ geometry budget)
+- (iteration 7 – see git log)
