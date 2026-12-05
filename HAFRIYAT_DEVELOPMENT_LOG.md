@@ -273,6 +273,15 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
   - New `_roof_kit`: two condenser units with fan grilles on plinths, a refrigerant duct and a kitchen extract stack with a cowl, on the kitchen section of Albaik, Herfy (on the mansard deck), Kudu and Maestro.
   - Perf (A/B, two pairs): GPU street 2.39 → 2.38 ms; lobby 4.55 → 4.59 ms (unchanged). Driving fps landed higher this time (day 172 → 228, night 187 → 226), which is noise.
   - Tests: 186/186.
+- **Graphics overhaul, stage 5 – tower glass** (user skipped the Aramco close-up stage):
+  - By day the office towers were flat blue grids. At night they turned into solid cream blocks: glass_em lit 70 % of the panes in a 2×2 pattern repeated across every face.
+  - New `tower_glass.gdshader`:
+    - Day: mirror-like glazing (metallic 0.8, roughness 0.05) over the tinted pane texture, with a new `glass_n.png` normal map in which every pane is slightly tilted and pillowed and the mullions are bevelled. Sky and neighbouring towers reflect in broken pane-by-pane patches.
+    - Night: offices are lit per pane from a hash of pane, floor and facade (tower position and face direction). Whole floors are busier or emptier and about 30 % of panes are lit on average, in warm, neutral and cool tints at varied brightness.
+    - `night_mats` drives ShaderMaterials through a `night` uniform.
+  - `glass_n` generation was added to tools/gen_textures.py.
+  - Perf (A/B, two pairs): driving day 182 → 186 fps, night 196 → 196 fps; street GPU 2.65 → 2.50 ms; lobby (no towers) 4.55 → 4.77 ms (noise).
+  - Tests: 186/186. One run had a one-off failure of "Truck drives out through the vehicle gate"; it passed on two reruns with this change and on the previous commit, so it is a pre-existing flake.
 
 ## Next priorities
 1. Traffic behaviour: stopping at red lights, gentle turns through junctions, lane spacing at junctions.

@@ -11,6 +11,31 @@ from PIL import Image, ImageDraw, ImageFilter
 rng = np.random.default_rng(11)
 
 
+
+def make_glass_n(out):
+    # curtain-wall normal map matching glass.png (2x2 panes per tile, mullions at x 0..6, transoms at y 0..10):
+    # every pane is slightly tilted and pillowed, as real glazing is, so sky reflections break up pane by pane
+    rng = np.random.default_rng(71)
+    H = W = 256
+    n = np.zeros((H, W, 3)); n[..., 2] = 1.0
+    yy, xx = np.mgrid[0:H, 0:W]
+    for qx in (0, 128):
+        for qy in (0, 128):
+            x0, x1, y0, y1 = qx + 6, qx + 128, qy + 10, qy + 128
+            tx, ty = rng.uniform(-0.07, 0.07, 2)
+            u = (xx[y0:y1, x0:x1] - (x0 + x1) / 2) / ((x1 - x0) / 2)
+            v = (yy[y0:y1, x0:x1] - (y0 + y1) / 2) / ((y1 - y0) / 2)
+            n[y0:y1, x0:x1, 0] = tx + u * 0.035
+            n[y0:y1, x0:x1, 1] = ty - v * 0.035
+    # bevelled mullion edges
+    for x in (0, 128):
+        n[:, x, 0] = -0.5; n[:, x + 5, 0] = 0.5
+    for y in (0, 128):
+        n[y, :, 1] = 0.5; n[y + 9, :, 1] = -0.5
+    l = np.linalg.norm(n, axis=2, keepdims=True); n /= l
+    img = ((n * 0.5 + 0.5) * 255).clip(0, 255).astype(np.uint8)
+    Image.fromarray(img).save(os.path.join(out, 'glass_n.png'))
+
 def hexc(h):
     h = h.lstrip('#')
     return np.array([int(h[i:i + 2], 16) for i in (0, 2, 4)], dtype=float)
@@ -196,6 +221,7 @@ def main():
             if rng.random() < 0.7:
                 em[qy + 12:qy + 126, qx + 8:qx + 126] = hexc(['#ffe2a8', '#fff1d0', '#d8ecff'][rng.integers(0, 3)])
     Image.fromarray(em.astype(np.uint8)).save(os.path.join(out, 'glass_em.png'))
+    make_glass_n(out)
 
     # sandstone (Najdi-modern style trims / mosque)
     a, nz = base(256, '#e6d6b8', 16, 5, 13)

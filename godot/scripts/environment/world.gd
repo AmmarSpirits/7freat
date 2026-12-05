@@ -171,14 +171,12 @@ func _make_materials() -> void:
 	# MULTIPLY: only the lit windows of the emission texture glow (ADD lit the whole wall at night)
 	M.facade.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
 	_facade_relief(M.facade, U.tex("facade_em"))
-	M.glass = _tex_mat("glass", "", 0.12, true)
-	M.glass.metallic = 0.55
-	M.glass.emission_enabled = true
-	M.glass.emission_texture = U.tex("glass_em")
-	M.glass.emission = Color("#ffd9a0")
-	M.glass.emission_energy_multiplier = 0.0
-	M.glass.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
-	night_mats = [[M.facade, 2.4], [M.glass, 1.6]]
+	# curtain-wall glazing for the towers: see assets/shaders/tower_glass.gdshader
+	M.glass = ShaderMaterial.new()
+	M.glass.shader = load("res://assets/shaders/tower_glass.gdshader")
+	M.glass.set_shader_parameter("albedo_tex", U.tex("glass"))
+	M.glass.set_shader_parameter("normal_tex", U.tex("glass_n"))
+	night_mats = [[M.facade, 2.4], [M.glass, 1.4]]
 	M.sidewalk = _tex_mat("sidewalk", "sidewalk_n", 0.85, true)
 	M.asphalt = _road_material()
 	var iron := StandardMaterial3D.new()
@@ -1324,7 +1322,10 @@ func describe(x: float, z: float) -> String:
 
 func set_night(night: float, dread: float) -> void:
 	for nm in night_mats:
-		nm[0].emission_energy_multiplier = night * nm[1]
+		if nm[0] is ShaderMaterial:
+			nm[0].set_shader_parameter("night", night * nm[1])
+		else:
+			nm[0].emission_energy_multiplier = night * nm[1]
 	bulb_mat.emission_energy_multiplier = 6.0 if night > 0.3 else 0.0
 	bulb_mat.albedo_color = Color("#fff1c9") if night > 0.3 else Color("#9a9a92")
 	lamp_pool_mat.albedo_color.a = (0.2 if night > 0.3 else 0.0) * (1.0 - dread * 0.8)
