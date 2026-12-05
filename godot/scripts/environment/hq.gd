@@ -1026,7 +1026,7 @@ func _site() -> void:
 			if absf(sxp) < 0.45 and absf(szp) < 0.4:
 				sxp += 0.6 * signf(sxp + 0.01)
 			var sr := rs.rr(0.2, 0.32)
-			B.add_mesh(Furniture.sph(sr, 10), M.leaf, Transform3D(Basis.IDENTITY.scaled(Vector3(1.15, 0.75, 1.15)), pc + Vector3(sxp, 0.42 + sr * 0.5, szp)), Color("#3a6e2a") if i % 2 else Color("#4a7d33"))
+			Shrub.add(B, W.M, pc + Vector3(sxp, 0.42, szp), sr * 1.1, Color("#8fb86a") if i % 2 else Color("#9cc274"), 0.8, float(i))
 		W.palm(B, cx + px, cz + 3.5, y + 0.42)
 		W.add_box(cx + px - 1.5, cz + 2.5, cx + px + 1.5, cz + 4.5, y + 0.53)
 	# lawns along the sides of the building: concrete edging kerb, lawn set flush inside, a soil strip
@@ -1046,7 +1046,7 @@ func _site() -> void:
 		var zz := z0 + 0.6
 		while zz < z1 - 0.5:
 			var sr := rs.rr(0.28, 0.4)
-			B.add_mesh(Furniture.sph(sr, 10), M.leaf, Transform3D(Basis.IDENTITY.scaled(Vector3(1.1, 0.8, 1.1)), Vector3(inner + sgn * 0.45, y + 0.03 + sr * 0.6, zz)), Color("#3a6e2a") if int(zz) % 2 else Color("#457a30"))
+			Shrub.add(B, W.M, Vector3(inner + sgn * 0.45, y + 0.03, zz), sr * 1.1, Color("#86b262") if int(zz) % 2 else Color("#96be6e"), 0.85, zz)
 			zz += 0.85
 		var mx: float = (x0 + x1) / 2 - sgn * 0.4
 		for pz in [cz - 21.0, cz - 10.0]:

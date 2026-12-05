@@ -241,6 +241,17 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
     - Driving day 203 → 188 fps (−7 %); night 212 → 199 fps (−6 %); about +50k triangles (road furniture, HQ pickups).
     - The lobby GPU time is unchanged at 4.5 ms.
   - Tests: 186/186.
+- **Graphics overhaul, stage 2 – colour fidelity, shrubs, lawns** (user: "next stage"):
+  - Colour fidelity (largest visible change):
+    - Every vertex-coloured world material read its hex tints as linear, so mid and dark tones rendered far too light. Herfy's red was pink, the depot's dark grey #55565a looked near-white, soil and kerbs washed out, and the whole city looked bleached.
+    - `vertex_color_is_srgb` is now on for all world materials (textured tints, plain, metal, markings). Brand colours, soil, trees, dunes and asphalt tints now render as specified.
+    - HQ materials are separate and unchanged.
+  - Shrubs: new `Shrub` (scripts/environment/shrub.gd), with ShadeTree's alpha leaf-card crown at shrub scale over a dark leafy core. It replaces the smooth green blobs in every street tree bed (4 per bed), the HQ planters and wall beds, and the ring-road verge clumps (sage / olive tints).
+  - Lawns: new `lawn.gdshader` (world space): grass texture at two scales, lush/dry patch variation, mowing stripes, normal map, slight backlight. Used on the HQ lawns, parks and mosque grounds.
+  - Depot yard: was a flat untextured slab; now worn concrete.
+  - Night street-light pools: alpha 0.28 → 0.2, so they no longer read as hard discs from above.
+  - Perf (A/B, two pairs): driving day 184 → 188 fps (noise); night 216 → 205 fps (−5 %, within this session's noise); street GPU 2.35 → 2.40 ms; lobby 4.53 → 4.65 ms.
+  - Tests: 186/186.
 
 ## Next priorities
 1. Traffic behaviour: stopping at red lights, gentle turns through junctions, lane spacing at junctions.

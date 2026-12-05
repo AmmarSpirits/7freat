@@ -50,6 +50,7 @@ func _tex_mat(tname: String, normal := "", rough := 0.9, vcol := false, scale :=
 	m.albedo_texture = U.tex(tname)
 	m.roughness = rough
 	m.vertex_color_use_as_albedo = vcol
+	m.vertex_color_is_srgb = true   # tints are sRGB hex colours (linear made every mid tone wash out)
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	m.uv1_scale = Vector3(scale, scale, 1)
 	if normal != "":
@@ -150,6 +151,7 @@ func _make_materials() -> void:
 	font_kufi = load("res://assets/fonts/ReemKufi.ttf")
 	var plain := StandardMaterial3D.new()
 	plain.vertex_color_use_as_albedo = true
+	plain.vertex_color_is_srgb = true
 	plain.roughness = 0.85
 	M.plain = plain
 	M.palm_frond = Palm.frond_material()
@@ -157,6 +159,7 @@ func _make_materials() -> void:
 	M.tree_leaf = ShadeTree.leaf_material()
 	var shiny := StandardMaterial3D.new()
 	shiny.vertex_color_use_as_albedo = true
+	shiny.vertex_color_is_srgb = true
 	shiny.roughness = 0.35
 	shiny.metallic = 0.4
 	M.metal = shiny
@@ -186,13 +189,18 @@ func _make_materials() -> void:
 	M.iron = iron
 	M.patch = _tex_mat("patch", "patch_n", 0.9)
 	M.sand = _tex_mat("sand", "sand_n", 0.97, true)
-	M.grass = _tex_mat("grass", "grass_n", 0.95, true)
+	M.grass = ShaderMaterial.new()
+	M.grass.shader = load("res://assets/shaders/lawn.gdshader")
+	M.grass.set_shader_parameter("albedo_tex", U.tex("grass"))
+	M.grass.set_shader_parameter("normal_tex", U.tex("grass_n"))
+	M.grass.set_shader_parameter("macro_tex", M.asphalt.get_shader_parameter("macro_tex"))
 	M.concrete = _tex_mat("concrete", "concrete_n", 0.9, true)
 	M.stone = _tex_mat("stone", "stone_n", 0.85, true)
 	M.dirt = _tex_mat("dirt", "dirt_n", 1.0, true)
 	M.gravel = _tex_mat("gravel", "gravel_n", 0.95, true)
 	var mark := StandardMaterial3D.new()
 	mark.vertex_color_use_as_albedo = true
+	mark.vertex_color_is_srgb = true
 	mark.roughness = 0.6
 	mark.render_priority = 1
 	M.mark = mark
@@ -568,11 +576,11 @@ func tree_bed(B: MeshBatch, x: float, z: float, r := 1.1, base := 0.156) -> floa
 		B.box(M.concrete, Vector3(x + cos(a) * r, base + curb_h / 2 - 0.02, z + sin(a) * r), Vector3(0.16, curb_h + 0.04, side + 0.1), Color("#d6d0c4"), -a)
 	var soil := base + curb_h - 0.05
 	B.add_mesh(U.cyl(r - 0.06, r - 0.06, soil - base + 0.02, seg * 2), M.plain, Transform3D(Basis.IDENTITY, Vector3(x, (soil + base) / 2 - 0.01, z)), Color("#5a4130"))
-	for i in 7:
-		var a := i * 2.4 + x
-		var d := rnd.rr(0.45, r - 0.25)
-		var sz := rnd.rr(0.16, 0.26)
-		B.add_mesh(U.sphere(sz, 8, 5), M.plain, Transform3D(Basis.IDENTITY.scaled(Vector3(1.2, 0.6, 1.2)), Vector3(x + cos(a) * d, soil + sz * 0.35, z + sin(a) * d)), Color("#3f6f2a") if i % 2 else Color("#335f22"))
+	# low clipped shrubs ringing the trunk
+	for i in 4:
+		var a := i * TAU / 4.0 + x * 0.37
+		var d := rnd.rr(0.5, r - 0.32)
+		Shrub.add(B, M, Vector3(x + cos(a) * d, soil, z + sin(a) * d), rnd.rr(0.24, 0.32), Color("#8fb86a") if i % 2 else Color("#7fae5c"), 0.75, a)
 	return soil
 
 ## palm inside its own planting bed
@@ -913,7 +921,7 @@ func _mosque(B: MeshBatch, cx: float, cz: float) -> void:
 	sign_board(Vector3(cx, 8.5, cz + 11.1), 0.0, 7, 2.2, "جامع العليا", "OLAYA MOSQUE", Color("#f4efe4"), Color("#1f6b4f"), false)
 
 func _depot(B: MeshBatch, cx: float, cz: float) -> void:
-	B.quad_y(M.plain, cx - (56 - 7) / 2.0, cz - (56 - 7) / 2.0, cx + (56 - 7) / 2.0, cz + (56 - 7) / 2.0, 0.156, Color("#55565a"))
+	B.quad_y(M.concrete, cx - (56 - 7) / 2.0, cz - (56 - 7) / 2.0, cx + (56 - 7) / 2.0, cz + (56 - 7) / 2.0, 0.156, Color("#9a9893"), 4.0)   # worn concrete yard
 	var bx := cx - 12
 	var bz := cz - 14
 	B.box(M.facade, Vector3(bx, 4.15, bz), Vector3(26, 8, 14), Color("#f5f2ea"), 0.0, Vector2(4, 3.5))
@@ -1168,7 +1176,7 @@ func _ring_verge() -> void:
 					for j in 3:
 						var off := Vector3(rnd.rr(-1.6, 1.6), 0, rnd.rr(-1.2, 1.2)) if sd < 2 else Vector3(rnd.rr(-1.2, 1.2), 0, rnd.rr(-1.6, 1.6))
 						var r := rnd.rr(0.35, 0.6)
-						B.add_mesh(U.sphere(1.0, 8, 5), M.plain, Transform3D(Basis.IDENTITY.scaled(Vector3(r * 1.3, r * 0.75, r * 1.3)), p + off + Vector3(0, 0.1 + r * 0.3, 0)), [Color("#7d8a4e"), Color("#5f7a3c"), Color("#8f9a6a")][j])
+						Shrub.add(B, M, p + off + Vector3(0, 0.08, 0), r * 1.2, [Color("#b8b878"), Color("#9aaa66"), Color("#c2c08a")][j], 0.65, rnd.rr(0, TAU))
 				u += 8.75
 				k += 1
 	# palm clusters at the four outer corners
@@ -1272,7 +1280,7 @@ func set_night(night: float, dread: float) -> void:
 		nm[0].emission_energy_multiplier = night * nm[1]
 	bulb_mat.emission_energy_multiplier = 6.0 if night > 0.3 else 0.0
 	bulb_mat.albedo_color = Color("#fff1c9") if night > 0.3 else Color("#9a9a92")
-	lamp_pool_mat.albedo_color.a = (0.28 if night > 0.3 else 0.0) * (1.0 - dread * 0.8)
+	lamp_pool_mat.albedo_color.a = (0.2 if night > 0.3 else 0.0) * (1.0 - dread * 0.8)
 	for l in Brands.lights:
 		l[0].light_energy = l[1] if night > 0.3 else 0.0
 		l[0].visible = night > 0.3
