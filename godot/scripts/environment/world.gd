@@ -63,6 +63,9 @@ func _make_materials() -> void:
 	plain.vertex_color_use_as_albedo = true
 	plain.roughness = 0.85
 	M.plain = plain
+	M.palm_frond = Palm.frond_material()
+	M.palm_bark = Palm.bark_material()
+	M.tree_leaf = ShadeTree.leaf_material()
 	var shiny := StandardMaterial3D.new()
 	shiny.vertex_color_use_as_albedo = true
 	shiny.roughness = 0.35
@@ -443,22 +446,7 @@ func bed_palm(B: MeshBatch, x: float, z: float, base := 0.156, r := 1.1) -> void
 
 func palm(B: MeshBatch, x: float, z: float, base := 0.15) -> void:
 	var h := rnd.rr(5, 8.5)
-	var lean := rnd.rr(-0.06, 0.06)
-	for i in 6:
-		var y := base + (h / 6) * (i + 0.5)
-		B.add_mesh(U.cyl(0.2 - i * 0.015, 0.24 - i * 0.015, h / 6 + 0.02, 7), M.plain, Transform3D(Basis.IDENTITY, Vector3(x + lean * y, y, z)), Color("#7b5a3a") if i % 2 else Color("#6d4f33"))
-	B.add_mesh(U.cyl(0.24, 0.36, 0.3, 9), M.plain, Transform3D(Basis.IDENTITY, Vector3(x, base + 0.12, z)), Color("#6d4f33"))
-	var leaf := BoxMesh.new()
-	leaf.size = Vector3(0.55, 0.05, 3.2)
-	var top := Vector3(x + lean * (base + h), base + h, z)
-	for i in 10:
-		var ang := (i / 10.0) * TAU + rnd.rr(0, 0.4)
-		var droop := rnd.rr(0.3, 0.65)
-		var bas := Basis(Vector3.UP, ang) * Basis(Vector3.RIGHT, droop)
-		var xf := Transform3D(bas, top) * Transform3D(Basis.IDENTITY, Vector3(0, 0, 1.6))
-		B.add_mesh(leaf, M.plain, xf, Color("#4f7a2e") if i % 2 else Color("#64903a"))
-	# dates
-	B.add_mesh(U.sphere(0.35, 8, 5), M.plain, Transform3D(Basis.IDENTITY, top + Vector3(0, -0.35, 0)), Color("#a8641e"))
+	Palm.build(B, M, rnd, Vector3(x, base, z), h)
 	add_cyl(x, z, 0.3, h)
 
 func _build_block(b: Dictionary) -> void:
@@ -697,16 +685,8 @@ func _street_trees(B: MeshBatch, b: Dictionary) -> void:
 
 ## Round-crowned street tree (neem / conocarpus look): trunk, a few overlapping leaf masses.
 func shade_tree(B: MeshBatch, x: float, z: float, base := 0.155) -> void:
-	var h := rnd.rr(2.2, 2.9)
-	B.add_mesh(U.cyl(0.11, 0.16, h, 7), M.plain, Transform3D(Basis.IDENTITY, Vector3(x, base + h / 2, z)), Color("#6b5640"))
-	var crown := base + h + 0.9
-	var r := rnd.rr(1.5, 1.9)
-	for i in 5:
-		var a := i * 2.2 + x * 0.3
-		var off := Vector3(cos(a) * r * 0.45, (0.0 if i < 4 else 0.55), sin(a) * r * 0.45) if i < 4 else Vector3(0, 0.55, 0)
-		var sz := r * (0.62 if i < 4 else 0.7)
-		B.add_mesh(U.sphere(1.0, 10, 6), M.leaf if M.has("leaf") else M.plain, Transform3D(Basis.IDENTITY.scaled(Vector3(sz, sz * 0.72, sz)), Vector3(x, crown, z) + off), Color("#3c6a26") if i % 2 else Color("#2f5a1f"))
-	add_cyl(x, z, 0.22, h + 1.0)
+	ShadeTree.build(B, M, rnd, Vector3(x, base, z))
+	add_cyl(x, z, 0.22, 3.6)
 
 func _cone(r: float, h: float, seg := 10) -> CylinderMesh:
 	return U.cyl(0.001, r, h, seg)

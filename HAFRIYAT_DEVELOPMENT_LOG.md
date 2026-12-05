@@ -121,11 +121,21 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
   - Noted for later stages:
     - The palms (flat blade fronds) read as low-poly.
     - The receptionist's face shows a wide red mouth.
+- **Visual upgrade, stage 2 – palms and street trees**:
+  - Problem: palms had 10 flat box "blade" fronds on a stack of cylinders, and shade trees were five green balls. Together they were the most low-poly-looking things in the city (about 600 palms and 200 trees).
+  - `Palm` (scripts/environment/palm.gd):
+    - Fronds: one shared 32-triangle frond mesh (arching, V-folded strip), with a procedural alpha-cut leaflet texture (alpha-to-coverage under MSAA, double-sided, leaflet-shaped shadows). Two tiers: 9 drooping and 6 rising.
+    - Crown: 3 dry hanging fronds, a boot of old frond bases, date clusters on half the palms.
+    - Trunk: one tapered trunk with a procedural leaf-scar bark texture.
+  - `ShadeTree` (scripts/environment/shade_tree.gd): a tapered trunk forking into three limbs. The crown is one of three shared meshes of 26 crossed leaf-cluster cards (procedural texture of about 150 leaves), with normals pointing out from the crown centre so it shades as a volume.
+  - Perf, A/B against stage 1 (two runs each):
+    - Driving 270 → 263 fps. Street GPU on High 2.25 → 2.34 ms. Lobby unchanged.
+    - Triangles while driving went *down* 1.07M → 0.98M (the old fronds were boxes). Draw calls +120 (two new materials per city chunk).
 
 ## Next priorities
-1. Visual stage 2: palms and shade trees (they are everywhere, so the biggest per-asset win).
-2. Visual stage 3: building facades, then characters' faces and hands, then the truck.
-3. Drive-thru polish: wheel spin, brake lights at the stops.
+1. Visual stage 3: building facades (window depth, frames, roof parapets and rooftop units, material variation).
+2. Visual stage 4: characters (faces: the receptionist's red open mouth; hands; clothing materials), then the truck.
+3. Roads: asphalt wear and patches, manholes and drain grates, kerb detail.
 
 ## Known issues
 - Shaded areas take a strong blue tint from sky ambient (city-wide lighting choice).
