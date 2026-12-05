@@ -59,6 +59,16 @@ func shot(name: String) -> void:
 	img.save_png(shots.path_join(name + ".png"))
 	log_("shot " + name)
 
+## first enabled Button under n whose text is t
+func _find_btn(n: Node, t: String) -> Button:
+	if n is Button and n.text == t and not n.disabled:
+		return n
+	for c in n.get_children():
+		var b := _find_btn(c, t)
+		if b:
+			return b
+	return null
+
 func release_all() -> void:
 	for a in ["move_forward", "move_back", "move_left", "move_right", "run", "jump", "interact", "use_tool"]:
 		Input.action_release(a)
@@ -83,6 +93,7 @@ func _run() -> void:
 	await frames(3)
 	check("World built", main.world.sites.size() >= 10 and main.world.blocks.size() == 25, "%d sites, %d blocks" % [main.world.sites.size(), main.world.blocks.size()])
 	check("Traffic spawned", main.world.traffic.cars.size() == 16)
+	check("Loading screen finished and removed", not main.booting and main.get_node_or_null("Loading") == null)
 	main.start_game(true)
 	P = main.player
 	check("New career starts in the morning at the HQ", Game.S.clock < 9 * 60, U.clock(Game.S.clock))
@@ -305,8 +316,8 @@ func display_test() -> void:
 		var outside := _ui_inside()
 		check("Settings UI fits at %dx%d" % [sz.x, sz.y], outside.is_empty(), str(outside.slice(0, 3)))
 		await shot("display_pause_%dx%d" % [sz.x, sz.y])
-		# the two densest sheets: dispatch (report list + card) and the depot materials list
-		for pn in ["dispatch", "depot"]:
+		# the densest sheets: dispatch (report list + card), the depot materials list, truck storage
+		for pn in ["dispatch", "depot", "truck"]:
 			main.hud.tab = "reports"
 			main.hud.dtab = "mats"
 			main.hud.open(pn)
@@ -1370,6 +1381,30 @@ func test_rtl_final() -> void:
 		await shot("21_map_report_ar")
 		main.hud.sel = null
 		main.hud.close()
+	# truck storage: the +1 / −1 buttons move one unit between the truck bed and the hands
+	main.hud.open("truck")
+	await frames(3)
+	var S := Game.S
+	var take := _find_btn(main.hud.sheet, "+1")
+	if take:
+		var c0 := Items.count(S.carry)
+		take.pressed.emit()
+		await frames(3)
+		check("Truck storage +1 takes a unit", Items.count(S.carry) == c0 + 1, "%d -> %d" % [c0, Items.count(S.carry)])
+		var back := _find_btn(main.hud.sheet, "−1")
+		if back:
+			back.pressed.emit()
+			await frames(3)
+		check("Truck storage −1 puts it back", Items.count(S.carry) == c0, "%d" % Items.count(S.carry))
+	else:
+		check("Truck storage has an enabled +1 button", false)
+	await shot("24_truck_ar")
+	I18n.set_lang("en")
+	main.hud.render_panel()
+	await frames(3)
+	await shot("24_truck_en")
+	I18n.set_lang("ar")
+	main.hud.close()
 	main.hud.open("pause")
 	await frames(3)
 	await shot("22_pause_ar")
@@ -1630,6 +1665,12 @@ func test_mission(type: String) -> void:
 		main.hud.open("result", res)
 		await frames(3)
 		await shot("result_" + type)
+		if type == "collapse":
+			I18n.set_lang("en")
+			main.hud.render_panel()
+			await frames(3)
+			await shot("result_" + type + "_en")
+			I18n.set_lang("ar")
 		main.hud.close()
 	check("Excavation closed after job: " + type, not s.open and s.group == null)
 	check("Creatures cleared: " + type, Game.creatures.list.is_empty(), str(Game.creatures.list.size()))

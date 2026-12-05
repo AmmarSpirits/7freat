@@ -304,11 +304,19 @@ func toast(text: String, kind := "info", dur := 3.0, params := {}) -> void:
 		toasts.remove_child(o)
 		o.queue_free()
 	p.modulate.a = 0.0
-	var tw := create_tween()
+	var tw := p.create_tween()   # owned by the toast, so clearing toasts early also ends their fades
 	tw.tween_property(p, "modulate:a", 1.0, 0.18)
 	tw.tween_interval(dur)
 	tw.tween_property(p, "modulate:a", 0.0, 0.4)
 	tw.tween_callback(p.queue_free)
+
+## drop every toast still on screen (a submitted work order makes its step hints stale)
+func clear_toasts() -> void:
+	if toasts == null:
+		return
+	for c in toasts.get_children():
+		toasts.remove_child(c)
+		c.queue_free()
 
 func radio(from: String, text: String) -> void:
 	radio_q.append({"from": from, "text": I18n.t(text)})

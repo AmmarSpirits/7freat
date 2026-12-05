@@ -257,7 +257,9 @@ func _site_holes() -> Array:
 	return out
 
 # ------------------------------------------------------------------ build
-func build() -> void:
+## Builds the whole district. With a step callback (the boot loading screen) it reports progress and
+## yields a frame between stages so the screen can draw; without one it never yields.
+func build(step := Callable()) -> void:
 	rnd = U.Seeded.new(7)
 	Brands.lights.clear()
 	Brands.placed.clear()
@@ -274,6 +276,7 @@ func build() -> void:
 		for g in [st.valve, st.cabinet]:
 			tree_keepout.append(Rect2(g.x - 2.5, g.y - 2.5, 5.0, 5.0))
 	_make_blocks()
+	await _stage(step, 0.08, "Laying out the streets…")
 	var holes := _site_holes()
 	# ground (desert sand) with holes, and its collision slab
 	var gb := MeshBatch.new()
@@ -295,11 +298,17 @@ func build() -> void:
 	_lane_markings()
 	for s in sites:
 		s.build_lid(self)
-	for b in blocks:
-		_build_block(b)
+	await _stage(step, 0.2, "Raising the buildings…")
+	for i in blocks.size():
+		_build_block(blocks[i])
+		if i % 3 == 2:
+			await _stage(step, 0.2 + 0.55 * float(i + 1) / blocks.size(), "Raising the buildings…")
+	await _stage(step, 0.76, "Planting palms and street lights…")
 	_street_furniture()
+	await _stage(step, 0.84, "Opening the highways…")
 	_highways()
 	_outskirts()
+	await _stage(step, 0.9, "Starting traffic…")
 	# invisible boundary
 	var e := HALF + 40
 	add_box(-e - 5, -e - 5, e + 5, -e, 30)
@@ -310,6 +319,11 @@ func build() -> void:
 	traffic.name = "Traffic"
 	add_child(traffic)
 	traffic.setup(self)
+
+func _stage(step: Callable, k: float, text: String) -> void:
+	if step.is_valid():
+		step.call(k, text)
+		await get_tree().process_frame
 
 func _make_sites() -> void:
 	var Site := preload("res://scripts/excavation/site.gd")

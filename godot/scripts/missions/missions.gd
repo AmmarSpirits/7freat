@@ -582,6 +582,8 @@ func submit():
 	var m = active
 	if m == null or not m.complete:
 		return null
+	if Game.hud:
+		Game.hud.clear_toasts()
 	var secs: float = Game.real_time - m.t0
 	var quality := 100.0
 	if not m.ev.q.is_empty():

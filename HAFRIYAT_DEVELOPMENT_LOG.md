@@ -533,11 +533,35 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
     - These are in line with earlier sessions. The HQ staff, the bank queue and the drive-through are already distance-gated, so no distance-gating changes were made this iteration. UI changes don't touch the 3D frame.
   - **Remaining UI work:** truck-storage sheet (old grid), work-order result screen polish, and a loading screen (the world still builds behind the title).
 
+- **2-hour loop, iteration 3: UI redesign part 3** (loading screen, truck storage, work-order result):
+  - **Loading screen** (new `scripts/ui/loading_screen.gd`; `scripts/core/main.gd`, `scripts/environment/world.gd`):
+    - Measured first: boot took ~7 s on the GPU build, ~3 s of engine start-up then ~2.9 s inside `world.build()` in one frame, so the window sat blank.
+    - Now a loading screen appears as soon as `main.gd` runs: the boot-splash backdrop colour, the حفريات wordmark (Reem Kufi), "HAFRIYAT", a thin green bar and the current stage ("Laying out the streets…", "Raising the buildings…", …) in Arabic or English.
+    - `World.build(step)` takes an optional progress callback and yields a frame after each stage and every 3 blocks; without a callback it never yields. The world node stays process-disabled while it builds, and `main.gd` skips `_process` / `_physics_process` / input while `booting`.
+    - It fades out (0.45 s) over the title screen. Test runs remove it at once. The engine's own ~3 s start-up before any script runs is unchanged (boot splash colour only).
+  - **Truck storage** (`Panels.truck()`), redone in the depot's row style:
+    - Tool belt: one row per slot in hotbar order, with its key cap (1–4), icon, name, description and a "Stow" button. The count turns amber when full.
+    - In the truck: rows with "Put on belt"; when the belt is full the buttons are disabled and an amber note says to stow a tool first.
+    - Materials: "Carrying" and "Truck bed" meters, one caption line ("In truck", "Carried"), then compact single-line rows (swatch, name, the two figures, −1 / +1). Materials you have none of are dimmed. "+1/−1" are forced LTR.
+    - Actions: "Load kit for current job" (primary) and "Return all materials" (disabled when your hands are empty), with the belt-key hint at the end.
+    - Removed: the "On belt — click to stow" button text, the 5-column grid with header row, and the rich-text summary lines.
+  - **Work-order result** (`Panels.result()`):
+    - The verdict card has a "Grade" caption, the grade, job and place in sand, a rule, then the pay (forced LTR, so Arabic reads "+1,240 ر.س") and XP / reputation.
+    - The inspection side has five score rows whose bars fill the width (the number takes the bar's colour), four figures (time on job, par time, materials used "a of b", overall), and the inspector's notes as bullets ("Clean job" is a green bullet). The key/value table is gone.
+  - **Bug fixed:** step toasts ("Next: …", "All repair steps complete — submit the work order") stayed on screen over the result sheet when you submitted within their 4–6 s. `Missions.submit()` now clears them (`HUD.clear_toasts()`). Toast fades are now owned by the toast, so clearing one early also ends its fade.
+  - **i18n:** 17 new Arabic strings (loading stages, truck storage, result labels).
+  - **Tests** (`scripts/dev/autotest.gd`):
+    - New checks: the loading screen finished and was removed; truck storage +1 takes one unit and −1 puts it back. New shots: `00_loading` (captured mid-build), `24_truck_ar/en`, `result_collapse_en`.
+    - `--displaytest` also opens truck storage at every window size (6 new checks).
+    - Full GPU suite (`--pauseen`): **251 passed, 0 failed**. Quick GPU: 189/189. `--displaytest`: **48/48**. Full headless suite: **251/251**.
+    - Checked by eye: the loading screen, truck storage in Arabic at 2560×1369, 1920×820 and 1024×768 (everything fits without scrolling after tightening the rows), and the result screen in Arabic and English.
+  - **Performance** (GPU exe, `--perf`): driving 242 fps by day and 256 at night, lobby 204 fps. GPU on High: lobby 4.47 ms, street 2.27 ms. Unchanged from iteration 2, which is expected (UI and boot only).
+
 ## Next priorities
-1. UI part 3: truck-storage sheet in the row style, result screen polish, a real loading screen.
-2. Traffic behaviour: stopping at red lights, gentle turns through junctions, lane spacing at junctions.
+1. Traffic behaviour: stopping at red lights, gentle turns through junctions, lane spacing at junctions.
+2. Lobby primitives (1.8M, more than the street): find what the HQ interior draws from inside and cull it.
 3. Seated driver visible in the truck cab; door animation on enter and exit.
-4. Lobby primitives (1.8M, more than the street): find what the HQ interior draws from inside and cull it.
+4. UI leftovers: KO screen and dialogue/tutorial prompts in the new style; check the interaction prompt and notifications at 1024×768.
 5. Remaining AAA stages: facades, characters (receptionist face), road wear, dig VFX, HQ polish.
 
 ## Known issues

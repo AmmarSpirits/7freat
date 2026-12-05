@@ -440,82 +440,139 @@ static func truck(h) -> Control:
 	var S := Game.S
 	var cap: int = Items.belt_cap()
 	var re := func(): Game.changed()
-	var belt := UIKit.vb([], 4)
-	for t in S.belt:
-		var id: String = t
-		var b := UIKit.btn("", func():
+	var move := func(k: String, n: int) -> void:
+		# n > 0 takes from the truck into the hands, n < 0 puts back
+		if n > 0 and int(S.stock[k]) > 0 and Items.count(S.carry) < Items.pack_cap():
+			S.stock[k] = int(S.stock[k]) - 1
+			S.carry[k] = int(S.carry[k]) + 1
+			Sfx.play("shovel", null, 0.3)
+		elif n < 0 and int(S.carry[k]) > 0:
+			S.carry[k] = int(S.carry[k]) - 1
+			S.stock[k] = int(S.stock[k]) + 1
+		Game.truck.refresh_cargo()
+		re.call()
+	# ---- tools: the belt in hotbar order (with its keys), then what stays in the truck
+	var full: bool = S.belt.size() >= cap
+	var tools := UIKit.vb([UIKit.hb([UIKit.section("Tool belt"), UIKit.spacer(), UIKit.raw("%d/%d" % [S.belt.size(), cap], UIKit.SMALL, UIKit.AMBER if full else UIKit.MUTED, true)])], 6)
+	for i in S.belt.size():
+		var id: String = S.belt[i]
+		var stow := UIKit.btn("Stow", func():
 			S.belt.erase(id)
 			if Game.player.tool == id:
 				Game.player.set_tool("")
-			re.call(), "sand")
-		b.text = "%s   —   %s" % [Items.tool_name(id), I18n.t("On belt — click to stow")]
-		b.icon = Items.icon(id)
-		b.expand_icon = false
-		b.add_theme_constant_override("icon_max_width", 26)
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		belt.add_child(b)
-	var in_truck := UIKit.vb([], 4)
+			re.call(), "ghost")
+		stow.custom_minimum_size = Vector2(110, 0)
+		tools.add_child(_shop_row(UIKit.hb([_key(str(i + 1)), UIKit.icon_rect(id, 32)], 10), Items.tool_name(id), Items.TOOLS[id].desc, [stow]))
+	var spare := []
 	for id in Items.TOOLS:
 		if S.owned.has(id) and not S.belt.has(id):
-			var tid: String = id
-			var b := UIKit.btn("", func():
-				if S.belt.size() < cap and not S.belt.has(tid):
-					S.belt.append(tid)
-				re.call(), "ghost", S.belt.size() >= cap)
-			b.text = Items.tool_name(tid)
-			b.icon = Items.icon(tid)
-			b.add_theme_constant_override("icon_max_width", 26)
-			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			b.tooltip_text = I18n.t(Items.TOOLS[tid].desc)
-			in_truck.add_child(b)
-	if in_truck.get_child_count() == 0:
-		in_truck.add_child(UIKit.lbl("Every owned tool is on your belt.", 14, UIKit.MUTED))
-	var g := GridContainer.new()
-	g.columns = 5
-	g.add_theme_constant_override("h_separation", 10)
-	g.add_theme_constant_override("v_separation", 6)
-	for hdr in ["Material", "Truck", "Carried", "", ""]:
-		g.add_child(UIKit.lbl(hdr, 13, UIKit.MUTED, true))
+			spare.append(id)
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 8)
+	tools.add_child(gap)
+	tools.add_child(UIKit.hb([UIKit.section("In the truck"), UIKit.spacer(),
+		UIKit.lbl("Belt full: stow a tool first." if full and not spare.is_empty() else "", UIKit.SMALL, UIKit.AMBER)]))
+	for id in spare:
+		var tid: String = id
+		var put := UIKit.btn("Put on belt", func():
+			if S.belt.size() < cap and not S.belt.has(tid):
+				S.belt.append(tid)
+			re.call(), "sand", full)
+		put.custom_minimum_size = Vector2(110, 0)
+		tools.add_child(_shop_row(UIKit.icon_rect(tid, 32), Items.tool_name(tid), Items.TOOLS[tid].desc, [put]))
+	if spare.is_empty():
+		tools.add_child(UIKit.lbl("Every owned tool is on your belt.", UIKit.SMALL, UIKit.MUTED))
+	# ---- materials: two capacity meters, then one row per material with what is in the truck and in hand
+	var mats := UIKit.vb([UIKit.section("Materials"),
+		_meter("Carrying", Items.count(S.carry), Items.pack_cap()), _meter("Truck bed", Items.count(S.stock), Items.truck_cap())], 5)
+	# one caption line over the figure columns, then compact single-line rows
+	var cap_in := UIKit.lbl("In truck", UIKit.TINY, UIKit.MUTED)
+	var cap_ca := UIKit.lbl("Carried", UIKit.TINY, UIKit.MUTED)
+	var cap_act := Control.new()
+	cap_act.custom_minimum_size = Vector2(52 * 2 + 6, 0)
+	var caps := UIKit.hb([UIKit.spacer(), _ncol(cap_in), _ncol(cap_ca), cap_act], 6)
+	var capm := MarginContainer.new()
+	for side in ["left", "right"]:
+		capm.add_theme_constant_override("margin_" + side, 12)
+	capm.add_child(caps)
+	mats.add_child(capm)
 	for k in Items.MATS:
 		var mk: String = k
-		g.add_child(UIKit.hb([UIKit.swatch(Items.MATS[k].color), UIKit.raw(Items.mat_name(k), 14)]))
-		g.add_child(UIKit.raw(str(int(S.stock[k])), 15, UIKit.INK, true))
-		g.add_child(UIKit.raw(str(int(S.carry[k])), 15, UIKit.INK, true))
-		g.add_child(UIKit.btn("Take 1", func():
-			if int(S.stock[mk]) > 0 and Items.count(S.carry) < Items.pack_cap():
-				S.stock[mk] = int(S.stock[mk]) - 1
-				S.carry[mk] = int(S.carry[mk]) + 1
-				Game.truck.refresh_cargo()
-				Sfx.play("shovel", null, 0.3)
-			re.call(), "sand", not (int(S.stock[k]) > 0 and Items.count(S.carry) < Items.pack_cap())))
-		g.add_child(UIKit.btn("Return", func():
-			if int(S.carry[mk]) > 0:
-				S.carry[mk] = int(S.carry[mk]) - 1
-				S.stock[mk] = int(S.stock[mk]) + 1
-				Game.truck.refresh_cargo()
-			re.call(), "ghost", int(S.carry[k]) <= 0))
-	var top := UIKit.hb([UIKit.btn("Load kit for current job", func():
-		load_kit(h), "", Game.missions.active == null),
-		UIKit.btn("Return all materials", func():
-			for k in S.carry:
-				S.stock[k] = int(S.stock[k]) + int(S.carry[k])
-				S.carry[k] = 0
-			Game.truck.refresh_cargo()
-			re.call(), "ghost")])
-	var left := UIKit.vb([UIKit.lbl("Tools", 18, UIKit.INK, true),
-		UIKit.rich(I18n.t("Tool belt <b>{a}/{b}</b>. Keys 1–{b} switch tools.", {"a": S.belt.size(), "b": cap}).replace("<b>", "[b]").replace("</b>", "[/b]"), 14),
-		belt, UIKit.lbl("In the truck", 14, UIKit.MUTED, true), in_truck])
-	var right := UIKit.vb([UIKit.lbl("Materials", 18, UIKit.INK, true),
-		UIKit.rich(I18n.t("Carrying <b>{a}/{b}</b> · truck holds <b>{c}/{d}</b>", {"a": Items.count(S.carry), "b": Items.pack_cap(), "c": Items.count(S.stock), "d": Items.truck_cap()}).replace("<b>", "[b]").replace("</b>", "[/b]"), 14), g])
-	var cols := _cols(_scroll(left), _scroll(right))
+		var sw := UIKit.swatch(Items.MATS[k].color, 14)
+		sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var nm := UIKit.lbl(Items.mat_name(k), UIKit.BODY, UIKit.INK, true)
+		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var minus := UIKit.btn("−1", func(): move.call(mk, -1), "ghost", int(S.carry[k]) <= 0)
+		var plus := UIKit.btn("+1", func(): move.call(mk, 1), "sand", not (int(S.stock[k]) > 0 and Items.count(S.carry) < Items.pack_cap()))
+		for b in [minus, plus]:
+			b.custom_minimum_size = Vector2(52, 30)
+			b.text_direction = Control.TEXT_DIRECTION_LTR
+		var carried := int(S.carry[k])
+		var row := UIKit.hb([sw, nm, _ncol(UIKit.raw(str(int(S.stock[k])), UIKit.BODY, UIKit.INK, true)),
+			_ncol(UIKit.raw(str(carried), UIKit.BODY, UIKit.GREEN_L if carried > 0 else UIKit.INK, true)), minus, plus], 6)
+		var p := PanelContainer.new()
+		var st := UIKit.sb(UIKit.RAISED, UIKit.R, 0, Color.TRANSPARENT, 12)
+		st.content_margin_top = 5
+		st.content_margin_bottom = 5
+		p.add_theme_stylebox_override("panel", st)
+		p.add_child(row)
+		if int(S.stock[k]) == 0 and carried == 0:
+			p.modulate.a = 0.5
+		mats.add_child(p)
+	var kit := UIKit.btn("Load kit for current job", func(): load_kit(h), "", Game.missions.active == null)
+	var ret := UIKit.btn("Return all materials", func():
+		for k in S.carry:
+			S.stock[k] = int(S.stock[k]) + int(S.carry[k])
+			S.carry[k] = 0
+		Game.truck.refresh_cargo()
+		re.call(), "ghost", Items.count(S.carry) == 0)
+	var hint := UIKit.lbl("Keys 1–{b} switch tools on the belt." , UIKit.SMALL, UIKit.MUTED, false, {"b": cap})
+	hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var top := UIKit.hb([kit, ret, UIKit.spacer(), hint], 10)
+	var cols := _cols(_scroll(tools), _scroll(mats), 1.0, 1.1)
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	return UIKit.vb([_head(h, "Unit 07 · Truck storage", "مخزن المركبة · الوحدة 07"), top, cols], 12)
+	return UIKit.vb([_head(h, "Unit 07 · Truck storage", "مخزن المركبة · الوحدة 07"), top, cols], 14)
+
+## a fixed-width centred figure column (truck storage rows and their caption line)
+static func _ncol(l: Label) -> Label:
+	l.custom_minimum_size = Vector2(72, 0)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return l
+
+## a keyboard key cap with its label (used for the belt slot numbers)
+static func _key(k: String) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", UIKit.sb(Color(1, 1, 1, 0.1), 5, 0, Color.TRANSPARENT, 0))
+	p.custom_minimum_size = Vector2(24, 24)
+	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var l := UIKit.raw(k, 12, UIKit.INK, true)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	p.add_child(l)
+	return p
+
+## a labelled capacity meter: caption, a thin bar that turns amber when nearly full, and a/b
+static func _meter(label: String, a: int, b: int) -> Control:
+	var k := float(a) / maxf(1.0, b)
+	var l := UIKit.lbl(label, UIKit.SMALL, UIKit.MUTED)
+	l.custom_minimum_size = Vector2(90, 0)
+	var br := UIKit.bar(k * 100.0, UIKit.AMBER if k > 0.85 else UIKit.GREEN_L, 120, 6)
+	br.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	br.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var n := UIKit.raw("%d/%d" % [a, b], UIKit.SMALL, UIKit.INK, true)
+	n.custom_minimum_size = Vector2(48, 0)
+	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if UIKit.rtl() else HORIZONTAL_ALIGNMENT_LEFT
+	return UIKit.hb([l, br, n], 10)
 
 # ------------------------------------------------------------------ depot
 ## one shop row: a lead visual, the name with a quiet description, then figures and actions at the end
 static func _shop_row(lead: Control, title: String, desc: String, tail: Array) -> PanelContainer:
-	var t := UIKit.vb([UIKit.lbl(title, UIKit.BODY, UIKit.INK, true), UIKit.para(desc, 12, UIKit.MUTED)], 2)
+	var t := UIKit.vb([UIKit.lbl(title, UIKit.BODY, UIKit.INK, true)], 2)
+	if desc != "":
+		t.add_child(UIKit.para(desc, 12, UIKit.MUTED))
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var row := UIKit.hb([lead, t], 14)
 	for c in tail:
 		c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -661,39 +718,69 @@ static func depot(h) -> Control:
 static func result(h) -> Control:
 	var r: Dictionary = h.data
 	var gcol: Color = UIKit.GREEN_L if r.grade in ["S", "A", "B"] else (UIKit.AMBER if r.grade == "C" else UIKit.RED)
-	var grade := UIKit.raw(r.grade, 88, gcol, true)
-	grade.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var left_items := [grade, UIKit.lbl(r.r.title, 18, UIKit.INK, true), UIKit.raw(I18n.place(r.r.site.site_name), 13, UIKit.MUTED),
-		UIKit.raw("+" + U.money(r.pay), 30, UIKit.GREEN_L, true), UIKit.lbl("+{xp} XP · +{rep} reputation", 15, UIKit.INK, false, {"xp": r.xp, "rep": r.rep})]
-	if r.lvl_up:
-		var p := PanelContainer.new()
-		p.add_theme_stylebox_override("panel", UIKit.sb(Color(UIKit.GREEN, 0.35), UIKit.R, 0, Color.TRANSPARENT, 12))
-		p.add_child(UIKit.para("Promoted to level {n}! New report types and tools unlocked.", 15, Color.WHITE, {"n": int(Game.S.level)}))
-		left_items.append(p)
+	# ---- the verdict: grade, job, pay and what it earned
+	var grade := UIKit.raw(r.grade, 96, gcol, true)
+	var grade_cap := UIKit.lbl("Grade", UIKit.SMALL, UIKit.MUTED)
+	var pay := UIKit.raw("+" + U.money(r.pay), 30, UIKit.GREEN_L, true)
+	pay.text_direction = Control.TEXT_DIRECTION_LTR
+	var earned := UIKit.lbl("+{xp} XP · +{rep} reputation", UIKit.BODY, UIKit.INK, false, {"xp": r.xp, "rep": r.rep})
+	var left_items: Array = [grade_cap, grade, UIKit.lbl(r.r.title, UIKit.HEAD, UIKit.INK, true), UIKit.raw(I18n.place(r.r.site.site_name), UIKit.SMALL, UIKit.SAND)]
+	var rule := ColorRect.new()
+	rule.color = UIKit.LINE
+	rule.custom_minimum_size = Vector2(0, 1)
+	left_items.append_array([rule, pay, earned])
 	for c in left_items:
 		if c is Label:
 			c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var bars := UIKit.vb([], 6)
+	if r.lvl_up:
+		var p := PanelContainer.new()
+		p.add_theme_stylebox_override("panel", UIKit.sb(Color(UIKit.GREEN, 0.3), UIKit.R, 0, Color.TRANSPARENT, 12))
+		var pl := UIKit.para("Promoted to level {n}! New report types and tools unlocked.", 14, Color.WHITE, {"n": int(Game.S.level)})
+		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		p.add_child(pl)
+		left_items.append(p)
+	var verdict := UIKit.card(left_items)
+	verdict.custom_minimum_size = Vector2(300, 0)
+	# ---- the inspection: five scores, three figures, the inspector's notes
+	var scores := UIKit.vb([UIKit.section("Inspection")], 8)
 	for c in [["Quality", r.quality], ["Time", r.time], ["Materials", r.materials], ["Safety", r.safety], ["No damage", r.damage]]:
-		var l := UIKit.lbl(c[0], 14, UIKit.INK, true)
-		l.custom_minimum_size = Vector2(120, 0)
-		var br := UIKit.bar(c[1], UIKit.GREEN_L if c[1] >= 70 else (UIKit.AMBER if c[1] >= 45 else UIKit.RED), 240, 6)
+		var v: float = c[1]
+		var col := UIKit.GREEN_L if v >= 70 else (UIKit.AMBER if v >= 45 else UIKit.RED)
+		var l := UIKit.lbl(c[0], UIKit.BODY, UIKit.INK)
+		l.custom_minimum_size = Vector2(110, 0)
+		var br := UIKit.bar(v, col, 120, 6)
+		br.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		br.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var num := UIKit.raw(str(roundi(c[1])), 14, UIKit.INK, true)
-		num.custom_minimum_size = Vector2(34, 0)
-		bars.add_child(UIKit.hb([l, br, num], 12))
-	var notes := ""
+		var num := UIKit.raw(str(roundi(v)), UIKit.BODY, col, true)
+		num.custom_minimum_size = Vector2(36, 0)
+		num.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if UIKit.rtl() else HORIZONTAL_ALIGNMENT_RIGHT
+		scores.add_child(UIKit.hb([l, br, num], 14))
+	var on_time: bool = r.secs <= r.r.par
+	var tiles := UIKit.hb([
+		_tile("Time on job", U.mmss(r.secs), UIKit.INK if on_time else UIKit.AMBER),
+		_tile("Par time", U.mmss(r.r.par)),
+		_tile("Materials used", I18n.t("{a} of {b}", {"a": r.used, "b": r.ideal}), UIKit.INK if r.used <= r.ideal else UIKit.AMBER),
+		_tile("Overall", "%d/100" % roundi(r.overall), gcol)], 12)
+	var notes := UIKit.vb([UIKit.section("Inspector notes")], 4)
+	if r.notes.is_empty():
+		notes.add_child(_bullet(I18n.t("Clean job. No incidents."), UIKit.INK, UIKit.GREEN_L))
 	for n in r.notes:
-		notes += "• %s\n" % I18n.t(n)
-	var right := UIKit.vb([bars, _kv([
-		[I18n.t("Time on job"), I18n.t("{m}m {s}s (par {p}m)", {"m": int(r.secs / 60), "s": roundi(fmod(r.secs, 60)), "p": roundi(r.r.par / 60.0)})],
-		[I18n.t("Materials used"), I18n.t("{a} units (ideal {b})", {"a": r.used, "b": r.ideal})],
-		[I18n.t("Overall"), "%d/100" % roundi(r.overall)]]),
-		UIKit.lbl("Inspector notes", 14, UIKit.INK, true) if notes != "" else UIKit.lbl("Inspector notes: clean job. No incidents.", 14),
-		UIKit.para(notes.strip_edges(), 14), UIKit.hb([UIKit.btn("Back to work", func(): h.close())])], 10)
+		notes.add_child(_bullet(I18n.t(n), UIKit.INK, UIKit.AMBER))
+	var back := UIKit.btn("Back to work", func(): h.close())
+	back.custom_minimum_size = Vector2(200, 0)
+	var right := UIKit.vb([scores, _divider(), tiles, _divider(), notes, Control.new(), UIKit.hb([back])], 12)
+	right.get_child(5).size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var body := UIKit.hb([verdict, right], 28)
 	var head_en := "Work order closed · %s" % r.r.no
 	var head_ar := "تم إغلاق البلاغ · %s" % r.r.no
-	return UIKit.vb([_head(h, head_en, head_ar), _cols(UIKit.card(left_items), right, 0.8, 1.2)], 12)
+	return UIKit.vb([_head(h, head_en, head_ar), body], 16)
+
+static func _divider() -> ColorRect:
+	var d := ColorRect.new()
+	d.color = UIKit.LINE
+	d.custom_minimum_size = Vector2(0, 1)
+	return d
 
 # ------------------------------------------------------------------ pause / settings
 ## one settings row: label at the reading start, control(s) at the end

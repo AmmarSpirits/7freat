@@ -19,6 +19,7 @@ var saved_career := false
 var dread_s := 0.0
 var _enter_t := -1.0
 var _report_timers: Array = []
+var booting := true   # true while _ready is still building the city under the loading screen
 
 func _ready() -> void:
 	Game.main = self
@@ -29,10 +30,19 @@ func _ready() -> void:
 		Display.load_settings()
 	Display.watch_ui_scale()
 	saved_career = Game.load_save()
+	# the city takes a few seconds to build: show the loading screen and build in stages under it
+	var loading = preload("res://scripts/ui/loading_screen.gd").new()
+	loading.name = "Loading"
+	add_child(loading)
+	await get_tree().process_frame
 	world = World.new()
 	world.name = "World"
+	world.process_mode = Node.PROCESS_MODE_DISABLED
 	add_child(world)
-	world.build()
+	await world.build(loading.progress)
+	world.process_mode = Node.PROCESS_MODE_INHERIT
+	loading.progress(0.95, "Calling in the crew…")
+	await get_tree().process_frame
 	Game.world = world
 	sky = SkyCycle.new()
 	sky.name = "Sky"
@@ -95,6 +105,8 @@ func _ready() -> void:
 	get_tree().root.focus_exited.connect(func():
 		if Game.started and not Game.ui_open and not Game.autotest:
 			hud.open("pause"))
+	booting = false
+	loading.finish(Game.autotest)
 	if Game.autotest:
 		var at = load("res://scripts/dev/autotest.gd").new()
 		at.name = "AutoTest"
@@ -223,6 +235,8 @@ func knockout(kind: String) -> void:
 
 # ------------------------------------------------------------------ input
 func _unhandled_input(e: InputEvent) -> void:
+	if booting:
+		return
 	# F11 or Alt+Enter toggles fullscreen anywhere (title screen included)
 	if e is InputEventKey and e.pressed and not e.echo and (e.keycode == KEY_F11 or (e.keycode == KEY_ENTER and e.alt_pressed)):
 		Display.toggle_fullscreen()
@@ -418,6 +432,8 @@ func _context_interact() -> void:
 
 # ------------------------------------------------------------------ loops
 func _physics_process(dt: float) -> void:
+	if booting:
+		return
 	if not Game.started:
 		world.traffic.update(dt, [], Game.S.clock, sky.night)
 		return
@@ -462,6 +478,8 @@ func _physics_process(dt: float) -> void:
 				Sfx.play("horn", player.global_position + Vector3(0, 1, 0), 1.0)
 
 func _process(dt: float) -> void:
+	if booting:
+		return
 	var me: Vector3 = truck.global_position if player.in_vehicle else player.global_position
 	if not Game.started:
 		cam.update_title(dt)
