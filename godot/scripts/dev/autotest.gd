@@ -664,7 +664,7 @@ func test_gait() -> void:
 			print("[GAITCAL] %s: stride %.3f m per cycle (planted-foot speed at rate 1)" % [g[0], c.slide])
 	for v in [1.2, 3.3, 4.8, 6.4]:
 		var g: Dictionary = await measure_gait(v)
-		check("Feet stay planted at %.1f m/s (slide < %.2f m/s)" % [v, 0.35 if v > 6 else 0.2], g.slide < (0.35 if v > 6 else 0.2), "%.2f m/s" % g.slide)
+		check("Feet stay planted at %.1f m/s (slide < %.2f m/s)" % [v, 0.12], g.slide < (0.12), "%.2f m/s" % g.slide)
 		print("[GAIT] %.1f m/s: planted-foot slide %.2f m/s (peak %.2f), %.1f steps/s, planted %.0f %%, lowest ankle %.3f m" % [v, g.slide, g.max, g.steps_per_s, g.planted * 100, g.ankle_y])
 	HumanRig.anim_lod = true
 

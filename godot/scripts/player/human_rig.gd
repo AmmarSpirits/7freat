@@ -621,6 +621,9 @@ class FootLock:
 					locked = true
 					st.lock = aw
 					st.lb = abw
+					# the lock target equals the foot's own position at touchdown, so full weight
+					# at once is seamless; easing in would let short running stances slide
+					st.w = 1.0
 				elif locked and (not stance or Vector2(aw.x - st.lock.x, aw.z - st.lock.z).length() > 0.45):
 					locked = false
 			else:

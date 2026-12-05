@@ -77,14 +77,20 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
   - Keep-outs (`World.tree_keepout`): every excavation site plus 2 m, every site's valve and cabinet, and every `Brands.driveway` (Aramco and the restaurant entrances) plus a car's width either side. HQ, depot, construction and the open lots get no street trees.
   - 386 trees. Autotest check: "Streets are lined with trees" (> 250). 179 checks in all.
   - Perf (GPU exe, 1600×900, uncapped), before → after: driving by day 294 → 301 fps (primitives 448k → 1.02M including shadow passes), night 311 → 320 fps, lobby 222 → 220 fps, High-preset street GPU 1.85 → 1.90 ms. No measurable frame-rate cost.
+- **Iteration 10 – Running foot slip**:
+  - Cause: in walking mode the stance lock's weight eased in at rate 30, which gave only 39 % weight on the first frame and 78 % on the third. A running stance lasts about 0.12 s (7 frames at 60 fps), so the first half of every stance still slid.
+  - Fix (`FootLock`): at touchdown the lock target is the foot's own current position, so the weight now jumps straight to 1 (seamless). Release still eases out.
+  - Measured planted-foot slide, before → after: 1.2 m/s 0.06 → 0.04; 3.3 m/s 0.07 → 0.01; 4.8 m/s 0.11 → 0.01; 6.4 m/s 0.23 → 0.06 m/s. The per-frame trace shows the foot exactly still (0.00 m/s) for the whole stance and a smooth release.
+  - The remaining 1–1.6 m/s "peak" is the touchdown frame: the foot is still landing, like a heel strike. It isn't a slide.
+  - Autotest limit tightened from 0.20 / 0.35 to 0.12 m/s at every speed. The GPU run filmstrip shows no pop at lift-off.
 
 ## Next priorities
-1. Running foot slip (0.23 m/s) and the lift-off catch-up.
-2. Drive-thru cars at Herfy / Kudu; customers at the other restaurants.
-3. More landscaping: medians on the ring roads, junction planting, a shade-tree LOD if the triangle count starts to matter.
+1. Drive-thru cars at Herfy / Kudu; customers at the other restaurants.
+2. More landscaping: ring-road medians, junction planting.
+3. Character model / skinning quality pass (close-up shots of hands, shoulders and elbows in poses).
 
 ## Known issues
 - Shaded areas take a strong blue tint from sky ambient (city-wide lighting choice).
 
 ## Latest commit
-- ab77408 (iteration 9, street trees)
+- (iteration 10 – see git log)
