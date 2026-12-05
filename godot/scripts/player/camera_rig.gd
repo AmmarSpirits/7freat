@@ -9,6 +9,7 @@ var pitch := 0.32
 var dir := Vector3(0, 0, -1)
 var last_mouse := 0.0
 var shake_v := 0.0
+var steady := Transform3D()   # camera transform without shake
 var zoom := 1.0
 var sensitivity := 1.0
 var _dist := 4.4
@@ -98,6 +99,10 @@ func update(dt: float) -> void:
 	if want.y < gy + 0.35:
 		want.y = gy + 0.35
 	var pos := want
+	# the view before screen shake: aiming (crosshair ray, rifle, torso) uses this, so shake stays a purely
+	# visual effect and doesn't jolt the body or the bullets
+	if (target - pos).length() > 0.01:
+		steady = Transform3D(Basis.looking_at(target - pos, Vector3.UP), pos)
 	if shake_v > 0:
 		var s := shake_v * 0.18
 		pos += Vector3(randf_range(-s, s), randf_range(-s, s), randf_range(-s, s))

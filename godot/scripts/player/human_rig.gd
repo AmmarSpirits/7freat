@@ -40,7 +40,6 @@ var head_att: BoneAttachment3D
 var held: Node3D = null
 var aim_mod: AimModifier
 var rifle: RifleIK = null     # two-hand rifle handling (created on demand by Weapon)
-var loco_reverse := false     # play the gait backwards (back-pedalling while aiming)
 var foot_lock: FootLock
 var loco_speed := 0.0
 static var foot_lock_disabled := false   # dev: compare with/without foot locking
@@ -89,6 +88,19 @@ func _build_skeleton() -> void:
 		skel.set_bone_pose_position(i, b[2])
 		var parent_pos: Vector3 = world_pos[BONES[b[1]][0]] if b[1] >= 0 else Vector3.ZERO
 		world_pos[b[0]] = parent_pos + b[2]
+	# weapon socket bones: the rifle (and its magazine / charging handle) is skinned to these
+	for wb in [["weapon", "hand.R"], ["weapon_mag", "weapon"], ["weapon_handle", "weapon"]]:
+		var wi := skel.get_bone_count()
+		skel.add_bone(wb[0])
+		bone_idx[wb[0]] = wi
+		skel.set_bone_parent(wi, bone_idx[wb[1]])
+		var rest := Transform3D.IDENTITY
+		if wb[0] == "weapon_mag":
+			rest.origin = AK47Model.MAG_AT
+		elif wb[0] == "weapon_handle":
+			rest.origin = AK47Model.HANDLE_AT
+		skel.set_bone_rest(wi, rest)
+		skel.set_bone_pose(wi, rest)
 	hand_r = BoneAttachment3D.new()
 	hand_r.bone_name = "hand.R"
 	skel.add_child(hand_r)
@@ -235,14 +247,48 @@ func _build_animations() -> void:
 			"hips": Vector3(0, 0.0, 0.04), "chest": Vector3(0.05, 0.0, -0.02), "hipsY": 0.022}],
 	], 1.0)
 	# walk (player, 3.3 m/s – a brisk stride): longer swing, more knee lift and arm swing than the stroll
-	A.walk = _cycle([
+	var walk_half := [
 		[0.0, {"thigh.L": Vector3(-0.62, 0, 0), "shin.L": Vector3(0.08, 0, 0), "foot.L": Vector3(-0.25, 0, 0), "thigh.R": Vector3(0.46, 0, 0), "shin.R": Vector3(0.38, 0, 0), "foot.R": Vector3(0.36, 0, 0),
 			"upperarm.L": Vector3(0.5, 0, 0.13), "forearm.L": Vector3(-0.3, 0, 0), "upperarm.R": Vector3(-0.5, 0, 0.13), "forearm.R": Vector3(-0.6, 0, 0),
 			"hips": Vector3(0, 0.11, 0), "spine": Vector3(0.04, 0, 0), "chest": Vector3(0.06, -0.14, 0), "head": Vector3(-0.04, 0.04, 0), "hipsY": -0.045}],
 		[0.25, {"thigh.L": Vector3(0.04, 0, 0), "shin.L": Vector3(0.12, 0, 0), "foot.L": Vector3(0.0, 0, 0), "thigh.R": Vector3(-0.3, 0, 0), "shin.R": Vector3(1.1, 0, 0), "foot.R": Vector3(0.12, 0, 0),
 			"upperarm.L": Vector3(0.02, 0, 0.13), "forearm.L": Vector3(-0.35, 0, 0), "upperarm.R": Vector3(0.0, 0, 0.13), "forearm.R": Vector3(-0.4, 0, 0),
 			"hips": Vector3(0, 0.0, 0.04), "spine": Vector3(0.04, 0, 0), "chest": Vector3(0.06, 0.0, -0.02), "hipsY": 0.02}],
-	], 1.0)
+	]
+	A.walk = _cycle(walk_half, 1.0)
+	# --- directional gait for moving while facing the crosshair with the rifle (BlendSpace2D "dir")
+	# back-pedal: the walk cycle run in reverse with the phase shifted so the LEFT foot touches down (behind)
+	# at t = 0 like every other directional clip; walking backwards lands toe-first, which reversal gives
+	var wk := [[0.0, _full(walk_half[0][1])], [0.25, _full(walk_half[1][1])], [0.5, _full(_mirror(walk_half[0][1]))], [0.75, _full(_mirror(walk_half[1][1]))]]
+	var bk := []
+	for k in wk:
+		bk.append([fposmod(0.55 - k[0], 1.0), k[1]])
+	bk.sort_custom(func(a, b): return a[0] < b[0])
+	var p55 := _lerp_pose(wk[2][1], wk[3][1], 0.2)       # walk pose at t = 0.55 (= back-pedal t = 0)
+	A.walk_back = _clip([[0.0, p55]] + bk + [[1.0, p55]], 1.0)
+	# side-step to the LEFT (+X). Thigh roll > 0 spreads a leg outward, the foot rolls back to stay flat.
+	# The leading (left) foot lands wide at t = 0 and is swept under the body while planted (0 - 0.55); the
+	# trailing (right) foot lands next to it at t = 0.5 and is swept out to the right (0.5 - 1.05).
+	# Feet never cross; stride (body travel per cycle) is calibrated in STRIDE_DIR.
+	# Combat stance: hips ~8 cm lower and knees flexed in stance, which gives the planted leg the reach to
+	# stay on its spot while the body moves sideways over it.
+	var sl := [
+		[0.0, {"thigh.L": Vector3(-0.2, 0, 0.38), "shin.L": Vector3(0.32, 0, 0), "foot.L": Vector3(-0.14, 0, -0.38), "thigh.R": Vector3(-0.15, 0, 0.36), "shin.R": Vector3(0.36, 0, 0), "foot.R": Vector3(-0.12, 0, -0.36),
+			"hips": Vector3(0, 0, 0.03), "spine": Vector3(0.08, 0, -0.03), "chest": Vector3(0.05, 0, 0), "hipsY": -0.105}],
+		[0.25, {"thigh.L": Vector3(-0.17, 0, 0.18), "shin.L": Vector3(0.32, 0, 0), "foot.L": Vector3(-0.15, 0, -0.18), "thigh.R": Vector3(-0.52, 0, 0.17), "shin.R": Vector3(1.0, 0, 0), "foot.R": Vector3(0.25, 0, -0.17),
+			"hips": Vector3(0, 0, -0.02), "spine": Vector3(0.08, 0, 0.02), "chest": Vector3(0.05, 0, 0), "hipsY": -0.075}],
+		[0.5, {"thigh.L": Vector3(-0.15, 0, -0.02), "shin.L": Vector3(0.32, 0, 0), "foot.L": Vector3(-0.15, 0, 0.02), "thigh.R": Vector3(-0.18, 0, -0.045), "shin.R": Vector3(0.32, 0, 0), "foot.R": Vector3(-0.14, 0, 0.045),
+			"hips": Vector3(0, 0, 0.0), "spine": Vector3(0.08, 0, 0.0), "chest": Vector3(0.05, 0, 0), "hipsY": -0.1}],
+		[0.75, {"thigh.L": Vector3(-0.5, 0, 0.16), "shin.L": Vector3(0.95, 0, 0), "foot.L": Vector3(0.25, 0, -0.16), "thigh.R": Vector3(-0.17, 0, 0.155), "shin.R": Vector3(0.32, 0, 0), "foot.R": Vector3(-0.15, 0, -0.155),
+			"hips": Vector3(0, 0, 0.02), "spine": Vector3(0.08, 0, -0.02), "chest": Vector3(0.05, 0, 0), "hipsY": -0.07}],
+	]
+	A.strafe_l = _clip(sl + [[1.0, sl[0][1]]], 1.0)
+	# side-step to the RIGHT: the mirror image, shifted half a cycle so the left foot again lands at t = 0
+	var sr := []
+	for k in sl:
+		sr.append([fposmod(k[0] + 0.5, 1.0), _mirror(k[1])])
+	sr.sort_custom(func(a, b): return a[0] < b[0])
+	A.strafe_r = _clip(sr + [[1.0, sr[0][1]]], 1.0)
 	A.run = _cycle([
 		[0.0, {"thigh.L": Vector3(-0.85, 0, 0), "shin.L": Vector3(0.3, 0, 0), "foot.L": Vector3(-0.1, 0, 0), "thigh.R": Vector3(0.5, 0, 0), "shin.R": Vector3(0.75, 0, 0), "foot.R": Vector3(0.35, 0, 0),
 			"upperarm.L": Vector3(0.65, 0, 0.16), "forearm.L": Vector3(-1.0, 0, 0), "upperarm.R": Vector3(-0.85, 0, 0.14), "forearm.R": Vector3(-1.45, 0, 0),
@@ -384,6 +430,14 @@ func _build_animations() -> void:
 		lib.add_animation(k, A[k])
 	player.add_animation_library("", lib)
 
+func _lerp_pose(a: Dictionary, b: Dictionary, k: float) -> Dictionary:
+	var o := {}
+	for key in a:
+		var va = a[key]
+		var vb = b.get(key, va)
+		o[key] = va.lerp(vb, k) if va is Vector3 else lerpf(float(va), float(vb), k)
+	return o
+
 func _with(base: Dictionary, over: Dictionary) -> Dictionary:
 	var o := base.duplicate()
 	for k in over:
@@ -408,6 +462,21 @@ func _build_tree() -> void:
 	bt.add_node("loco", loco, Vector2(0, 0))
 	bt.add_node("loco_ts", AnimationNodeTimeScale.new(), Vector2(120, 0))
 	bt.connect_node("loco_ts", 0, "loco")
+	var dir2 := AnimationNodeBlendSpace2D.new()
+	dir2.add_blend_point(_anim_node("idle"), Vector2.ZERO)
+	dir2.add_blend_point(_anim_node("walk"), Vector2(0, 1))
+	dir2.add_blend_point(_anim_node("walk_back"), Vector2(0, -1))
+	dir2.add_blend_point(_anim_node("strafe_l"), Vector2(1, 0))
+	dir2.add_blend_point(_anim_node("strafe_r"), Vector2(-1, 0))
+	dir2.min_space = Vector2(-1, -1)
+	dir2.max_space = Vector2(1, 1)
+	dir2.sync = true      # all directional cycles are 1 s long with the left foot landing at t = 0
+	bt.add_node("dir", dir2, Vector2(0, -200))
+	bt.add_node("dir_ts", AnimationNodeTimeScale.new(), Vector2(120, -200))
+	bt.connect_node("dir_ts", 0, "dir")
+	bt.add_node("dir_mix", AnimationNodeBlend2.new(), Vector2(200, -100))
+	bt.connect_node("dir_mix", 0, "loco_ts")
+	bt.connect_node("dir_mix", 1, "dir_ts")
 	bt.add_node("turn_anim", _anim_node("turn"), Vector2(0, 200))
 	var turn := AnimationNodeBlend2.new()
 	bt.add_node("turn", turn, Vector2(250, 0))
@@ -433,7 +502,7 @@ func _build_tree() -> void:
 	one.fadein_time = 0.12
 	one.fadeout_time = 0.18
 	bt.add_node("oneshot", one, Vector2(1250, 0))
-	bt.connect_node("turn", 0, "loco_ts")
+	bt.connect_node("turn", 0, "dir_mix")
 	bt.connect_node("turn", 1, "turn_anim")
 	bt.connect_node("air", 0, "turn")
 	bt.connect_node("air", 1, "jump_anim")
@@ -504,9 +573,55 @@ func set_locomotion(speed: float, turn: float, airborne: float, dt: float) -> vo
 	loco_speed = speed
 	if foot_lock:
 		foot_lock.enabled_w = 1.0 if not foot_lock_disabled and _lod_every == 1 and _air < 0.1 and action_w < 0.05 and not oneshot_active() else 0.0
-	tree.set("parameters/loco_ts/scale", (loco_scale_override if loco_scale_override > 0 else gait_rate(speed)) * (-1.0 if loco_reverse else 1.0))
+	tree.set("parameters/loco_ts/scale", (loco_scale_override if loco_scale_override > 0 else gait_rate(speed)))
 	tree.set("parameters/turn/blend_amount", _turn * (1.0 - clampf(speed / 1.5, 0, 1)))
 	tree.set("parameters/air/blend_amount", _air)
+
+## Directional locomotion (rifle: legs face the crosshair, the gait follows the travel direction).
+## Planted-foot speed at rate 1 (m per 1 s cycle) for travel directions every 15 degrees relative to the legs
+## (0 = forward, 90 = left, 180 = back, 270 = right), measured on the blended clips with
+## `--autotest --combat --riflemotion --gaitcal`. Blending is not linear (45 degrees is not the mean of
+## forward and side), hence a table.
+const STRIDE_TABLE := [2.578, 1.046, 0.796, 0.681, 0.611, 0.619, 0.623, 0.587, 0.523, 0.564, 0.699, 0.979, 2.507, 0.983, 0.696, 0.602, 0.542, 0.56, 0.627, 0.607, 0.628, 0.722, 0.801, 1.049]
+static var STRIDE_K := 1.0
+var dir_w := 0.0          # 0 = speed-based gait (legs face travel), 1 = directional gait
+var loco_dir := Vector3(0, 0, 1)   # travel direction in skeleton space (FootLock stance detection)
+var _dir_pos := Vector2.ZERO
+
+## Blend weights for travel angle phi relative to the legs (0 = forward, +PI/2 = left), mixing at most two
+## neighbouring clips. Chosen in velocity space: each clip's planted foot sweeps at its own speed (forward
+## ~2.6 m/cycle, side-step ~0.6), so the weights are set so that the blended sweep points exactly against the
+## travel direction; an angle-proportional mix would make the planted foot skid sideways.
+const STRIDE_AXIS := {"F": 2.578, "B": 2.507, "L": 0.623, "R": 0.627}
+static func dir_blend(phi: float) -> Vector2:
+	var sx: float = STRIDE_AXIS.L if sin(phi) >= 0.0 else STRIDE_AXIS.R
+	var sz: float = STRIDE_AXIS.F if cos(phi) >= 0.0 else STRIDE_AXIS.B
+	var v := Vector2(sin(phi) / sx, cos(phi) / sz)
+	return v / maxf(absf(v.x) + absf(v.y), 0.0001)
+
+static func dir_stride(phi: float) -> float:
+	var x := fposmod(rad_to_deg(phi), 360.0) / 15.0
+	var i0 := int(x) % 24
+	var i1 := (i0 + 1) % 24
+	return lerpf(STRIDE_TABLE[i0], STRIDE_TABLE[i1], x - floorf(x)) * STRIDE_K
+
+## speed in m/s, phi = travel direction relative to the legs, w = weight of the directional gait
+func set_direction(speed: float, phi: float, w: float, dt: float) -> void:
+	dir_w = U.damp(dir_w, w, 10.0, dt)
+	var mag := clampf(speed / 1.3, 0.0, 1.0)       # below 1.3 m/s the step shortens towards idle
+	var want := dir_blend(phi) * mag
+	# smooth the blend position so direction changes roll through the neighbouring clips instead of popping
+	_dir_pos = _dir_pos.lerp(want, minf(1.0, dt * 12.0))
+	tree.set("parameters/dir/blend_position", _dir_pos)
+	tree.set("parameters/dir_mix/blend_amount", dir_w)
+	var ph := phi
+	if _dir_pos.length() > 0.05:
+		var sx: float = STRIDE_AXIS.L if _dir_pos.x >= 0.0 else STRIDE_AXIS.R
+		var sz: float = STRIDE_AXIS.F if _dir_pos.y >= 0.0 else STRIDE_AXIS.B
+		ph = atan2(_dir_pos.x * sx, _dir_pos.y * sz)
+	var mag_now := absf(_dir_pos.x) + absf(_dir_pos.y)
+	tree.set("parameters/dir_ts/scale", speed / (maxf(mag_now, 0.25) * dir_stride(ph)) if speed > 0.05 else 1.0)
+	loco_dir = Vector3(sin(ph), 0, cos(ph)) if w > 0.5 and speed > 0.05 else Vector3(0, 0, 1)
 
 ## name = one of ACTIONS, or "" for none. Blends in/out smoothly.
 func set_action(name: String, dt: float) -> void:
@@ -583,12 +698,14 @@ class FootLock:
 		if sk == null or rig == null:
 			return
 		var dt := maxf(get_process_delta_time(), 0.001)
-		var root := sk.global_position
+		# the body renders at its interpolated transform; locking feet against the physics-tick transform
+		# made planted feet jitter by up to one tick of movement at frame rates above 60
+		var gx := sk.get_global_transform_interpolated()
+		var root := gx.origin
 		var jumped := root.distance_to(_prev_root) > 1.0
 		_prev_root = root
 		_en = U.damp(_en, enabled_w, 12, dt)
 		var idle: bool = rig.loco_speed <= 0.3
-		var gx := sk.global_transform
 		var inv := gx.affine_inverse()
 		var sides := [["thigh.L", "shin.L", "foot.L"], ["thigh.R", "shin.R", "foot.R"]]
 		for f in 2:
@@ -618,7 +735,7 @@ class FootLock:
 				if step_t >= 0.0:
 					step_t = -1.0
 					_stepping = -1
-				var stance := (A.z - prev_a.z) / dt < -0.1 and A.y < 0.16 and _en > 0.5
+				var stance: bool = (A - prev_a).dot(rig.loco_dir) / dt < -0.1 and A.y < 0.16 and _en > 0.5
 				if stance and not locked:
 					locked = true
 					st.lock = aw
@@ -702,13 +819,16 @@ class FootLock:
 			sk.set_bone_global_pose(iff, Transform3D(inv.basis * fb, p_new))
 
 
-## Two-hand rifle handling, applied after the AnimationTree and the aim layer.
-## Places the rifle stock in the right shoulder pocket aimed at `aim_dir` (skeleton space), blades the torso
-## like a real shooter (left shoulder forward), then solves both arms with analytic two-bone IK so the right
-## palm sits on the pistol grip and the left palm under the handguard. If the support hand cannot reach,
-## the rifle slides back along the aim line instead of leaving a floating hand. Also drives the reload
-## choreography (magazine out / in, charging handle), the equip blend from the sling on the back, recoil
-## kick and the cheek weld on the stock while aiming.
+## Two-hand rifle handling, applied after the AnimationTree, the aim layer and foot locking.
+## The rifle is mounted on a weapon socket on the RIGHT HAND bone: every frame the right arm is solved so the
+## palm closes on the pistol grip of the rifle's target pose (stock in the shoulder pocket, aimed at the
+## crosshair), then the rifle is re-derived from where the right hand bone actually ended up
+## (gun = hand * SOCKET). The rifle therefore can never drift off the hand, even when the arm cannot fully
+## reach. The left (support) hand is then solved onto the handguard of that final rifle pose; if it cannot
+## reach, the rifle slides back along its axis first. Everything is computed from the rendered
+## (interpolated) body transform and the crosshair point of the current frame, so aiming stays smooth at any
+## frame rate. Also drives the torso twist / blade, reload choreography (magazine out / in, charging handle),
+## the equip blend from the sling on the back, recoil kick and the cheek weld.
 class RifleIK:
 	extends SkeletonModifier3D
 	var rig: HumanRig
@@ -716,9 +836,12 @@ class RifleIK:
 	var mag: Node3D
 	var handle: Node3D
 	var equip := 0.0            # 0 = slung on the back, 1 = in both hands
-	var ready_k := 0.0            # 0 = low ready_k, 1 = shouldered (aiming / firing)
-	var aim_dir := Vector3(0, 0, 1)
-	var twist := 0.0            # torso yaw towards the aim, relative to the legs (radians)
+	var ready_k := 0.0          # 0 = low ready, 1 = shouldered (aiming / firing)
+	var aim_world := Vector3.ZERO   # crosshair point (world), refreshed every rendered frame by Weapon
+	var has_aim := false
+	var sprint := 0.0           # 0..1: sprinting, rifle carried at low ready along the run direction
+	var aim_dir := Vector3(0, 0, 1) # derived each frame (skeleton space, from the right shoulder)
+	var twist := 0.0            # derived each frame: torso yaw towards the aim relative to the legs
 	var recoil := 0.0           # 0..1 kick, decays in Weapon
 	var reload_t := -1.0        # seconds into the reload, -1 = none
 	var mag_visible := true
@@ -727,6 +850,20 @@ class RifleIK:
 	const UA := 0.29            # upper arm length (forearm offset)
 	const FA := 0.26            # forearm length (hand offset)
 	const PALM := 0.065         # wrist to palm centre
+	## right hand on the pistol grip, in rifle space: fingers run down and forward along the raked grip
+	## (hand -Y = finger direction), rolled 0.4 rad so the palm wraps the grip from the right
+	static var HAND_R_IN_GUN := Transform3D()
+	static var SOCKET := Transform3D()   # hand.R bone → rifle
+
+	static func _init_socket() -> void:
+		var hb := Basis(Vector3.BACK, 0.4) * Basis(Vector3.RIGHT, -0.9)
+		var wrist := AK47Model.GRIP_R + hb.y.normalized() * PALM
+		HAND_R_IN_GUN = Transform3D(hb, wrist)
+		SOCKET = HAND_R_IN_GUN.affine_inverse()
+
+	func _init() -> void:
+		if SOCKET == Transform3D():
+			_init_socket()
 
 	func _w(a: float, b: float, t: float) -> float:
 		return clampf((t - a) / (b - a), 0.0, 1.0)
@@ -734,18 +871,16 @@ class RifleIK:
 	func _smooth(x: float) -> float:
 		return x * x * (3.0 - 2.0 * x)
 
-	## gun transform in skeleton space for the current state
+	## rifle target transform in skeleton space for the current state
 	func gun_xform(chest: Transform3D) -> Transform3D:
 		var f := aim_dir.normalized()
-		# low ready_k: muzzle down ~40 degrees and across the body
-		var low := Basis(Vector3.UP, 0.42) * Basis(chest.basis.x.normalized(), 0.0)
+		# low ready: muzzle down ~40 degrees and across the body
 		var f_low := (Basis(Vector3.UP, 0.4) * f)
 		f_low.y = f_low.y - 0.75
 		f_low = f_low.normalized()
 		var r := _smooth(ready_k)
 		var fwd := f_low.lerp(f, r).normalized()
-		var up := Vector3.UP
-		var b := Basis.looking_at(-fwd, up)     # looking_at points -Z at the target; model forward is +Z
+		var b := Basis.looking_at(-fwd, Vector3.UP)     # looking_at points -Z at the target; model forward is +Z
 		# reload: cant the rifle to the right and tip the muzzle down while the support hand works
 		if reload_t >= 0.0:
 			var k := _w(0.0, 0.25, reload_t) * (1.0 - _w(2.15, 2.4, reload_t))
@@ -768,7 +903,8 @@ class RifleIK:
 		xf.origin = chest * Vector3(0.0, 0.06, -0.17) - b * Vector3(0, -0.02, 0.05)
 		return xf
 
-	func _solve_arm(sk: Skeleton3D, side: String, target: Vector3, pole: Vector3, hand_basis_hint: Basis) -> void:
+	## analytic two-bone IK; hand_w = how much of hand_basis the hand takes (1 = exactly, for the socket hand)
+	func _solve_arm(sk: Skeleton3D, side: String, target: Vector3, pole: Vector3, hand_basis: Basis, hand_w := 0.5) -> void:
 		var iu: int = rig.bone_idx["upperarm." + side]
 		var if_: int = rig.bone_idx["forearm." + side]
 		var ih: int = rig.bone_idx["hand." + side]
@@ -802,13 +938,42 @@ class RifleIK:
 		var gu := sk.get_bone_global_pose(iu)
 		sk.set_bone_global_pose(iu, Transform3D(bu.orthonormalized(), gu.origin))
 		sk.set_bone_global_pose(if_, Transform3D(bf.orthonormalized(), E))
-		var hb := bf.slerp(hand_basis_hint, 0.5) if hand_basis_hint != Basis() else bf
-		sk.set_bone_global_pose(ih, Transform3D(hb.orthonormalized(), T))
+		var hb := Basis(Quaternion(bf.orthonormalized()).slerp(Quaternion(hand_basis.orthonormalized()), hand_w))
+		sk.set_bone_global_pose(ih, Transform3D(hb, T))
+
+	## aim from the rendered body towards this frame's crosshair point
+	func _update_aim(sk: Skeleton3D) -> void:
+		var fwd := Vector3(0, -0.12, 1).normalized()
+		var d := fwd
+		if has_aim:
+			var skw := sk.get_global_transform_interpolated()
+			var sh := sk.get_bone_global_pose(rig.bone_idx["upperarm.R"]).origin
+			var v := skw.affine_inverse() * aim_world - sh
+			if v.length() > 0.3:
+				d = v.normalized()
+		# the torso can turn about 80 degrees each way; beyond that the legs step round (Player). While the aim is
+		# behind the body, the torso stays turned to the side the aim went out on instead of flipping across
+		# the back, and the muzzle stays inside the reachable arc.
+		const LIM := 1.4
+		var yaw := atan2(d.x, d.z)
+		if absf(yaw) > LIM and absf(_tw_prev) > 0.7 and signf(yaw) != signf(_tw_prev):
+			yaw = signf(_tw_prev) * LIM
+		_tw_prev = yaw
+		# soft limit: linear up to 1.0 rad, then eases into 1.4 (no corner, so no jolt when it engages)
+		var ay := absf(yaw)
+		var yc := yaw if ay <= 1.0 else signf(yaw) * (1.0 + (LIM - 1.0) * tanh((ay - 1.0) / (LIM - 1.0)))
+		if yc != yaw:
+			var hz := Vector2(d.x, d.z).length()
+			d = Vector3(sin(yc) * hz, d.y, cos(yc) * hz)
+		var s := _smooth(clampf(sprint, 0.0, 1.0))
+		aim_dir = d.slerp(fwd, s) if s > 0.0 else d
+		twist = atan2(aim_dir.x, aim_dir.z)
 
 	func _process_modification() -> void:
 		var sk := get_skeleton()
 		if sk == null or rig == null or gun == null:
 			return
+		_update_aim(sk)
 		var e := _smooth(clampf(equip, 0.0, 1.0))
 		# torso: twist towards the aim (split spine / chest) and blade the shoulders when shouldered
 		var isp: int = rig.bone_idx["spine"]
@@ -828,12 +993,25 @@ class RifleIK:
 		# support hand reach: slide the rifle back along its axis if the left palm cannot get there
 		var iLs: int = rig.bone_idx["upperarm.L"]
 		var SL := sk.get_bone_global_pose(iLs).origin
-		var gl := g * AK47Model.GRIP_L
-		var reach := (UA + FA + PALM) * 0.97
-		var over := (gl - SL).length() - reach
+		var reach := (UA + FA + PALM) * 0.95
+		var over := ((g * AK47Model.GRIP_L) - SL).length() - reach
 		if over > 0.0 and e > 0.5:
 			g.origin -= g.basis.z.normalized() * over
-		gun.transform = g
+		if e >= 0.02:
+			# --- right hand: solve onto the grip, then mount the rifle on the hand (weapon socket)
+			var cb := chest.basis
+			var want_hand := g * HAND_R_IN_GUN
+			var r_now := sk.get_bone_global_pose(rig.bone_idx["hand.R"]).origin
+			_solve_arm(sk, "R", r_now.lerp(want_hand.origin, e), cb * Vector3(-0.8, -1.0, -0.2), want_hand.basis, e)
+			var hand := sk.get_bone_global_pose(rig.bone_idx["hand.R"])
+			err.R = hand.origin.distance_to(want_hand.origin)
+			var mounted := Transform3D(hand.basis.orthonormalized(), hand.origin) * SOCKET
+			if e >= 0.999:
+				g = mounted
+			else:
+				g = Transform3D(Basis(Quaternion(g.basis.orthonormalized()).slerp(Quaternion(mounted.basis.orthonormalized()), e)), g.origin.lerp(mounted.origin, e))
+		gun.transform = g      # gameplay node (muzzle / ejection points)
+		sk.set_bone_global_pose(rig.bone_idx["weapon"], Transform3D(g.basis.orthonormalized(), g.origin))
 		# --- reload choreography (magazine and charging handle, relative to the rifle)
 		var t := reload_t
 		var mag_off := Vector3.ZERO
@@ -863,10 +1041,16 @@ class RifleIK:
 			mag.visible = mag_visible
 		if handle:
 			handle.position = AK47Model.HANDLE_AT + Vector3(0, 0, handle_z)
+		var imag: int = rig.bone_idx["weapon_mag"]
+		sk.set_bone_pose_position(imag, AK47Model.MAG_AT + mag_off)
+		sk.set_bone_pose_rotation(imag, Quaternion(Vector3.RIGHT, mag_rot))
+		sk.set_bone_pose_scale(imag, Vector3.ONE if mag_visible else Vector3.ONE * 0.001)
+		sk.set_bone_pose_position(rig.bone_idx["weapon_handle"], AK47Model.HANDLE_AT + Vector3(0, 0, handle_z))
 		if e < 0.02:
+			if record:
+				_record(sk, g)
 			return
-		# --- arms
-		var R_grip := g * AK47Model.GRIP_R
+		# --- left (support) hand on the handguard of the mounted rifle, or working the magazine / handle
 		var L_grip := g * AK47Model.GRIP_L
 		if t >= 0.0:
 			var mag_w := g * (AK47Model.MAG_AT + Vector3(0, -0.11, 0.04) + mag_off)
@@ -878,23 +1062,35 @@ class RifleIK:
 				if t >= pts[i][0] and t <= pts[i + 1][0]:
 					L_grip = (pts[i][1] as Vector3).lerp(pts[i + 1][1], _smooth(_w(pts[i][0], pts[i + 1][0], t)))
 					break
-			if t > 2.4:
-				L_grip = g * AK47Model.GRIP_L
-		var cb := chest.basis
 		var gb := g.basis.orthonormalized()
-		var rS := sk.get_bone_global_pose(rig.bone_idx["upperarm.R"]).origin
-		var lS := SL
-		var r_wrist := R_grip - (R_grip - rS).normalized() * PALM
-		var l_wrist := L_grip - (L_grip - lS).normalized() * PALM
-		# blend from the animated arms (slung) to the IK arms (held)
-		var r_now := sk.get_bone_global_pose(rig.bone_idx["hand.R"]).origin
+		var l_wrist := L_grip - (L_grip - SL).normalized() * PALM
+		_l_in_gun = g.affine_inverse() * l_wrist
 		var l_now := sk.get_bone_global_pose(rig.bone_idx["hand.L"]).origin
-		_solve_arm(sk, "R", r_now.lerp(r_wrist, e), cb * Vector3(-0.8, -1.0, -0.2), gb * Basis(Vector3.BACK, 0.4))
-		_solve_arm(sk, "L", l_now.lerp(l_wrist, e), cb * Vector3(0.5, -1.0, 0.0), gb * Basis(Vector3.BACK, -1.2))
-		err.R = sk.get_bone_global_pose(rig.bone_idx["hand.R"]).origin.distance_to(r_wrist)
+		_solve_arm(sk, "L", l_now.lerp(l_wrist, e), chest.basis * Vector3(0.5, -1.0, 0.0), gb * Basis(Vector3.BACK, -1.2))
 		err.L = sk.get_bone_global_pose(rig.bone_idx["hand.L"]).origin.distance_to(l_wrist)
 		# cheek weld: head tips onto the stock when shouldered
 		var ih: int = rig.bone_idx["head"]
 		var r := _smooth(ready_k) * e
 		sk.set_bone_pose_rotation(ih, sk.get_bone_pose_rotation(ih) * Quaternion(Vector3.BACK, -0.16 * r) * Quaternion(Vector3.RIGHT, 0.08 * r))
+		if record:
+			_record(sk, g)
 
+	## test instrumentation: what is actually rendered this frame (interpolated skeleton and rifle node)
+	var record := false
+	var _l_in_gun := Vector3.ZERO
+	var _tw_prev := 0.0
+	var dbg := {}
+	func _record(sk: Skeleton3D, g: Transform3D) -> void:
+		var skw := sk.get_global_transform_interpolated()
+		# the rifle as drawn: the weapon socket bone (the skinned meshes follow it)
+		var wb := sk.get_bone_global_pose(rig.bone_idx["weapon"])
+		var gw := skw * wb
+		var hr := sk.get_bone_global_pose(rig.bone_idx["hand.R"])
+		var hl := sk.get_bone_global_pose(rig.bone_idx["hand.L"]).origin
+		var cb := skw.basis * sk.get_bone_global_pose(rig.bone_idx["chest"]).basis
+		# where the drawn rifle puts the grips vs where the drawn hands are
+		dbg = {"sepR": (skw * hr.origin).distance_to(gw * HAND_R_IN_GUN.origin), "sepL": (skw * hl).distance_to(gw * _l_in_gun) if reload_t < 0.0 else 0.0,
+			"errR": err.R, "errL": err.L, "legs": atan2(skw.basis.z.x, skw.basis.z.z), "chest": atan2(cb.z.x, cb.z.z),
+			"gun": gw.basis.z.normalized(), "fL": skw * sk.get_bone_global_pose(rig.bone_idx["foot.L"]).origin,
+			"fR": skw * sk.get_bone_global_pose(rig.bone_idx["foot.R"]).origin, "us": Time.get_ticks_usec(), "n": int(dbg.get("n", 0)) + 1, "dt": get_process_delta_time(),
+			"lkL": bool(rig.foot_lock._st[0].get("locked", false)), "lkR": bool(rig.foot_lock._st[1].get("locked", false)), "en": rig.foot_lock._en, "ldir": rig.loco_dir, "root": skw.origin}

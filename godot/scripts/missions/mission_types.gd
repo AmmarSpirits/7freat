@@ -147,7 +147,7 @@ static func all() -> Dictionary:
 			"site": "L2", "monster": true, "boss": true, "combat": true,
 			"pay": 2600, "xp": 450, "par": 600, "tools": [], "mats": {"medkit": 2},
 			"desc": ["Residents of Al-Waha say the speed bump on the old works road \"moved to the yard\" and now attacks cars. Police want an engineer, armed.", "Eleven broken suspensions, two flying taxis and a missing roundabout sign. Witnesses agree: the speed bump did it."],
-			"info": ["Location: Old Al-Waha Works yard (paved arena)", "Threat: hostile road surface, approx. 7 m long", "Weak point: unknown — watch for openings", "Bring: the AK-47 (key 7), first-aid kits. Ammo crates on site."],
+			"info": ["Location: Old Al-Waha Works yard (paved arena)", "Threat: hostile road surface, approx. 7 m long", "Weak point: unknown — watch for openings", "Bring: the AK-47 (key 7), first-aid kits."],
 			"setup": speedbump_setup, "steps": speedbump_steps, "cleanup": speedbump_cleanup},
 	}
 
@@ -215,7 +215,7 @@ static func speedbump_steps(m: Dictionary) -> Array:
 	return [
 		{"text": "Enter the Old Al-Waha yard on foot", "hint": "Park outside the east gate and walk in. Equip the AK-47 with 7.",
 			"targets": [], "check": func(mm): return mm.bump != null and mm.bump.state != "dormant"},
-		{"text": "Defeat مطب الحارة", "hint": "Shoot the glowing core when its back plates open (after a slam or a car crash). Red ground = incoming hit. Ammo crates refill.",
+		{"text": "Defeat مطب الحارة", "hint": "Shoot the glowing core when its back plates open (after a slam or a car crash). Red ground = incoming hit.",
 			"targets": [], "check": func(mm): return mm.bump != null and mm.bump.state == "dead"},
 	]
 

@@ -336,9 +336,61 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
     - Results: combat suite 63/63 on two consecutive runs; full suite 237/237 (was 186; one earlier full run had a crawler knock the player off the "Unbolt coupling" target, so puddles now dry up when the creature dies, and the rerun passed).
   - Perf (A/B against 1cf122c, two pairs, Windows GPU): street GPU 2.35/2.26 → 2.40/2.32 ms; street fps 259/280 → 295/273; lobby GPU 4.52/4.39 → 4.56/4.41 ms. Driving fps 197/231 → 177/222 (day) and 206/252 → 198/232 (night); these driving runs vary ±25 fps between runs of the same build.
   - **Remaining issues:**
-    - Strafing while aiming has no dedicated strafe gait: legs face the travel direction within 70° of the aim and back-pedal otherwise.
     - Cars in the boss arena are scripted on fixed lanes, not driven by the traffic AI.
     - The audio is synthesised rather than recorded; it is not placeholder beeps, but a recorded foley pass would improve the gunshots further.
+
+- **AK-47 fixes: attachment, smooth turning, unlimited reserve, weapon icon**
+  - **Root causes found (measured, not guessed):**
+    - Physics interpolation: gameplay runs at 60 Hz but frames render at about 145 fps. The rifle was a separate node posed in `_physics_process`, so it rendered against the body's last physics tick while the bones rendered interpolated. The hands and rifle separated by up to 40 mm and shook every frame.
+    - The aim point, torso twist and IK states (ready, recoil, reload) only updated at 60 Hz, so the upper body stepped in 60 Hz jumps while the camera moved smoothly. That was the choppy turning during crosshair sweeps.
+    - Torso twist wrapped through ±π when the crosshair crossed behind the legs, so the chest flipped.
+    - Screen shake from firing moved the crosshair ray, so every shot jerked the torso.
+    - Crosshair depth jumps (from a lamp post to the far street) changed the shoulder-to-target direction suddenly.
+    - The legs turned with a proportional snap that changed angular speed instantly.
+    - There was no strafe gait: the legs faced the travel direction and the feet skated sideways. `FootLock` read the non-interpolated skeleton transform.
+  - **Fixes:**
+    - Attachment (`human_rig.gd`, `ak47_model.gd`, `weapon.gd`):
+      - The rifle is now skinned to a `weapon` socket bone under `hand.R`, with `weapon_mag` and `weapon_handle` sub-bones for the magazine and charging handle, so it renders with the same interpolated skeleton as the hands.
+      - The right hand sits exactly on the pistol grip (socket = inverse of the hand-in-gun transform). The left hand is solved by IK onto the handguard and released only for the magazine and charging handle during reload.
+    - Smooth aim:
+      - Aim and IK are evaluated every rendered frame from the steady camera (shake excluded), and the crosshair depth is eased.
+      - IK states are interpolated between physics ticks.
+      - Twist is continuous, with side hysteresis and a soft limit at about 57–80°.
+      - Leg yaw follows a critically damped spring, which turns faster when the torso is wound up.
+    - Locomotion with the rifle shouldered:
+      - New `walk_back`, `strafe_l` and `strafe_r` combat-stance clips in a 2D blend space, blended in velocity space.
+      - Playback rate comes from a stride table measured in-engine for 24 directions, so the planted foot moves exactly against travel.
+      - The hips are offset toward the travel direction, and speed is reduced for strafing and back-pedalling.
+      - `FootLock` uses the interpolated transform and the actual travel direction.
+  - **Ammo:**
+    - 30-round magazine with an unlimited reserve. Reloading is still required (R, or automatically on a dry trigger) and always refills to 30.
+    - HUD shows `30 / ∞`.
+    - Ammo purchase at the depot, boss ammo crates and the "+90 rounds" reward were removed, because they no longer mean anything. Old saves drop their `reserve` field.
+  - **Icon:** new `assets/icons/ak47.svg` in the existing flat icon style (outline, wood, steel, bakelite magazine). It sits in a dedicated weapon slot on the hotbar (key 7), with a green border and amber underline when equipped.
+  - **Tests:**
+    - New `test_rifle_motion` (11 cases, run in `--combat` and the full suite, or alone with `--riflemotion`). Each case sweeps the camera ±0.9 rad at 0.6 Hz while moving: idle aiming, walk low-ready, walk aiming, strafe right and left aiming, back-pedal, back-right, strafe while firing, walk while reloading, strafe low-ready, run.
+    - It measures hand separation from the grips on every rendered frame, upper-body angular acceleration, planted-foot slide and gun-vs-crosshair error.
+    - Before (previous commit, 145 fps) → after (145 fps / fixed 60 fps):
+
+      | Metric | Before | After |
+      |---|---|---|
+      | Hands off grips | 9–40 mm | ≤ 1.6 mm (0 when aimed) |
+      | Upper-body angular acceleration, average | 115–215 rad/s² | 8–22 rad/s² |
+      | Upper-body angular acceleration, worst frame | 2655 rad/s² | 130–167 rad/s² at 145 fps; 54 at 60 fps |
+      | Planted-foot slide | 1–8 m/s | ≤ 0.22 m/s |
+      | Aimed gun vs crosshair | — | ≤ 7.5° |
+
+      All 4 checks passed on two runs at each rate.
+    - Weapon test additions:
+      - The rifle is skinned to the socket bones.
+      - The hotbar slot is selected when equipped and deselected when holstered.
+      - Tactical and empty reloads refill to 30.
+      - Firing all 30 rounds and reloading, three times over, always gives 30 again.
+      - The HUD label reads `30 / ∞`.
+    - GPU captures (Windows, 1600×900) checked by eye:
+      - low ready, aim (side, front, back), reload mag-out and rack, slung;
+      - strafe, back-pedal and walk mid-stride;
+      - the gameplay HUD with the selected AK slot and `30 / ∞`.
 
 ## Next priorities
 1. Traffic behaviour: stopping at red lights, gentle turns through junctions, lane spacing at junctions.

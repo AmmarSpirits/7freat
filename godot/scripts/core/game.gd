@@ -49,7 +49,7 @@ func default_state() -> Dictionary:
 		"clock": 7 * 60 + 30,
 		"intro": 0,
 		"history": [],
-		"ak": {"owned": 1, "mag": 30, "reserve": 90, "mode": "auto"},
+		"ak": {"owned": 1, "mag": 30, "mode": "auto"},
 	}
 
 func has_save() -> bool:
@@ -85,8 +85,9 @@ func load_save() -> bool:
 	for k in ["upg", "stock", "carry", "owned"]:
 		for j in d[k]:
 			d[k][j] = int(d[k][j])
-	for j in ["owned", "mag", "reserve"]:
+	for j in ["owned", "mag"]:
 		d.ak[j] = int(d.ak[j])
+	d.ak.erase("reserve")     # older saves: the rifle's reserve is unlimited now
 	S = d
 	return true
 

@@ -48,8 +48,6 @@ func top_up() -> void:
 	if P.hp < 60:
 		P.hp = 100
 	P.dead = false
-	if int(Game.S.ak.reserve) < 60:
-		Game.S.ak.reserve = 120
 
 func _dummy_hafar(at_p: Vector3) -> Dictionary:
 	var c: Dictionary = Game.creatures.spawn("hafar", {"site": {"x": at_p.x, "z": at_p.z}, "home": at_p, "hide": at_p, "state": "idle"})
@@ -59,14 +57,241 @@ func _dummy_hafar(at_p: Vector3) -> Dictionary:
 	c.walk = 0.0
 	return c
 
+# ------------------------------------------------------------------ rifle motion quality
+## Walks / strafes / runs with the rifle while sweeping the crosshair left and right, and measures what is
+## actually rendered every frame (interpolated body + rifle node, so it is meaningful at any frame rate):
+## hand-to-grip separation, upper-body jitter against the crosshair, leg-yaw jerk and planted-foot slide.
+func rifle_motion(keys: Array, sec: float, sweep: float, aim: bool, tap := "") -> Dictionary:
+	var ik = P.rig.rifle
+	ik.record = true
+	HumanRig.anim_lod = false
+	for k in keys:
+		Input.action_press(k)
+	if tap != "":
+		Input.action_press(tap)
+	if aim:
+		Input.action_press("aim")
+	var y0: float = main.cam.yaw
+	var t := 0.0
+	var last_n := -1
+	var acc_dt := 0.0
+	var hist := []      # [dt, legs yaw, chest yaw]
+	var feet := []      # [ankle height, lower of the two frames, horizontal speed]
+	var r := {"frames": 0, "sep": 0.0, "sep_max": 0.0, "err": 0.0, "slide": 0.0, "slide_n": 0, "aim": 0.0, "time": 0.0}
+	var prev := {}
+	while t < sec:
+		await at.get_tree().process_frame
+		var dt: float = at.get_process_delta_time()
+		t += dt
+		acc_dt += dt
+		main.cam.yaw = y0 + sweep * sin(TAU * 0.6 * t)
+		if tap != "" and t > 0.1:
+			Input.action_release(tap)
+		var d: Dictionary = ik.dbg
+		if d.is_empty() or int(d.n) == last_n:
+			continue
+		last_n = int(d.n)
+		var fdt: float = maxf(float(d.dt), 0.0002)    # the delta of the frame this record belongs to
+		acc_dt = 0.0
+		if t < 0.6:
+			prev = d
+			continue      # let the gait and the ready blend settle
+		var cam_f: Vector3 = -main.cam.cam.global_transform.basis.z
+		var gf: Vector3 = d.gun
+		r.aim += rad_to_deg(acos(clampf(Vector2(gf.x, gf.z).normalized().dot(Vector2(cam_f.x, cam_f.z).normalized()), -1, 1)))
+		var sep := maxf(float(d.sepR), float(d.sepL))
+		r.sep += sep
+		r.sep_max = maxf(r.sep_max, sep)
+		r.err += maxf(float(d.errR), float(d.errL))
+		hist.append([fdt, float(d.legs), float(d.chest), t, P.rig.dir_w, float(P.rig.rifle.twist), float(P.rig.rifle.sprint)])
+		if not prev.is_empty():
+			for f in ["fL", "fR"]:
+				var a: Vector3 = d[f]
+				var b: Vector3 = prev[f]
+				var bv: Vector3 = (d.root - prev.root) / fdt
+				var fv: Vector3 = (a - b) / fdt
+				var tdir := Vector2(bv.x, bv.z).normalized() if Vector2(bv.x, bv.z).length() > 0.2 else Vector2.ZERO
+				# stance (gait-test definition): moving backwards relative to the body along the travel direction
+				var stance := tdir == Vector2.ZERO or Vector2(fv.x - bv.x, fv.z - bv.z).dot(tdir) < -0.05
+				feet.append([a.y, minf(a.y, b.y), Vector2(fv.x, fv.z).length(), bool(d["lk" + f.substr(1)]), stance])
+		prev = d
+		r.frames += 1
+		r.time += fdt
+	for k in keys:
+		Input.action_release(k)
+	Input.action_release("aim")
+	ik.record = false
+	HumanRig.anim_lod = true
+
+	# ground reference: 10th percentile of ankle heights (one odd low sample must not shrink the planted set)
+	var hs := []
+	for f in feet:
+		hs.append(f[0])
+	hs.sort()
+	var low: float = hs[int(hs.size() * 0.1)] if hs.size() > 0 else 0.0
+	var lk_n := 0
+	var lk_s := 0.0
+	var un_s := 0.0
+	for f in feet:
+		if f[0] < low + 0.035 and f[1] < low + 0.035 and f[4]:
+			r.slide += f[2]
+			r.slide_n += 1
+			if f[3]:
+				lk_n += 1
+				lk_s += f[2]
+			else:
+				un_s += f[2]
+	if "--lockdbg" in OS.get_cmdline_user_args():
+		print("   planted samples %d, locked %d (slide %.2f), unlocked slide %.2f" % [r.slide_n, lk_n, lk_s / maxi(1, lk_n), un_s / maxi(1, r.slide_n - lk_n)])
+	# angular acceleration of the rendered legs and upper body (rad/s^2): smooth tracking of the sweep needs
+	# about 9 on average; per-tick stair steps or snaps show up as large spikes
+	var jl := 0.0
+	var jc := 0.0
+	var jc_max := 0.0
+	var nj := 0
+	for k in range(2, hist.size()):
+		var a0: Array = hist[k - 2]
+		var a1: Array = hist[k - 1]
+		var a2: Array = hist[k]
+		var w1l: float = wrapf(a1[1] - a0[1], -PI, PI) / a1[0]
+		var w2l: float = wrapf(a2[1] - a1[1], -PI, PI) / a2[0]
+		var w1c: float = wrapf(a1[2] - a0[2], -PI, PI) / a1[0]
+		var w2c: float = wrapf(a2[2] - a1[2], -PI, PI) / a2[0]
+		var h: float = (a1[0] + a2[0]) * 0.5
+		jl += absf(w2l - w1l) / h
+		var ac := absf(w2c - w1c) / h
+		jc += ac
+		if ac > jc_max and "--lockdbg" in OS.get_cmdline_user_args():
+			r["spike"] = "dt %.4f %.4f t=%.2f dir_w %.2f twist %.2f->%.2f carry %.2f legs %.3f->%.3f chest %.3f->%.3f->%.3f" % [a1[0], a2[0], a2[3], a2[4], a1[5], a2[5], a2[6], a1[1], a2[1], a0[2], a1[2], a2[2]]
+		jc_max = maxf(jc_max, ac)
+		if ac > 300.0:
+			r["pops"] = int(r.get("pops", 0)) + 1
+		nj += 1
+	if "--lockdbg" in OS.get_cmdline_user_args():
+		print("   spike: ", r.get("spike", ""), "  frames over 300 rad/s2: ", r.get("pops", 0))
+	var n := maxi(1, r.frames)
+	return {"frames": r.frames, "fps": r.frames / maxf(r.time, 0.001), "sep": r.sep / n, "sep_max": r.sep_max, "err": r.err / n,
+		"leg_acc": jl / maxi(1, nj), "body_acc": jc / maxi(1, nj), "body_acc_max": jc_max, "slide": r.slide / maxi(1, r.slide_n), "aim": r.aim / n}
+
+## stride of each directional clip: planted-foot sweep against the travel direction per 1 s cycle (rate 1),
+## sampled on a free-standing rig (animation only)
+func calibrate_dir() -> void:
+	var rig := HumanRig.new()
+	main.add_child(rig)
+	rig.global_position = Vector3(500, -50, 500)
+	await at.frames(3)
+	var sk: Skeleton3D = rig.skel
+	var cases := []
+	for k in 24:
+		cases.append([str(k * 15), deg_to_rad(k * 15.0)])
+	var table := []
+	for c in cases:
+		var phi: float = c[1]
+		var dir := Vector3(sin(phi), 0, cos(phi))
+		rig.tree.set("parameters/dir_mix/blend_amount", 1.0)
+		rig.tree.set("parameters/dir/blend_position", HumanRig.dir_blend(phi))
+		rig.tree.set("parameters/dir_ts/scale", 1.0)
+		rig.tree.set("parameters/turn/blend_amount", 0.0)
+		rig.tree.advance(2.0)
+		var recs := []
+		var min_gap := 9.0
+		for k in 241:
+			rig.tree.advance(1.0 / 240.0 if k > 0 else 0.0)
+			var fl := sk.get_bone_global_pose(rig.bone_idx["foot.L"]).origin
+			var fr := sk.get_bone_global_pose(rig.bone_idx["foot.R"]).origin
+			min_gap = minf(min_gap, (fl - fr).x)
+			recs.append([fl, fr])
+		var miny := 9.0
+		for q in recs:
+			miny = minf(miny, minf(q[0].y, q[1].y))
+		# same definition as GAIT: mean speed of a planted foot (within 3.5 cm of the ground, moving against
+		# the travel direction) at rate 1 = body speed per unit playback rate
+		var sum := 0.0
+		var perp := 0.0
+		var n := 0
+		var side := Vector3(dir.z, 0, -dir.x)
+		for f in 2:
+			for k in range(1, recs.size()):
+				var a: Vector3 = recs[k - 1][f]
+				var b: Vector3 = recs[k][f]
+				var v := -(b - a).dot(dir) * 240.0
+				if v > 0.05 and b.y < miny + 0.035:
+					sum += v
+					perp += absf((b - a).dot(side)) * 240.0
+					n += 1
+		var sweep := sum / maxi(1, n)
+		var lift := 0.0
+		table.append(snappedf(sweep, 0.001))
+		print("[GAITCAL] dir %s: stride %.3f m per cycle, sideways skid %.3f m per cycle, min L-R lateral gap %.3f m" % [c[0], sweep, perp / maxi(1, n), min_gap])
+	print("[GAITCAL] STRIDE_TABLE := ", table)
+	rig.queue_free()
+
+func test_rifle_motion() -> void:
+	at.log_("--- AK-47 motion (crosshair sweeping left/right while moving, measured on every rendered frame)")
+	var base := Vector3(-140.0, 0.2, 35.0)
+	P.place_at(base, -PI / 2)
+	await at.clear_traffic(base, 60.0)
+	await equip_rifle()
+	Game.S.ak.mag = 30
+	# [name, keys, camera yaw (street runs along X), aimed, tap]
+	var cases := [["idle, aiming", [], PI / 2, true, ""], ["walk, low ready", ["move_forward"], PI / 2, false, ""],
+		["walk, aiming", ["move_forward"], PI / 2, true, ""], ["strafe right, aiming", ["move_right"], 0.0, true, ""],
+		["strafe left, aiming", ["move_left"], 0.0, true, ""], ["back-pedal, aiming", ["move_back"], PI / 2, true, ""],
+		["back-right, aiming", ["move_back", "move_right"], PI / 4, true, ""], ["strafe, firing", ["move_right", "use_tool"], 0.0, true, ""],
+		["walk, reloading", ["move_forward"], PI / 2, false, "reload"], ["strafe left, low ready", ["move_left"], 0.0, false, ""],
+		["run", ["move_forward", "run"], PI / 2, false, ""]]
+	var all := {}
+	for c in cases:
+		P.place_at(base, P.yaw)
+		await at.clear_traffic(base, 60.0)
+		P.st = 100.0
+		P.knock = Vector3.ZERO
+		Game.S.ak.mag = 30
+		main.cam.yaw = c[2]
+		await at.wait(0.5)
+		var m: Dictionary = await rifle_motion(c[1], 2.6, 0.9, c[3], c[4])
+		all[c[0]] = m
+		print("[RIFLEMOTION] %-22s %4.0f fps | hands off grips %.4f m (max %.4f) | upper body ang.acc %5.1f (max %5.0f) rad/s2 | legs %5.1f | planted-foot slide %.2f m/s | gun vs crosshair %.1f deg" % [c[0], m.fps, m.sep, m.sep_max, m.body_acc, m.body_acc_max, m.leg_acc, m.slide, m.aim])
+	await at.frames(3)
+	Input.action_release("use_tool")
+	var sep_ok := true
+	var smooth_ok := true
+	var slide_ok := true
+	var aim_ok := true
+	var worst := {"sep": "", "smooth": "", "slide": "", "aim": ""}
+	for k in all:
+		var m: Dictionary = all[k]
+		if m.sep_max > 0.01:
+			sep_ok = false
+			worst.sep += "%s %.3f; " % [k, m.sep_max]
+		if m.body_acc > 30.0 or m.body_acc_max > 800.0:
+			smooth_ok = false
+			worst.smooth += "%s %.0f/%.0f; " % [k, m.body_acc, m.body_acc_max]
+		if m.slide > 0.35:
+			slide_ok = false
+			worst.slide += "%s %.2f; " % [k, m.slide]
+		if k.ends_with("aiming") and m.aim > 12.0:
+			aim_ok = false
+			worst.aim += "%s %.1f; " % [k, m.aim]
+	at.check("Rifle stays in both hands on every frame (walk, strafe, back-pedal, run, turn, fire, reload)", sep_ok, worst.sep if not sep_ok else "max %.4f m" % _max_of(all, "sep_max"))
+	at.check("Sweeping the crosshair while moving: upper body turns smoothly (no snaps)", smooth_ok, worst.smooth if not smooth_ok else "worst frame %.0f rad/s2" % _max_of(all, "body_acc_max"))
+	at.check("Planted feet don't slide in any direction with the rifle", slide_ok, worst.slide if not slide_ok else "worst %.2f m/s" % _max_of(all, "slide"))
+	at.check("Aimed rifle stays on the crosshair while moving", aim_ok, worst.aim if not aim_ok else "worst aimed case %.1f deg" % _max_of(all, "aim", "aiming"))
+
+func _max_of(all: Dictionary, f: String, suffix := "") -> float:
+	var v := 0.0
+	for k in all:
+		if suffix == "" or String(k).ends_with(suffix):
+			v = maxf(v, float(all[k][f]))
+	return v
+
 # ------------------------------------------------------------------ weapon
 func test_weapon() -> void:
 	at.log_("--- AK-47")
 	var S: Dictionary = Game.S.ak
 	var D: Dictionary = Game.default_state().ak
-	at.check("New careers own the AK-47 with a full magazine and 90 in reserve", int(D.owned) == 1 and int(D.mag) == 30 and int(D.reserve) == 90, str(D))
+	at.check("New careers own the AK-47 with a full 30-round magazine", int(D.owned) == 1 and int(D.mag) == 30 and not D.has("reserve"), str(D))
 	S.mag = 30
-	S.reserve = 90
 	S.mode = "auto"
 	# open street west of the HQ block, clear of traffic
 	var base := Vector3(-140.0, 0.2, 35.0)
@@ -77,6 +302,18 @@ func test_weapon() -> void:
 	at.check("Key 7 equips the rifle", P.tool == "ak47")
 	await at.wait(0.7)
 	at.check("Rifle drawn from the sling into both hands", W.equip >= 0.99 and W.model.root.visible and W.model.root.get_parent() == P.rig.skel, "equip %.2f" % W.equip)
+	var sk: Skeleton3D = P.rig.skel
+	var wb: int = P.rig.bone_idx["weapon"]
+	var skinned_ok: bool = W.model.skinned.size() >= 4
+	for m in W.model.skinned:
+		skinned_ok = skinned_ok and (m as MeshInstance3D).skin != null and (m as MeshInstance3D).get_node_or_null((m as MeshInstance3D).skeleton) == sk and m.visible
+	at.check("Rifle is skinned to a weapon socket bone under the right hand (magazine and charging handle bones under it)",
+		sk.get_bone_parent(wb) == P.rig.bone_idx["hand.R"] and sk.get_bone_parent(P.rig.bone_idx["weapon_mag"]) == wb and sk.get_bone_parent(P.rig.bone_idx["weapon_handle"]) == wb and skinned_ok,
+		"%d skinned meshes" % W.model.skinned.size())
+	var hs = main.hud
+	var tex: Texture2D = Items.icon("ak47")
+	at.check("Hotbar has a weapon slot (7) with the AK-47 icon, shown selected while equipped", hs.weapon_slot != null and is_instance_valid(hs.weapon_slot) and bool(hs.weapon_slot.get_meta("selected")) and tex != null and tex.get_width() == 96 and tex.get_height() == 96,
+		"icon %s" % (str(tex.get_size()) if tex else "missing"))
 	var er := grip_error("R")
 	var el := grip_error("L")
 	at.check("IK: right hand on the pistol grip, left hand on the handguard (low ready)", er < 0.03 and el < 0.03, "R %.3f m, L %.3f m" % [er, el])
@@ -203,14 +440,13 @@ func test_weapon() -> void:
 	await at.wait(0.3)
 	# reload: tactical (rounds left, no rack) and empty (dry click, auto reload with the rack)
 	S.mag = 12
-	S.reserve = 90
 	await at.tap("reload")
 	at.check("R starts a reload", W.reload_t >= 0.0 and W.reload_len < 2.0)
 	await at.wait(0.5)
 	var mag_out: bool = not W.model.mag.visible or W.model.mag.position.distance_to(AK47Model.MAG_AT) > 0.05
 	await at.shot("ak_reload")
 	await at.wait(1.6)
-	at.check("Tactical reload: magazine out → in, tops up from the reserve", W.reload_t < 0.0 and int(S.mag) == 30 and int(S.reserve) == 72 and mag_out, "mag %d reserve %d" % [int(S.mag), int(S.reserve)])
+	at.check("Tactical reload: magazine out → in, back to 30", W.reload_t < 0.0 and int(S.mag) == 30 and mag_out, "mag %d" % int(S.mag))
 	S.mag = 0
 	aim_at(tgt)
 	Input.action_press("aim")
@@ -218,21 +454,30 @@ func test_weapon() -> void:
 	await at.tap("use_tool")
 	at.check("Empty magazine: dry click and automatic reload", W.reload_t >= 0.0 and W.reload_len >= 2.4)
 	await at.wait(2.6)
-	at.check("Empty reload racks the charging handle and refills", int(S.mag) == 30 and int(S.reserve) == 42 and W._reload_snd == 3, "mag %d reserve %d sounds %d" % [int(S.mag), int(S.reserve), W._reload_snd])
-	S.mag = 0
-	S.reserve = 0
-	n0 = W.shots_fired
-	await hold("use_tool", 0.4)
-	at.check("No ammunition: the trigger only clicks", W.shots_fired == n0 and W.reload_t < 0.0)
+	at.check("Empty reload racks the charging handle and refills to 30", int(S.mag) == 30 and W._reload_snd == 3, "mag %d sounds %d" % [int(S.mag), W._reload_snd])
+	# unlimited reserve: empty the magazine three times in a row with the trigger, each reload gives 30 again
+	S.mode = "auto"
+	var cycles_ok := true
+	var detail := ""
+	for cyc in 3:
+		aim_at(tgt)
+		var fired0: int = W.shots_fired
+		var kk := 0
+		Input.action_press("use_tool")
+		while int(S.mag) > 0 and kk < 60 * 6:
+			await at.frames(1)
+			kk += 1
+		var emptied: int = W.shots_fired - fired0
+		await at.frames(20)          # dry click → automatic reload
+		Input.action_release("use_tool")
+		var started: bool = W.reload_t >= 0.0
+		await at.wait(2.7)
+		detail += "[%d fired, reload %s, mag %d] " % [emptied, str(started), int(S.mag)]
+		cycles_ok = cycles_ok and emptied == 30 and started and int(S.mag) == 30
+	at.check("Unlimited reserve: 3 × (fire all 30 → reload → 30 again), never runs out", cycles_ok and not S.has("reserve"), detail)
+	at.check("Ammo HUD reads 30 / ∞ after the reload", Game.combat_hud.ammo_label() == "30 / ∞", Game.combat_hud.ammo_label())
 	Input.action_release("aim")
-	# depot ammunition
-	var money0 := int(Game.S.money)
-	Game.S.money = maxi(money0, 1000)
-	var m1 := int(Game.S.money)
-	at.check("Depot sells rifle ammunition (30 rounds for 150 SAR)", Weapon.buy_ammo(2) and int(S.reserve) == 60 and int(Game.S.money) == m1 - 300)
-	Game.S.money = money0
 	S.mag = 30
-	S.reserve = 90
 	# running lowers the rifle; holster with 7 slings it on the back
 	Input.action_press("move_forward")
 	Input.action_press("run")
@@ -246,6 +491,8 @@ func test_weapon() -> void:
 	await at.tap("weapon")
 	await at.wait(0.6)
 	at.check("Key 7 again slings the rifle on the back", P.tool == "" and W.equip <= 0.01 and W.model.root.visible)
+	await at.frames(3)
+	at.check("Weapon slot is no longer highlighted once the rifle is slung", main.hud.weapon_slot != null and is_instance_valid(main.hud.weapon_slot) and not bool(main.hud.weapon_slot.get_meta("selected")))
 	# save round-trip of the ammo state
 	var js := JSON.stringify(Game.S)
 	var back = JSON.parse_string(js)
@@ -382,7 +629,6 @@ func fight_boss(m: Dictionary) -> bool:
 	var hits0 := 0
 	var shots := {}
 	var money0 := int(Game.S.money)
-	var crate_used := false
 	Input.action_press("aim")
 	k = 0
 	while B.state != "dead" and k < 60 * 300:
@@ -407,14 +653,6 @@ func fight_boss(m: Dictionary) -> bool:
 			var d := Vector2(P.global_position.x - r.c.x, P.global_position.z - r.c.z).length()
 			if d - r.r < 1.6 and d - r.r > 0.6 and P.is_on_floor():
 				await at.tap("jump")
-		# one trip to an ammo crate
-		if not crate_used and B.phase >= 2 and B._atk == "":
-			crate_used = true
-			Game.S.ak.reserve = 30
-			var cr: Dictionary = B.crates[0]
-			P.place_at(cr.p + Vector3(0, 0.2, 0), P.yaw)
-			await at.wait(0.3)
-			at.check("Ammo crate in the arena restocks the rifle", int(Game.S.ak.reserve) == 90 and cr.t > 0.0, "reserve %d" % int(Game.S.ak.reserve))
 		var tgt: Vector3
 		if B.core_exposed():
 			tgt = B.core.global_position + Vector3(0, 0.25, 0)
@@ -537,6 +775,39 @@ func rifle_pose_shots() -> void:
 	await at.shot("rifle_slung")
 	main.cam.free_cam = null
 	main.hud.hud_layer.visible = true
+	# gameplay camera (what the player sees), HUD on: hotbar weapon slot + "30 / ∞"
+	await at.tap("weapon")
+	await at.wait(0.8)
+	Game.S.ak.mag = 30
+	await at.wait(0.3)
+	await at.shot("rifle_hud_equipped")
+	# moving with the rifle: side views mid-stride from a free camera beside the player
+	for mv in [["rifle_strafe_aim", ["move_right"], 0.0, true], ["rifle_backpedal_aim", ["move_back"], PI / 2, true], ["rifle_walk_lowready", ["move_forward"], PI / 2, false]]:
+		P.place_at(base, P.yaw)
+		main.cam.yaw = mv[2]
+		await at.wait(0.3)
+		if mv[3]:
+			Input.action_press("aim")
+		for k in mv[1]:
+			Input.action_press(k)
+		await at.wait(1.1)
+		await at.shot(mv[0] + "_view")
+		var pp := P.global_position
+		var side := Vector3(cos(main.cam.yaw), 0, -sin(main.cam.yaw))
+		var fwd := Vector3(-sin(main.cam.yaw), 0, -cos(main.cam.yaw))
+		main.hud.hud_layer.visible = false
+		main.cam.free_cam = [pp + fwd * 2.6 + side * 1.4 + Vector3(0, 1.5, 0), pp + Vector3(0, 1.0, 0)]
+		await at.frames(2)
+		await at.shot(mv[0])
+		main.cam.free_cam = null
+		main.hud.hud_layer.visible = true
+		for k in mv[1]:
+			Input.action_release(k)
+		Input.action_release("aim")
+		await at.wait(0.3)
+	await at.tap("weapon")
+	await at.wait(0.6)
+	await at.shot("rifle_hud_slung")
 	if "--rifleonly" in OS.get_cmdline_user_args():
 		return
 	# pipe beast model studio views

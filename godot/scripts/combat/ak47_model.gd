@@ -79,6 +79,88 @@ static func _wood_tex() -> ImageTexture:
 	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
 
+## Skins the rifle onto a character skeleton: every rifle mesh is copied into a skinned mesh bound to the
+## rifle's socket bones (`weapon` under hand.R, with `weapon_mag` and `weapon_handle` under it), so the rifle
+## is drawn through the same skeleton as the hands and moves with them exactly on every rendered frame.
+## The original mesh nodes are hidden; the node tree stays for gameplay points (muzzle, ejection port).
+## bones = {"weapon": idx, "weapon_mag": idx, "weapon_handle": idx}. Returns the skinned MeshInstance3Ds.
+static func skin_to(model: Dictionary, skel: Skeleton3D) -> Array:
+	var parts := [[model.mag, "weapon_mag"], [model.handle, "weapon_handle"], [model.root, "weapon"]]
+	var skin := Skin.new()
+	var bind := {}
+	for pr in parts:
+		bind[pr[1]] = skin.get_bind_count()
+		skin.add_named_bind(pr[1], Transform3D.IDENTITY)   # vertices are authored in each part's own frame
+	var out := []
+	var stack: Array = [model.root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		for c in n.get_children():
+			stack.append(c)
+		if not n is MeshInstance3D:
+			continue
+		var mi: MeshInstance3D = n
+		# the part this mesh belongs to and the mesh's transform inside that part
+		var part: Node3D = model.root
+		var bone := "weapon"
+		var rel := mi.transform
+		var q: Node = mi.get_parent()
+		while q != null:
+			var hit := false
+			for pr in parts:
+				if q == pr[0]:
+					part = pr[0]
+					bone = pr[1]
+					hit = true
+			if hit:
+				break
+			rel = (q as Node3D).transform * rel
+			q = q.get_parent()
+		var src: Mesh = mi.mesh
+		var am := ArrayMesh.new()
+		for si in src.get_surface_count():
+			var arr := src.surface_get_arrays(si)
+			var V: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var NV = arr[Mesh.ARRAY_NORMAL]
+			var TG = arr[Mesh.ARRAY_TANGENT]
+			for i in V.size():
+				V[i] = rel * V[i]
+			arr[Mesh.ARRAY_VERTEX] = V
+			if NV is PackedVector3Array:
+				for i in NV.size():
+					NV[i] = (rel.basis * NV[i]).normalized()
+				arr[Mesh.ARRAY_NORMAL] = NV
+			if TG is PackedFloat32Array:
+				for i in range(0, TG.size(), 4):
+					var tv := (rel.basis * Vector3(TG[i], TG[i + 1], TG[i + 2])).normalized()
+					TG[i] = tv.x
+					TG[i + 1] = tv.y
+					TG[i + 2] = tv.z
+				arr[Mesh.ARRAY_TANGENT] = TG
+			var B := PackedInt32Array()
+			var W := PackedFloat32Array()
+			B.resize(V.size() * 4)
+			W.resize(V.size() * 4)
+			for i in V.size():
+				B[i * 4] = bind[bone]
+				W[i * 4] = 1.0
+			arr[Mesh.ARRAY_BONES] = B
+			arr[Mesh.ARRAY_WEIGHTS] = W
+			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+			var sm := src.surface_get_material(si)
+			if sm:
+				am.surface_set_material(si, sm)
+		var sk_mi := MeshInstance3D.new()
+		sk_mi.name = "Skinned_" + mi.name
+		sk_mi.mesh = am
+		sk_mi.material_override = mi.material_override
+		sk_mi.skin = skin
+		skel.add_child(sk_mi)
+		sk_mi.skeleton = sk_mi.get_path_to(skel)
+		mi.visible = false
+		out.append(sk_mi)
+	return out
+
 class _Merge:
 	var tools := {}
 	func add(key: String, mesh: Mesh, xf := Transform3D.IDENTITY) -> void:

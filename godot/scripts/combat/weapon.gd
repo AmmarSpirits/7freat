@@ -4,7 +4,7 @@ extends Node3D
 ## semi-automatic fire (V), 600 rpm, hitscan ballistics from the muzzle towards the crosshair target
 ## (walls stop bullets; enemies are tested against their hit volumes along the same ray), spread that
 ## grows with sustained fire and movement, recoil (rifle kick through RifleIK + camera climb with
-## recovery), 30-round magazine + reserve (Game.S.ak), reloads with a dry click and a bolt rack only
+## recovery), 30-round magazine with an unlimited reserve (Game.S.ak), reloads with a dry click and a bolt rack only
 ## when the magazine ran empty. Effects: muzzle flash + light, tracers, ejected brass, impact sparks /
 ## dust with bullet-hole decals, hit markers and floating damage numbers.
 
@@ -53,16 +53,9 @@ var drops: Array = []
 var _shell_mesh: Mesh
 var _shell_mat: StandardMaterial3D
 
-const AMMO_PRICE := 150       # per 30 rounds at the depot
-
-static func buy_ammo(boxes: int) -> bool:
-	var ak: Dictionary = Game.S.ak
-	if int(Game.S.money) < AMMO_PRICE * boxes or int(ak.reserve) + 30 * boxes > 240:
-		return false
-	Game.S.money = int(Game.S.money) - AMMO_PRICE * boxes
-	ak.reserve = int(ak.reserve) + 30 * boxes
-	Game.changed()
-	return true
+## Ammunition: 30-round magazine, unlimited reserve. Every reload (R, or automatically after the dry
+## click of an empty magazine) refills the magazine to 30; the reserve never decreases or runs out.
+const RESERVE_INFINITE := true
 
 static func S() -> Dictionary:
 	return Game.S.ak
@@ -192,7 +185,11 @@ func _ensure_model(P: Player) -> void:
 	if P.rig == null or P.rig.skel == null:
 		return
 	model = AK47Model.build()
+	# the rifle is posed every rendered frame from the hand bone (RifleIK), never on physics ticks, so it must
+	# not be physics-interpolated: interpolation made it trail the hands at frame rates above 60
+	model.root.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	P.rig.skel.add_child(model.root)
+	model.skinned = AK47Model.skin_to(model, P.rig.skel)
 	ik = HumanRig.RifleIK.new()
 	ik.rig = P.rig
 	ik.gun = model.root
@@ -210,12 +207,16 @@ func update(dt: float) -> void:
 	if not owned():
 		if not model.is_empty():
 			model.root.visible = false
+			for m in model.skinned:
+				m.visible = false
 		return
 	_ensure_model(P)
 	if model.is_empty():
 		return
 	var equipped := P.tool == "ak47" and not P.in_vehicle and not P.dead and P.climbing == null
 	model.root.visible = not P.in_vehicle
+	for m in model.skinned:
+		m.visible = model.root.visible
 	if equipped and not _was_equipped:
 		Sfx.play("ak_equip", P.global_position + Vector3(0, 1.2, 0), 0.8)
 	if not equipped and _was_equipped and reload_t >= 0.0:
@@ -250,10 +251,7 @@ func update(dt: float) -> void:
 			if mk[1] == "ak_mag_out":
 				_drop_mag()
 			if mk[1] == "ak_mag_in":
-				var need: int = MAG_CAP - int(S().mag)
-				var take: int = mini(need, int(S().reserve))
-				S().mag = int(S().mag) + take
-				S().reserve = int(S().reserve) - take
+				S().mag = MAG_CAP      # fresh magazine; the reserve is unlimited
 				Game.changed()
 			_reload_snd += 1
 		if reload_t >= reload_len:
@@ -268,10 +266,7 @@ func update(dt: float) -> void:
 			if pressed or _dry_t <= 0.0:
 				Sfx.play("ak_dry", model.root.global_position, 0.8)
 				_dry_t = 0.45
-				if int(S().reserve) > 0:
-					start_reload()
-				elif Game.hud:
-					Game.hud.toast("Out of ammunition — buy rounds at the depot.", "warn", 2.5)
+				start_reload()
 		elif cd <= 0.0 and ready_k > 0.55:
 			fire()
 	# recoil recovery and spread decay
@@ -282,21 +277,57 @@ func update(dt: float) -> void:
 		Game.cam.pitch += r
 		_cam_debt -= r
 	if ik:
-		ik.equip = equip
-		ik.ready_k = ready_k
-		ik.recoil = recoil
-		ik.reload_t = reload_t if reload_t >= 0.0 else -1.0
+		var rt := reload_t if reload_t >= 0.0 else -1.0
 		if reload_len < RELOAD_FULL and reload_t >= 1.6:
-			ik.reload_t = minf(2.4, 2.15 + (reload_t - 1.6) * (0.25 / (RELOAD_TAC - 1.6)))   # skip the rack
-		if equip <= 0.0:
-			return     # slung: no aiming work while the rifle is on the back
-		# aim in skeleton space: from the right shoulder to the crosshair target
-		var aim_pt := crosshair_point()
-		var skel_xf: Transform3D = P.rig.skel.global_transform
-		var sh: Vector3 = skel_xf * Vector3(-0.2, 1.42, 0.0)
-		ik.aim_dir = (skel_xf.basis.inverse() * (aim_pt - sh)).normalized()
-		var aim_yaw := atan2((aim_pt - sh).x, (aim_pt - sh).z)
-		ik.twist = U.ang_diff(P.rig.global_rotation.y, aim_yaw)
+			rt = minf(2.4, 2.15 + (reload_t - 1.6) * (0.25 / (RELOAD_TAC - 1.6)))   # skip the rack
+		_sprint_k = move_toward(_sprint_k, 1.0 if (running or P.rifle_carry) and not aiming else 0.0, dt * 5.0)
+		# RifleIK reads these every rendered frame: keep this tick's and last tick's values and interpolate
+		# between them in _process (like the engine does for the body), so blends don't step at 60 Hz
+		_ik_prev = _ik_cur
+		_ik_cur = {"equip": equip, "ready": ready_k, "recoil": recoil, "reload": rt, "sprint": _sprint_k}
+		if _ik_prev.is_empty() or (rt >= 0.0) != (float(_ik_prev.reload) >= 0.0):
+			_ik_prev = _ik_cur
+		_apply_ik(1.0)
+
+var _ik_prev := {}
+var _ik_cur := {}
+var _sprint_k := 0.0
+
+func _apply_ik(f: float) -> void:
+	if _ik_cur.is_empty():
+		return
+	var a: Dictionary = _ik_prev
+	var b: Dictionary = _ik_cur
+	ik.equip = lerpf(a.equip, b.equip, f)
+	ik.ready_k = lerpf(a.ready, b.ready, f)
+	ik.recoil = lerpf(a.recoil, b.recoil, f) if b.recoil <= a.recoil else b.recoil   # a new kick lands at once
+	ik.reload_t = lerpf(a.reload, b.reload, f) if b.reload >= 0.0 else -1.0
+	ik.sprint = lerpf(a.sprint, b.sprint, f)
+
+## The aim is refreshed every rendered frame (not only on physics ticks): the camera turns per frame and the
+## body is drawn at its interpolated transform, so a 60 Hz aim made the upper body stair-step at high fps.
+var _aim_dist := -1.0
+func _process(_dt: float) -> void:
+	if ik == null or Game.player == null:
+		return
+	_apply_ik(Engine.get_physics_interpolation_fraction())
+	if equip <= 0.0 or not Game.started:
+		ik.has_aim = false
+		return
+	# keep the crosshair direction exact but ease its depth: when the crosshair slides off a lamp post onto
+	# the far street the hit distance jumps, and because the rifle aims from the shoulder (not the camera)
+	# that parallax jump would yank the torso. Bullets still go to the exact point (fire() raycasts).
+	var cam: Camera3D = Game.cam.cam if Game.cam else null
+	var hit := crosshair_point()
+	if cam:
+		var cxf: Transform3D = Game.cam.steady if Game.cam.steady != Transform3D() and Game.cam.free_cam == null else cam.global_transform
+		var o := cxf.origin
+		var d := -cxf.basis.z.normalized()
+		var dist := maxf(2.0, (hit - o).dot(d))
+		_aim_dist = dist if _aim_dist < 0.0 else exp(lerpf(log(_aim_dist), log(dist), 1.0 - exp(-_dt * 14.0)))
+		hit = o + d * _aim_dist
+	ik.aim_world = hit
+	ik.has_aim = true
 
 ## world point under the crosshair (camera ray), used to aim the rifle and the bullets
 var _last_aim = null
@@ -312,8 +343,11 @@ func crosshair_point() -> Vector3:
 	return _last_aim
 
 func _crosshair_ray(cam: Camera3D) -> Vector3:
-	var o := cam.global_position
-	var d := -cam.global_transform.basis.z
+	var xf: Transform3D = cam.global_transform
+	if Game.cam and Game.cam.steady != Transform3D() and Game.cam.free_cam == null:
+		xf = Game.cam.steady          # ignore screen shake
+	var o := xf.origin
+	var d := -xf.basis.z
 	var q := PhysicsRayQueryParameters3D.create(o + d * 0.5, o + d * RANGE, BULLET_MASK)
 	q.exclude = [Game.player.get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
@@ -336,7 +370,7 @@ func _enemy_ray(o: Vector3, d: Vector3, max_t: float) -> Dictionary:
 	return best
 
 func start_reload() -> void:
-	if reload_t >= 0.0 or int(S().mag) >= MAG_CAP or int(S().reserve) <= 0 or equip < 0.9:
+	if reload_t >= 0.0 or int(S().mag) >= MAG_CAP or equip < 0.9:
 		return
 	reload_len = RELOAD_FULL if int(S().mag) == 0 else RELOAD_TAC
 	reload_t = 0.0

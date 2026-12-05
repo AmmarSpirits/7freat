@@ -7,6 +7,24 @@ signal hurt_signal(dmg: float, kind: String)
 
 const WALK := 3.3
 const RUN := 6.4
+const AIM_WALK := 2.4
+var _idle_turn := false
+var rifle_carry := false
+var _yaw_vel := 0.0
+
+## legs' yaw as a critically damped spring (rifle in hands): turns start and stop smoothly, no instant jumps
+## in angular speed when the crosshair moves or an on-the-spot turn begins
+func _legs_spring(err: float, w0: float, dt: float) -> void:
+	_yaw_vel += (w0 * w0 * err - 2.0 * w0 * _yaw_vel) * dt
+	yaw += _yaw_vel * dt   # moving with the rifle at low ready: carried along the body, legs face travel
+
+## legs' yaw offset from the aim for travel direction th (relative to the aim): three quarters of the angle in
+## the forward half (strafing at 90 degrees turns the hips 67 degrees), easing back to 0 for straight back-pedalling;
+## continuous for all th, so changing direction never swings the legs round
+static func hip_offset(th: float) -> float:
+	var a := absf(th)
+	var o := a * 0.75 if a <= PI / 2 else (PI * 0.375) * (PI - a) / (PI / 2)
+	return o * signf(th)
 
 var rig: HumanRig
 var hp := 100.0
@@ -159,6 +177,11 @@ func update(dt: float, cam_yaw: float, cam_pitch: float, cam_dir: Vector3) -> vo
 		run = Input.is_action_pressed("run") and mv.length() > 0.1 and st > 2 and not using
 	var moving := mv.length() > 0.1
 	var speed := (1.1 if tool == "compactor" else 0.0) if using else (RUN if run else WALK)
+	var Wp = Game.weapon
+	if tool == "ak47" and Wp != null and Wp.equip > 0.5 and not run and not using and moving and (Wp.aiming or Wp.ready_k > 0.5):
+		# shouldered rifle: combat walk facing the crosshair; side-steps and back-pedalling are slower
+		var th := U.ang_diff(cam_yaw + PI, atan2(mv.x, mv.z))
+		speed = minf(speed, AIM_WALK) * (1.0 - 0.25 * absf(sin(th)) - 0.3 * maxf(0.0, -cos(th)))
 	if run:
 		st = maxf(0, st - dt * 18)
 	else:
@@ -191,26 +214,43 @@ func update(dt: float, cam_yaw: float, cam_pitch: float, cam_dir: Vector3) -> vo
 	was_floor = on_floor
 	# facing
 	var aim := tool == "flashlight" and light_on
-	var rifle_up: bool = tool == "ak47" and Game.weapon != null and (Game.weapon.ready_k > 0.15 or Game.weapon.aiming)
-	rig.loco_reverse = false
-	if rifle_up:
-		# shouldered rifle: the upper body tracks the crosshair (RifleIK twist); the legs face the travel
-		# direction within 1.2 rad of the aim, and back-pedal (gait played backwards) when moving away from it
+	# rifle in hands (not sprinting): the character faces the crosshair and the gait follows the travel
+	# direction (forward / back-pedal / side-steps, BlendSpace2D). The legs turn part of the way towards the
+	# travel direction (hip offset, at most 45 degrees, continuous all round so it never flips) and the torso
+	# twists the rest of the way to the aim in RifleIK.
+	var W = Game.weapon
+	var held: bool = tool == "ak47" and W != null and W.equip > 0.5 and not using
+	var shoulder: bool = held and (W.aiming or W.ready_k > 0.5) and not run
+	# shouldered: strafe facing the crosshair; standing: turn to the crosshair; moving at low ready: the legs
+	# face the travel direction and the rifle is carried along the body (rifle_carry → RifleIK)
+	var rifle_mode: bool = held and (shoulder or not moving)
+	rifle_carry = held and moving and not shoulder
+	var phi := 0.0
+	if rifle_mode:
 		var ay := cam_yaw + PI
-		var want := ay
 		if moving:
-			var dmv := U.ang_diff(ay, atan2(mv.x, mv.z))
-			if absf(dmv) <= 1.75:
-				want = ay + clampf(dmv, -1.2, 1.2)
-			else:
-				var back := U.ang_diff(ay, atan2(mv.x, mv.z) + PI)
-				want = ay + clampf(back, -1.2, 1.2)
-				rig.loco_reverse = true
-		yaw += U.ang_diff(yaw, want) * minf(1.0, dt * 14)
-	elif using or (aim and not moving):
-		yaw += U.ang_diff(yaw, cam_yaw + PI) * minf(1.0, dt * 12)
-	elif moving:
-		yaw += U.ang_diff(yaw, atan2(mv.x, mv.z)) * minf(1.0, dt * 12)
+			var th := U.ang_diff(ay, atan2(mv.x, mv.z))      # travel relative to the aim (constant while keys held)
+			# the further the torso is wound up, the faster the legs come round (it eases off the torso limit)
+			var e := U.ang_diff(yaw, ay + Player.hip_offset(th))
+			_legs_spring(e, 12.0 * (1.0 + 1.5 * maxf(0.0, absf(e) - 0.3)), dt)
+			_idle_turn = false
+		else:
+			# standing: let the torso take the aim inside a +-40 degree cone, then step round to face it
+			var d := U.ang_diff(yaw, ay)
+			if absf(d) > 0.7:
+				_idle_turn = true
+			if absf(d) < 0.06 and absf(_yaw_vel) < 0.5:
+				_idle_turn = false
+			_legs_spring(d if _idle_turn else 0.0, 10.0, dt)
+		if moving:
+			phi = U.ang_diff(yaw, atan2(mv.x, mv.z))
+	if not rifle_mode:
+		if using or (aim and not moving):
+			yaw += U.ang_diff(yaw, cam_yaw + PI) * minf(1.0, dt * 12)
+		elif moving:
+			yaw += U.ang_diff(yaw, atan2(mv.x, mv.z)) * minf(1.0, dt * 12)
+		_yaw_vel = U.ang_diff(_prev_yaw, yaw) / maxf(dt, 0.001)   # hand over smoothly to the spring
+	rig.set_direction(Vector2(velocity.x, velocity.z).length() if on_floor else speed_now, phi, 1.0 if rifle_mode else 0.0, dt)
 	var turn_rate := absf(U.ang_diff(_prev_yaw, yaw)) / maxf(dt, 0.001)
 	_prev_yaw = yaw
 	rig.rotation.y = yaw

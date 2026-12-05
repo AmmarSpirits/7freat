@@ -5,7 +5,7 @@ extends Node3D
 ## rebar poking out of its joints and a glowing core under its back plates.
 ##
 ## Arena: the yard of Old Al-Waha Works (lot B) is paved as a square road arena with lane markings, jersey
-## barriers, tyre stacks (the designated crash obstacles), floodlights and two ammo crates.
+## barriers, tyre stacks (the designated crash obstacles), and floodlights.
 ## Phases: 1 Road Hazard (asphalt launch, ridge, slam), 2 Traffic Chaos (+ cars that hit it and crash into the
 ## tyre stacks, shockwave rings to jump over, potholes), 3 Enraged (faster, bigger, + the Rolling Wave).
 ## Openings: after a slam, or when a car smashes into it, the back plates open and the core is exposed (weak
@@ -59,7 +59,6 @@ var rings: Array = []
 var holes: Array = []
 var cars: Array = []
 var wrecks: Array = []
-var crates: Array = []
 var pieces: Array = []
 var waves_left := 0
 var phase_names := {1: ["خطر الطريق", "Road Hazard"], 2: ["فوضى المرور", "Traffic Chaos"], 3: ["الغضب", "Enraged"]}
@@ -196,24 +195,6 @@ func _build_arena() -> void:
 			lights.append(sl)
 			_sbox(p + Vector3(0, 4, 0), Vector3(0.3, 8, 0.3))
 	arena.set_meta("lights", lights)
-	# ammo crates (walk over to restock 60 rounds; they refill after 25 s)
-	var wood := U.mat(Color("#5d6b3a"), 0.8)
-	var stencil := U.mat(Color("#e0d8b0"), 0.7)
-	for p in [C + Vector3(15.5, 0, -17.0), C + Vector3(-15.5, 0, 17.0)]:
-		var g := Node3D.new()
-		arena.add_child(g)
-		g.global_position = p
-		U.mesh_node(U.box(1.1, 0.5, 0.6), wood, Vector3(0, 0.25, 0), g)
-		U.mesh_node(U.box(1.12, 0.06, 0.62), U.mat(Color("#2b2b2b"), 0.6, 0.6), Vector3(0, 0.5, 0), g)
-		U.mesh_node(U.box(0.5, 0.12, 0.01), stencil, Vector3(0, 0.3, 0.305), g, false)
-		var l := Label3D.new()
-		l.text = "7.62"
-		l.font_size = 48
-		l.pixel_size = 0.004
-		l.modulate = Color("#e0d8b0")
-		l.position = Vector3(0, 0.3, 0.31)
-		g.add_child(l)
-		crates.append({"node": g, "p": p, "t": 0.0})
 
 # ------------------------------------------------------------------ boss model
 func _hump_half(x0: float, x1: float, side: float, u0: float) -> ArrayMesh:
@@ -540,7 +521,6 @@ func update(dt: float) -> void:
 	_contact_cd -= dt
 	for k in _cd:
 		_cd[k] -= dt * (1.5 if phase == 3 else 1.0)
-	_update_crates(dt)
 	_update_projectiles(dt)
 	_update_cars(dt)
 	_update_holes(dt)
@@ -1154,22 +1134,6 @@ func _run_wave(dt: float, t: float) -> void:
 				Sfx.play("bump_slam", pos, 1.0)
 				_end_attack(5.0)
 
-# ---- ammo crates
-func _update_crates(dt: float) -> void:
-	var p := _player()
-	for c in crates:
-		c.t -= dt
-		c.node.visible = c.t <= 0.0
-		if c.t <= 0.0 and not p.in_vehicle and p.global_position.distance_to(c.p) < 1.3:
-			var S: Dictionary = Game.S.ak
-			if int(S.reserve) < 240:
-				S.reserve = mini(240, int(S.reserve) + 60)
-				c.t = 25.0
-				Sfx.play("ak_mag_in", c.p, 0.8)
-				if Game.hud:
-					Game.hud.toast("Ammo crate: +60 rounds", "ok", 2)
-				Game.changed()
-
 # ---- death
 func _run_death(dt: float) -> void:
 	var t := st_t
@@ -1225,10 +1189,9 @@ func _update_pieces(dt: float) -> void:
 func _reward() -> void:
 	Game.S.money = int(Game.S.money) + REWARD_MONEY
 	var up := Game.add_xp(REWARD_XP)
-	Game.S.ak.reserve = int(Game.S.ak.reserve) + 90
 	if Game.combat_hud:
 		Game.combat_hud.hide_boss()
-		Game.combat_hud.title_card("انتصار", "Speed bump flattened", I18n.t("Bounty {m} · +{x} XP · +90 rounds", {"m": U.money(REWARD_MONEY), "x": REWARD_XP}), 4.0)
+		Game.combat_hud.title_card("انتصار", "Speed bump flattened", I18n.t("Bounty {m} · +{x} XP", {"m": U.money(REWARD_MONEY), "x": REWARD_XP}), 4.0)
 	if Game.hud:
 		Game.hud.toast(I18n.t("{n} defeated! Bounty +{m}, +{x} XP", {"n": NAME_AR, "m": U.money(REWARD_MONEY), "x": REWARD_XP}), "ok", 6)
 		if up:

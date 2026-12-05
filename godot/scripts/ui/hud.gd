@@ -515,11 +515,40 @@ func _render_tracker() -> void:
 		bb += "[font_size=13][color=%s]%s %s[/color][/font_size]\n" % ["#7fcfa6" if s[0] else "#ff8a7a", "✓" if s[0] else "✗", s[1]]
 	tracker.text = bb.strip_edges()
 
+## The rifle's hotbar slot: a wider slot (the silhouette is long) with the key, the AK-47 icon at its native
+## aspect and, when equipped, the same green border as a selected tool plus an amber "weapon" underline.
+var weapon_slot: Control = null
+func _weapon_slot(on: bool) -> Control:
+	var inner := Control.new()
+	inner.custom_minimum_size = Vector2(64, 56)
+	var ic := UIKit.icon_rect("ak47", 48)
+	ic.name = "AKIcon"
+	ic.position = Vector2(8, 5)
+	ic.modulate = Color.WHITE if on else Color(1, 1, 1, 0.8)
+	inner.add_child(ic)
+	var k := UIKit.raw("7", 11, UIKit.SAND, true)
+	k.position = Vector2(4, -2)
+	inner.add_child(k)
+	if on:
+		var bar := ColorRect.new()
+		bar.color = Color("#d8a21a")
+		bar.position = Vector2(14, 52)
+		bar.size = Vector2(36, 3)
+		inner.add_child(bar)
+	var slot := UIKit.glass(inner, 10, 2, Color(0.06, 0.32, 0.2, 0.92) if on else Color(0.05, 0.09, 0.08, 0.72))
+	if on:
+		slot.add_theme_stylebox_override("panel", UIKit.sb(Color(0.06, 0.32, 0.2, 0.92), 10, 2, UIKit.GREEN_L, 2))
+	slot.name = "WeaponSlot"
+	slot.set_meta("selected", on)
+	weapon_slot = slot
+	return slot
+
 func _render_belt() -> void:
 	var S := Game.S
 	var P = Game.player
 	var cap: int = Items.belt_cap()
-	var key := "%s|%d|%s|%d|%d|%s|%s" % [",".join(S.belt), cap, P.tool, S.carry.flare, S.carry.medkit, I18n.lang, P.in_vehicle]
+	var gun_owned: bool = Game.weapon != null and Game.weapon.owned()
+	var key := "%s|%d|%s|%d|%d|%s|%s|%s" % [",".join(S.belt), cap, P.tool, S.carry.flare, S.carry.medkit, I18n.lang, P.in_vehicle, gun_owned]
 	if key == _belt_key:
 		return
 	_belt_key = key
@@ -544,6 +573,10 @@ func _render_belt() -> void:
 			slot.add_theme_stylebox_override("panel", UIKit.sb(Color(0.06, 0.32, 0.2, 0.92), 10, 2, UIKit.GREEN_L, 2))
 		slots.add_child(slot)
 	slots.add_child(UIKit.swatch(Color(1, 1, 1, 0.25), 2))
+	# weapon slot (key 7): the AK-47, highlighted like an equipped tool when it is in the hands
+	if gun_owned:
+		slots.add_child(_weapon_slot(P.tool == "ak47"))
+		slots.add_child(UIKit.swatch(Color(1, 1, 1, 0.25), 2))
 	for c in [["flare", "G"], ["medkit", "H"]]:
 		var inner := Control.new()
 		inner.custom_minimum_size = Vector2(56, 56)

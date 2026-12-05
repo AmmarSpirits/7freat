@@ -13,6 +13,7 @@ var passed := 0
 var failed := 0
 var fails: Array = []
 var t0 := 0
+var metrics := {}
 var CB = null    # combat_autotest.gd helper
 
 func _ready() -> void:
@@ -130,12 +131,20 @@ func _run() -> void:
 		for k in ["jackhammer", "wrench", "pump", "gloves", "welder"]:
 			Game.S.owned[k] = 1
 		await wait(1.0)
+		if "--riflemotion" in OS.get_cmdline_user_args():
+			if "--gaitcal" in OS.get_cmdline_user_args():
+				await CB.calibrate_dir()
+			await CB.test_rifle_motion()
+			print("==== AUTOTEST: %d passed, %d failed ====" % [passed, failed])
+			get_tree().quit(failed)
+			return
 		if "--combatshots" in OS.get_cmdline_user_args():
 			await CB.rifle_pose_shots()
 			if "--rifleonly" in OS.get_cmdline_user_args():
 				get_tree().quit(0)
 				return
 		await CB.test_weapon()
+		await CB.test_rifle_motion()
 		for ty in ["pipe", "speedbump"]:
 			await test_mission(ty)
 		await CB.test_pipe_retreat()
@@ -167,6 +176,7 @@ func _run() -> void:
 		return
 	await test_tools()
 	await CB.test_weapon()
+	await CB.test_rifle_motion()
 	await test_traffic_cars()
 	await test_truck()
 	await test_aramco()
@@ -1254,6 +1264,19 @@ func do_target(t: Dictionary) -> bool:
 			k += 1
 			if P.hp < 40:
 				P.hp = 100
+			# knocked off the target (a crawler hit): fight it off and step back on, like a player would
+			if Vector2(P.global_position.x - t.x, P.global_position.z - t.z).length() > float(t.r) * 0.9 and M.active == m:
+				Input.action_release(act)
+				var nearby := []
+				for c in Game.creatures.list:
+					if c.mesh.visible and not c.dead:
+						nearby.append("%s %s %.1fm" % [c.type, c.state, Vector2(c.x - P.global_position.x, c.z - P.global_position.z).length()])
+				log_("  knocked off '%s' (knock %.1f, creatures %s): stepping back on" % [t.label, P.knock.length(), str(nearby)])
+				await handle_threats()
+				P.set_tool(tool)
+				P.place_at(Vector3(t.x, y + 0.08, t.z) + off, P.yaw)
+				await wait(0.25)
+				Input.action_press(act)
 		Input.action_release(act)
 		await frames(2)
 	if not (t.done > done0 or m.i != step0):

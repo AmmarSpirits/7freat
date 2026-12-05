@@ -2,7 +2,7 @@ class_name CombatHUD
 extends Control
 ## Combat overlay, drawn on top of the normal HUD:
 ## - rifle crosshair that opens with the current spread, hit marker (white body / amber weak spot / red kill)
-## - ammo panel: magazine / reserve, fire mode, reload progress, "empty" warning
+## - ammo panel: magazine / unlimited reserve (30 / ∞), fire mode, reload progress, "empty" warning
 ## - weapon slot hint (key 7) when the rifle is holstered
 ## - boss bar: Arabic + English name, health with damage trail, three phase pips and the phase title
 ## - cinematic letterbox and title card for the boss intro
@@ -50,6 +50,10 @@ func _process(dt: float) -> void:
 	else:
 		_bar_a = maxf(0.0, _bar_a - dt * 2.0)
 	queue_redraw()
+
+## the ammo counter as shown: magazine / unlimited reserve
+func ammo_label() -> String:
+	return "%d / ∞" % int(Game.S.ak.mag)
 
 func _txt(s: String, at: Vector2, size: int, col: Color, align := HORIZONTAL_ALIGNMENT_CENTER, width := -1.0, outline := 6) -> void:
 	if outline > 0:
@@ -125,7 +129,7 @@ func _draw() -> void:
 		var mcol := Color.WHITE if mag > 8 else (Color("#ffb020") if mag > 0 else Color("#ff4a3a"))
 		_txt(str(mag), Vector2(px + 16, py + 54), 46, mcol, HORIZONTAL_ALIGNMENT_LEFT, -1, 5)
 		var mw := font.get_string_size(str(mag), HORIZONTAL_ALIGNMENT_LEFT, -1, 46).x
-		_txt("/ " + str(int(S.reserve)), Vector2(px + 22 + mw, py + 54), 22, Color(0.85, 0.85, 0.85), HORIZONTAL_ALIGNMENT_LEFT, -1, 4)
+		_txt("/ ∞", Vector2(px + 22 + mw, py + 54), 26, Color(0.85, 0.85, 0.85), HORIZONTAL_ALIGNMENT_LEFT, -1, 4)
 		var mode_s := I18n.t("AUTO") if S.get("mode", "auto") == "auto" else I18n.t("SEMI")
 		_txt("AK-47", Vector2(px + pw - 14, py + 24), 15, Color(1, 1, 1, 0.75), HORIZONTAL_ALIGNMENT_RIGHT, 0, 3)
 		_txt(mode_s + "  [V]", Vector2(px + pw - 14, py + 46), 15, Color("#d8a21a"), HORIZONTAL_ALIGNMENT_RIGHT, 0, 3)
@@ -138,12 +142,12 @@ func _draw() -> void:
 			draw_rect(Rect2(px, py - 10, pw * k, 4), Color("#2fbf7a"))
 			_txt(I18n.t("Reloading…"), Vector2(px, py - 16), 15, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, pw, 4)
 		elif mag == 0:
-			_txt(I18n.t("EMPTY — R to reload") if int(S.reserve) > 0 else I18n.t("NO AMMO — buy at the depot"), Vector2(px, py - 12), 15, Color("#ff5a4a"), HORIZONTAL_ALIGNMENT_CENTER, pw, 4)
-		elif mag <= 8 and int(S.reserve) > 0:
+			_txt(I18n.t("EMPTY — R to reload"), Vector2(px, py - 12), 15, Color("#ff5a4a"), HORIZONTAL_ALIGNMENT_CENTER, pw, 4)
+		elif mag <= 8:
 			_txt(I18n.t("Low — R to reload"), Vector2(px, py - 12), 14, Color("#ffb020"), HORIZONTAL_ALIGNMENT_CENTER, pw, 4)
 	else:
 		draw_rect(Rect2(px + pw - 150, py + 48, 150, 38), Color(0.03, 0.05, 0.05, 0.55))
-		_txt("[7]  AK-47  " + str(int(S.mag)) + "/" + str(int(S.reserve)), Vector2(px + pw - 150, py + 73), 15, Color(1, 1, 1, 0.8), HORIZONTAL_ALIGNMENT_CENTER, 150, 3)
+		_txt("[7]  AK-47  " + ammo_label(), Vector2(px + pw - 150, py + 73), 15, Color(1, 1, 1, 0.8), HORIZONTAL_ALIGNMENT_CENTER, 150, 3)
 	# ---- crosshair
 	if equipped and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var c := vs / 2.0
