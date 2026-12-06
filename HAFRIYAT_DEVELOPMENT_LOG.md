@@ -972,8 +972,45 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
     - Finishing Mission 1 now radios "Next in the story: Mission 2" instead of "unlocked".
   - A mission whose gameplay isn't built yet (Mission 2 until phase 2) shows a muted "Coming soon / قريباً" pill, not "Available".
   - Tests: the story check now asserts nothing is locked on a new campaign. Story run **29 passed, 0 failed** on GPU; Story tab shots checked in Arabic and English.
+- **Story Mode phase 2a: Cinematic Two "بلاغ غير عادي" (Mission 2's opening, one continuous sequence)** (requested: "start on the second cutscene")
+  - **The sequence** (`scripts/story/cine_emergency.gd`, 32 shots, about 66 s):
+    - HQ at 23:20, the engineer at his desk. An alarm sounds, and his monitor turns red: "بلاغ طارئ: طفل في خطر داخل موقع حفريات." (a real 3D overlay on the monitor, with the Al Rimal operations footer). Face close-up, then he runs out.
+    - He runs to the truck under the beacon. Night drive on the autopilot to an excavation on King Fahd Rd (S2, opened with water in the pit).
+    - At the site, the mother sobs and pleads at the barrier. The pipe monster rises out of the pit holding a toddler in an Al Ahli kit by the collar, then hops to the far rim.
+    - Standoff: tension music, wind, a western whistle. Shots on the axis, the engineer's eyes, the monster's gauge eyes, his hand, the kid.
+    - The throw, in slow motion (time scale 0.13). The toddler flies head first. On the exact landing frame his kit swaps to Al Nassr, with a flash and a comic boing. The engineer: "…Nassrawi now?"
+    - Fight: the kid rides on his shoulders, he draws the AK-47 and kills the monster in three bursts (real shots through `weapon.gd`). It falls into the pit with a splash.
+    - A Shawayat Al Khaleej van screams past. He hands the boy back to his mother and sprints after the van. Fade out.
+  - **New assets and systems:**
+    - Toddler characters `toddler_ahli` / `toddler_nassr` (`sculpt_characters.py` `outfit_kit`: short-sleeve kit with collar, cuffs, side stripes, shorts, socks, white shoes). Big head, round build, sculpted and baked like the cast.
+    - `StoryActor` (`actor.gd`): the sculpted rig driven by a cinematic. Child proportions (0.52 scale, shortened legs and arms), walking, actions, carried by a node, hung by the collar while swinging, thrown ballistically head first, kit swap.
+    - Drop-in slot for licensed club art: `assets/kits/<club>_crest.png`, shown on the chest if present.
+    - `DeliveryVan` (`delivery_van.gd`): the van body in the grill's livery (charcoal skirt, flame stripe, Kufi wordmark on sides, back and lit roof sign, headlights). It drives a path.
+    - New rig actions: cry, plead, flail, catch, ride, cling, standoff.
+    - The pipe monster can be a cinematic puppet: pose overrides, no rewards, no mission events.
+    - The rifle can be fired by a cinematic: trigger, aim point, extra targets.
+    - `Story.open_site`, `prop`, `work_lamp`. `clear_props()` cleans everything: sites closed, actors and props freed, weapon fields reset, time scale back to 1.
+    - Audio (`tools/gen_audio_story.py`, synthesized): alarm, sob, toddler wail and giggle, whistle with echo, slow-mo whoosh, boing, and a tension loop.
+    - The Story tab: Mission 2 has a Watch button for its cinematic. Gameplay is "coming soon".
+  - **Bugs found and fixed while testing in the game:**
+    - The truck came back 1.1 m in the air after a replay. The engineer's collision was re-enabled inside the parked truck, which pushed it up. The restore now puts the engineer down first, then the truck.
+    - The truck was shoved 0.6 to 1.5 m by traffic after a restore, and knocked off the lane in a scripted drive. New `Traffic.clear_along(a, b)` moves the cars on a scripted route (and at a restore spot) to lanes at least 40 m away.
+    - The Mission 1 hand-over could fail when a dispatch report was already waiting at S1: it now gives way to the story order.
+    - Floating damage numbers appeared in the cinematic: hidden while a cinematic plays.
+    - The kid's shorts waistband showed through the shirt: the shirt layer is now thicker than the waistband.
+    - Framing: the face close-up was on the beard (now the eyes), the rise and throw shots were from inside the far rim (now from the engineer's side and the road), the site was too dark (two work lamps), the kid sat too low on the shoulders.
+  - **Tests** (`test_cine_emergency` in `--story` and the full suite):
+    - Every shot captured and checked (32 shots plus the impact frame).
+    - The monitor shows the Arabic alert text. Slow motion is active during the flight. The kit swaps on the exact landing frame and the engineer holds him.
+    - The monster is killed with shots and hits. The van appears.
+    - After the cinematic the world is back: truck and engineer at their spots, S2 closed, no actors or monster, normal time, rifle fields clear.
+    - ENTER half way through restores the same clean world.
+    - Story run **39 passed, 0 failed**: three times on GPU, and headless. Full GPU suite **327 passed, 0 failed**; full headless **326/326**.
+  - **Performance** (GPU `--perf`): day 224 fps, night 218, lobby 173; draw calls 567/251/653. The new code runs only during a cinematic.
+  - **Not yet done:** the playable van chase (checkpoints, closeness, completion) and Mission 2's Start.
+
 ## Next priorities
-1. Story Mode phase 2: Cinematic Two (one continuous sequence) and the delivery-van chase.
+1. Story Mode phase 2b: the playable delivery-van chase after Cinematic Two (checkpoints, closeness feedback, completion), and Mission 2 Start/skip state.
 2. Excavation dressing, continued: the structural site's timber shoring (one post, one beam and one strut as plain boxes) and the steel beams. Proper soldiers, walers and screw props.
 3. Traffic: right-turn-on-red; other traffic as multi-point obstacles too (car vs car at junctions).
 4. Remaining AAA stages: facades, characters (receptionist face), road wear, dig VFX, HQ polish.

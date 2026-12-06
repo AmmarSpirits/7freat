@@ -1,0 +1,179 @@
+class_name StoryActor
+extends Node3D
+## A character staged by a story cinematic (the mother, the toddler): the same sculpted, skinned rig and
+## animation tree as everyone else, driven by the cinematic instead of an AI.
+##   walk_to(p, speed)   walk (or run) there, turning on the way, the gait matched to the speed
+##   act(name)           any rig action ("cry", "plead", "flail", "ride", ...); "" back to locomotion
+##   carry(node, off)    held by something (the monster's fist, the engineer's shoulders): follows `node`
+##                       at `off` in its frame; `spin` adds a tumble (the slow-motion fall)
+## Toddler: a child's proportions from the adult skeleton: the rig scaled down, the limbs shortened
+## (the sculpt already has the big head and round build), and the club kit swappable on the fly.
+
+const KIT_ART := "res://assets/kits/%s_crest.png"   # licensed club art drops in here (shown on the chest)
+
+var rig: HumanRig
+var variant := ""
+var yaw := 0.0
+var target = null           # Vector3 to walk to
+var speed := 1.3
+var action := ""
+var holder: Node3D = null
+var hold_off := Transform3D.IDENTITY
+var spin := Vector3.ZERO    # rad/s while airborne (thrown)
+var vel := Vector3.ZERO     # m/s while airborne
+var airborne := false
+var head_first := false     # while thrown: the head leads along the flight path
+var hang: Node3D = null     # held up by the collar: hangs `hang_drop` below this node, swinging
+var hang_drop := 0.85
+var _t := 0.0
+var child := false
+var _cur := 0.0
+var _crest: Sprite3D = null
+
+static func make(parent: Node, v: String, at: Vector3, face: float, is_child := false) -> StoryActor:
+	var a := StoryActor.new()
+	a.variant = v
+	a.child = is_child
+	a.name = "Actor_" + v
+	parent.add_child(a)
+	a.global_position = at
+	a.yaw = face
+	a.rotation.y = face
+	return a
+
+func _ready() -> void:
+	rig = HumanRig.new(variant, variant)
+	add_child(rig)
+	if child:
+		_make_child()
+
+## child proportions: 0.52 scale, legs at 72 % and arms at 82 % of the adult bone lengths; the body is
+## lowered by what the legs lost so the feet stay on the ground
+const CHILD_SCALE := 0.52
+const CHILD_LEG := 0.72
+const CHILD_ARM := 0.82
+func _make_child() -> void:
+	rig.scale = Vector3.ONE * CHILD_SCALE
+	rig.anim_lod = false
+	var sk := rig.skel
+	for b in ["shin.L", "shin.R", "foot.L", "foot.R"]:
+		var i := sk.find_bone(b)
+		sk.set_bone_pose_position(i, sk.get_bone_rest(i).origin * CHILD_LEG)
+	for b in ["forearm.L", "forearm.R", "hand.L", "hand.R"]:
+		var i := sk.find_bone(b)
+		sk.set_bone_pose_position(i, sk.get_bone_rest(i).origin * CHILD_ARM)
+	rig.position.y = -(0.44 + 0.42) * (1.0 - CHILD_LEG) * CHILD_SCALE
+	if rig.foot_lock:
+		rig.foot_lock.active = false
+	_crest_for(variant)
+
+## swap the toddler's kit (a second sculpt of the same child): mesh, and the crest art if it was dropped in
+func set_kit(v: String) -> void:
+	variant = v
+	rig.variant = v
+	rig.mesh_i.mesh = HumanRig.variant_mesh(v)
+	_crest_for(v)
+
+func _crest_for(v: String) -> void:
+	var club := v.trim_prefix("toddler_")
+	var path := KIT_ART % club
+	if _crest:
+		_crest.queue_free()
+		_crest = null
+	if not ResourceLoader.exists(path):
+		return
+	var att := BoneAttachment3D.new()
+	att.bone_name = "chest"
+	rig.skel.add_child(att)
+	_crest = Sprite3D.new()
+	_crest.texture = load(path)
+	_crest.pixel_size = 0.07 / maxf(1.0, float(_crest.texture.get_width()))
+	_crest.position = Vector3(0.055, 0.1, 0.125)
+	_crest.shaded = true
+	att.add_child(_crest)
+
+func walk_to(p: Vector3, spd := 1.3) -> void:
+	target = p
+	speed = spd
+
+func act(name: String) -> void:
+	action = name
+
+func carry(node: Node3D, off := Transform3D.IDENTITY) -> void:
+	hang = null
+	holder = node
+	hold_off = off
+	airborne = false
+
+func release() -> void:
+	holder = null
+
+## thrown: ballistic from where it is now, tumbling at `spin`
+func throw(v: Vector3, sp: Vector3) -> void:
+	holder = null
+	hang = null
+	airborne = true
+	vel = v
+	spin = sp
+
+func arrived() -> bool:
+	return target == null
+
+func _process(dt: float) -> void:
+	_t += dt
+	if hang != null and is_instance_valid(hang):
+		var sw := sin(_t * 5.5) * 0.18
+		global_position = hang.global_position - Vector3(0, hang_drop, 0) * cos(sw) + Vector3(cos(yaw), 0, -sin(yaw)) * sin(sw) * hang_drop
+		rotation = Vector3(0, yaw, sw)
+		rig.set_locomotion(0.0, 0.0, 1.0, dt)
+		rig.set_action(action, dt)
+		return
+	if holder != null:
+		if not is_instance_valid(holder):
+			holder = null
+		else:
+			global_transform = holder.global_transform.orthonormalized() * hold_off
+			yaw = rotation.y
+			rig.set_locomotion(0.0, 0.0, 0.0, dt)
+			rig.set_action(action, dt)
+			return
+	if airborne:
+		vel.y -= 9.8 * dt
+		global_position += vel * dt
+		if head_first and vel.length() > 0.5:
+			# head along the velocity, belly down, plus a slow comic roll
+			var up := vel.normalized()
+			var side := up.cross(Vector3.UP)
+			if side.length() < 0.01:
+				side = Vector3.RIGHT
+			side = side.normalized()
+			var fwd := side.cross(up).normalized()
+			basis = Basis(side, up, fwd).rotated(up, _t * spin.y)
+		else:
+			rotation += spin * dt
+		rig.set_locomotion(0.0, 0.0, 1.0, dt)
+		rig.set_action(action, dt)
+		return
+	var want := 0.0
+	var turn := 0.0
+	if target != null:
+		var to: Vector3 = target - global_position
+		to.y = 0.0
+		var d := to.length()
+		if d < 0.08:
+			target = null
+		else:
+			var want_yaw := atan2(to.x, to.z)
+			var dy := U.ang_diff(yaw, want_yaw)
+			yaw += clampf(dy, -dt * 7.0, dt * 7.0)
+			turn = dy
+			want = speed * clampf(d / 0.6, 0.25, 1.0)
+	_cur = move_toward(_cur, want, dt * 6.0)
+	if _cur > 0.0 and target != null:
+		var fwd := Vector3(sin(yaw), 0, cos(yaw))
+		global_position += fwd * _cur * dt
+		var g: float = Game.world.ground_height(global_position.x, global_position.z)
+		global_position.y = g
+	rotation = Vector3(0, yaw, 0)
+	rig.set_locomotion(_cur / (CHILD_SCALE if child else 1.0), turn, 0.0, dt)
+	rig.set_action(action if target == null else "", dt)

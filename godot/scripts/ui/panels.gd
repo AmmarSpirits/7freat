@@ -324,7 +324,13 @@ static func story_tab(h) -> Control:
 		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var rows: Array = [UIKit.lbl("Mission {n}", UIKit.SMALL, UIKit.SAND, true, {"n": n}), UIKit.hb([title, pill], 10),
 			UIKit.para(I18n.t(sm.desc), 15, UIKit.INK)]
-		if not ST.playable(id):
+		if not ST.playable(id) and Story.CINES.has(sm.cine):
+			# the cinematic is in, the gameplay after it isn't yet: it can be watched
+			rows.append(UIKit.para(I18n.t("Gameplay arrives in the next update. You can already watch the cinematic."), 14, UIKit.SAND))
+			var w0 := UIKit.btn("Watch the cinematic", func(): ST.replay(sm.cine), "sand", M.active != null)
+			w0.name = "StoryWatch_" + id
+			rows.append(UIKit.hb([w0], 10))
+		elif not ST.playable(id):
 			rows.append(UIKit.para(I18n.t("Being built — arrives in the next update."), 14, UIKit.SAND))
 		else:
 			var acts := UIKit.hb([], 10)

@@ -119,6 +119,47 @@ func _start_turn(c: Dictionary) -> void:
 	var k := TURN_E * 1.1 if e == -d else 0.5523 * r
 	c.turn = _make_turn(p0, Vector2(d), p3, Vector2(e), k, _turn_speed(c), {"ni": ji, "nk": jk, "dir": e, "t": TURN_E / W.P})
 
+## Clear a spot (the story places the truck in a live lane): any car within `r` m of `p` is moved to
+## a segment well away from it, and its stop/turn state is reset.
+func clear_around(p: Vector3, r := 9.0) -> int:
+	return clear_along(p, p, r)
+
+## The same along a route (a scripted drive from `a` to `b`): every car within `r` m of the segment
+## goes to a lane at least 40 m from any point of it.
+func clear_along(a: Vector3, b: Vector3, r := 9.0) -> int:
+	var a2 := Vector2(a.x, a.z)
+	var b2 := Vector2(b.x, b.z)
+	var moved := 0
+	for c in cars:
+		var n: Node3D = c.node
+		if _seg_dist(Vector2(n.position.x, n.position.z), a2, b2) > r:
+			continue
+		for attempt in 32:
+			var ni := randi_range(0, W.N)
+			var nk := randi_range(0, W.N)
+			var d: Vector2i = DIRS[randi() % 4]
+			if ni + d.x < 0 or ni + d.x > W.N or nk + d.y < 0 or nk + d.y > W.N:
+				continue
+			var t := randf_range(0.2, 0.7)
+			var q := _lane_pt(ni, nk, d, t)
+			if _seg_dist(q, a2, b2) < 40.0:
+				continue
+			place_car(c, ni, nk, d, t)
+			c.v = 0.0
+			c.wait = 0.0
+			c.queued = false
+			n.position = Vector3(q.x, 0.02, q.y)
+			moved += 1
+			break
+	return moved
+
+static func _seg_dist(p: Vector2, a: Vector2, b: Vector2) -> float:
+	var ab := b - a
+	var l2 := ab.length_squared()
+	if l2 < 0.0001:
+		return p.distance_to(a)
+	return p.distance_to(a + ab * clampf((p - a).dot(ab) / l2, 0.0, 1.0))
+
 ## obstacles: [{x, z, ahead, w, r}] (r optional: the obstacle's half-width, kept clear of while swinging round)
 func update(dt: float, obstacles: Array, _minute: float, night: float) -> void:
 	sig_t += dt

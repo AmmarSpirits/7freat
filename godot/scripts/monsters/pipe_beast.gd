@@ -44,6 +44,11 @@ var puddles: Array = []      # {"node", "p", "t", "tick"}
 var _pending_puddles: Array = []
 var awake_r := 18.0
 var damage_taken := 0.0
+## Story cinematics drive it as a puppet: no AI, no rewards; `pose` overrides the animation targets
+## (arm_l / arm_r / fore_l / fore_r / spr_l / spr_r / spine / neck / jaw / wheel_spd / needle / head_y /
+## hip_y / moving) while state is "cine"; shots still flinch it and a kill plays the full collapse.
+var puppet := false
+var pose := {}
 
 var P := {}                  # parts
 var M := {}                  # materials
@@ -460,6 +465,11 @@ func damage(dmg: float, dir: Vector3, weak := false) -> Dictionary:
 	_stag_acc += dmg
 	var at: Vector3 = P.head.global_position if weak else P.chest.global_position
 	Game.fx.burst("water", at, 6)
+	if puppet:
+		if hp <= 0.0:
+			_die(dir)
+			return {"killed": true, "dmg": dmg, "sound": "imp_metal", "fx": "spark"}
+		return {"killed": false, "dmg": dmg, "sound": "imp_metal", "fx": "spark"}
 	if state == "hidden" or state == "submerge":
 		pass
 	elif hp <= 0.0:
@@ -497,6 +507,8 @@ func _die(dir: Vector3) -> void:
 	for p in puddles:      # the leaks stop with it
 		p.t = minf(p.t, 1.0)
 	_pending_puddles.clear()
+	if puppet:
+		return
 	if Game.missions:
 		Game.missions.event("kill", {"c": {"type": "pipe", "boss": false}})
 	Game.S.money = int(Game.S.money) + REWARD_MONEY
@@ -510,6 +522,9 @@ func _die(dir: Vector3) -> void:
 # ------------------------------------------------------------------ AI
 func update(dt: float) -> void:
 	if gone:
+		return
+	if puppet:
+		_puppet_update(dt)
 		return
 	st_t += dt
 	ph += dt
@@ -614,6 +629,26 @@ func update(dt: float) -> void:
 			if _step_t < 0:
 				_step_t = 0.42
 				Sfx.play("pipe_step", global_position, 0.55, randf_range(0.9, 1.1))
+
+func _puppet_update(dt: float) -> void:
+	st_t += dt
+	ph += dt
+	_flinch = maxf(0.0, _flinch - dt * 3.0)
+	if state == "die":
+		if st_t > 3.0:
+			global_position.y -= dt * 0.6
+			if randf() < dt * 6:
+				Game.fx.burst("water", global_position + Vector3(0, 0.3, 0), 3)
+		if st_t > 6.0:
+			gone = true
+			visible = false
+	rotation.y = yaw
+	_animate(dt, float(pose.get("moving", 0.0)))
+	if visible and not dead and float(pose.get("moving", 0.0)) > 0.0:
+		_step_t -= dt
+		if _step_t < 0:
+			_step_t = 0.42
+			Sfx.play("pipe_step", global_position, 0.55, randf_range(0.9, 1.1))
 
 func danger(me: Vector3) -> float:
 	if not alive_visible():
@@ -889,6 +924,21 @@ func _animate(dt: float, moving: float) -> void:
 			jaw = 0.8
 			needle = -2.3
 			wheel_spd = 0.3 * (1.0 - w)
+	if state == "cine":
+		arm_l = pose.get("arm_l", arm_l)
+		arm_r = pose.get("arm_r", arm_r)
+		fore_l = pose.get("fore_l", fore_l)
+		fore_r = pose.get("fore_r", fore_r)
+		spr_l = pose.get("spr_l", spr_l)
+		spr_r = pose.get("spr_r", spr_r)
+		spine = pose.get("spine", spine)
+		neck = pose.get("neck", neck)
+		jaw = pose.get("jaw", jaw)
+		wheel_spd = pose.get("wheel_spd", wheel_spd)
+		needle = pose.get("needle", needle)
+		hip_y = pose.get("hip_y", hip_y)
+		_L(P.head, "y", float(pose.get("head_y", 0.0)), k)
+		k = minf(1.0, dt * float(pose.get("rate", 9.0)))
 	_L(P.aL.sh, "x", arm_l, k)
 	_L(P.aR.sh, "x", arm_r, k * (2.2 if state == "attack" else 1.0))
 	_L(P.aL.sh, "z", spr_l, k)

@@ -27,7 +27,7 @@ const BONES := [
 ]
 
 const ACTIONS := ["dig", "swing", "jack", "measure", "place", "push", "rake", "twist", "hands", "weld", "climb", "talk", "drive",
-	"sit_type", "sit_idle", "phone", "wave"]
+	"sit_type", "sit_idle", "phone", "wave", "cry", "plead", "flail", "catch", "ride", "cling", "standoff"]
 const ONESHOTS := ["enter_vehicle", "exit_vehicle", "interact", "hurt", "land"]
 
 var outfit := "engineer"
@@ -160,6 +160,62 @@ func hold(tool_id: String) -> void:
 ## Pose = {bone: Vector3(pitch, yaw, roll)} in radians. Arms: pitch < 0 raises forward, roll > 0 spreads
 ## outward (mirrored automatically for the right side). Legs: pitch < 0 lifts the thigh forward,
 ## shin pitch > 0 bends the knee. "hipsY"/"hipsZ" move the pelvis (crouch, bob).
+## Story Mode clips: the mother sobbing and pleading, the toddler flailing (held up by the monster),
+## riding on the engineer's shoulders and clinging, the engineer's catch and his standoff stance.
+func _story_clips(A: Dictionary) -> void:
+	var sob := {"upperarm.L": Vector3(-0.72, 0.15, -0.12), "forearm.L": Vector3(-2.25, 0, 0), "hand.L": Vector3(0.3, 0, 0),
+		"upperarm.R": Vector3(-0.72, 0.15, -0.12), "forearm.R": Vector3(-2.25, 0, 0), "hand.R": Vector3(0.3, 0, 0),
+		"spine": Vector3(0.18, 0, 0), "chest": Vector3(0.14, 0, 0), "head": Vector3(0.42, 0, 0), "hipsY": -0.02}
+	A.cry = _clip([
+		[0.0, sob],
+		[0.22, _with(sob, {"chest": Vector3(0.22, 0, 0), "head": Vector3(0.5, 0.05, 0), "hipsY": -0.035})],
+		[0.42, _with(sob, {"chest": Vector3(0.1, 0, 0), "head": Vector3(0.38, -0.04, 0)})],
+		[0.64, _with(sob, {"chest": Vector3(0.24, 0, 0), "head": Vector3(0.52, 0, 0), "hipsY": -0.035})],
+		[1.1, _with(sob, {"chest": Vector3(0.05, 0, 0), "head": Vector3(0.3, 0.08, 0), "spine": Vector3(0.12, 0, 0)})],
+		[1.6, sob],
+	], 1.6)
+	var reach := {"upperarm.L": Vector3(-1.85, 0, 0.28), "forearm.L": Vector3(-0.25, 0, 0), "upperarm.R": Vector3(-1.75, 0, 0.3), "forearm.R": Vector3(-0.35, 0, 0),
+		"spine": Vector3(-0.06, 0, 0), "chest": Vector3(-0.1, 0, 0), "head": Vector3(-0.3, 0, 0), "thigh.L": Vector3(-0.25, 0, 0), "shin.L": Vector3(0.2, 0, 0)}
+	A.plead = _clip([
+		[0.0, reach],
+		[0.45, _with(reach, {"upperarm.L": Vector3(-2.05, 0, 0.22), "upperarm.R": Vector3(-1.6, 0, 0.36), "forearm.R": Vector3(-0.6, 0, 0), "head": Vector3(-0.36, 0.08, 0)})],
+		[0.9, _with(reach, {"upperarm.L": Vector3(-1.7, 0, 0.32), "upperarm.R": Vector3(-2.0, 0, 0.24), "head": Vector3(-0.26, -0.06, 0)})],
+		[1.4, reach],
+	], 1.4)
+	var dangle := {"upperarm.L": Vector3(-0.5, 0, 1.25), "forearm.L": Vector3(-0.9, 0, 0), "upperarm.R": Vector3(-0.2, 0, 1.0), "forearm.R": Vector3(-0.4, 0, 0),
+		"thigh.L": Vector3(-0.7, 0, 0.1), "shin.L": Vector3(0.9, 0, 0), "thigh.R": Vector3(0.15, 0, 0.05), "shin.R": Vector3(0.3, 0, 0), "head": Vector3(-0.2, 0, 0)}
+	A.flail = _clip([
+		[0.0, dangle],
+		[0.2, _mirror(dangle)],
+		[0.4, dangle],
+	], 0.4)
+	var cradle := {"upperarm.L": Vector3(-0.85, 0, -0.12), "forearm.L": Vector3(-1.05, 0.5, 0), "upperarm.R": Vector3(-0.95, 0, -0.1), "forearm.R": Vector3(-0.95, 0.5, 0),
+		"spine": Vector3(0.12, 0, 0), "chest": Vector3(0.05, 0, 0), "head": Vector3(0.35, 0, 0),
+		"thigh.L": Vector3(-0.35, 0, 0.12), "shin.L": Vector3(0.55, 0, 0), "foot.L": Vector3(-0.2, 0, 0), "thigh.R": Vector3(-0.25, 0, 0.12), "shin.R": Vector3(0.5, 0, 0), "foot.R": Vector3(-0.25, 0, 0), "hipsY": -0.1}
+	A.catch = _clip([[0.0, cradle], [1.0, _with(cradle, {"chest": Vector3(0.08, 0.04, 0), "head": Vector3(0.38, 0.06, 0)})], [2.0, cradle]], 2.0)
+	var straddle := {"thigh.L": Vector3(-1.35, 0, 0.62), "shin.L": Vector3(1.55, 0, 0), "foot.L": Vector3(-0.2, 0, 0), "thigh.R": Vector3(-1.35, 0, 0.62), "shin.R": Vector3(1.55, 0, 0), "foot.R": Vector3(-0.2, 0, 0),
+		"upperarm.L": Vector3(-1.6, 0, 0.45), "forearm.L": Vector3(-1.1, 0, 0), "upperarm.R": Vector3(-1.6, 0, 0.45), "forearm.R": Vector3(-1.1, 0, 0),
+		"spine": Vector3(0.1, 0, 0), "head": Vector3(0.1, 0, 0), "hipsY": -0.44}
+	A.ride = _clip([
+		[0.0, straddle],
+		[0.35, _with(straddle, {"shin.L": Vector3(1.2, 0, 0), "head": Vector3(-0.05, 0.12, 0), "upperarm.R": Vector3(-1.8, 0, 0.6)})],
+		[0.7, _with(straddle, {"shin.R": Vector3(1.2, 0, 0), "head": Vector3(-0.05, -0.12, 0), "upperarm.L": Vector3(-1.8, 0, 0.6)})],
+		[1.05, straddle],
+	], 1.05)
+	var hug := {"thigh.L": Vector3(-1.5, 0, 0.5), "shin.L": Vector3(1.3, 0, 0), "thigh.R": Vector3(-1.5, 0, 0.5), "shin.R": Vector3(1.3, 0, 0),
+		"upperarm.L": Vector3(-1.35, 0, 0.1), "forearm.L": Vector3(-0.8, 0.3, 0), "upperarm.R": Vector3(-1.35, 0, 0.1), "forearm.R": Vector3(-0.8, 0.3, 0),
+		"head": Vector3(0.15, 0.4, 0.1), "hipsY": -0.4}
+	A.cling = _clip([[0.0, hug], [1.2, _with(hug, {"head": Vector3(0.2, 0.45, 0.12), "chest": Vector3(0.04, 0, 0)})], [2.4, hug]], 2.4)
+	var stance := {"thigh.L": Vector3(-0.12, 0, 0.2), "shin.L": Vector3(0.25, 0, 0), "foot.L": Vector3(-0.1, 0, -0.1), "thigh.R": Vector3(-0.08, 0, 0.2), "shin.R": Vector3(0.22, 0, 0), "foot.R": Vector3(-0.1, 0, -0.1),
+		"upperarm.R": Vector3(0.12, 0, 0.36), "forearm.R": Vector3(-0.42, 0, 0), "hand.R": Vector3(0.2, 0, 0.1), "upperarm.L": Vector3(0.05, 0, 0.22), "forearm.L": Vector3(-0.3, 0, 0),
+		"spine": Vector3(0.06, 0, 0), "chest": Vector3(-0.02, 0, 0), "head": Vector3(0.1, 0, 0), "hipsY": -0.07}
+	A.standoff = _clip([
+		[0.0, stance],
+		[1.3, _with(stance, {"hand.R": Vector3(0.35, 0, 0.2), "forearm.R": Vector3(-0.5, 0, 0)})],
+		[1.45, _with(stance, {"hand.R": Vector3(0.1, 0, -0.05)})],
+		[2.6, stance],
+	], 2.6)
+
 func _q(bone: String, e: Vector3) -> Quaternion:
 	var roll := e.z
 	var yaw := e.y
@@ -400,6 +456,7 @@ func _build_animations() -> void:
 		[0.3, {"upperarm.R": Vector3(-0.2, 0, 1.3), "forearm.R": Vector3(-1.1, 0, -0.3), "head": Vector3(0, 0.1, 0)}],
 		[0.6, {"upperarm.R": Vector3(-0.2, 0, 1.25), "forearm.R": Vector3(-1.4, 0, 0.3), "head": Vector3(0, 0.1, 0)}],
 	], 0.6)
+	_story_clips(A)
 	# hands at a quarter to three on the rim (measured by the story autotest against the cab's wheel)
 	A.drive = _clip([[0.0, {"thigh.L": Vector3(-1.5, 0, 0.1), "shin.L": Vector3(1.5, 0, 0), "thigh.R": Vector3(-1.5, 0, -0.1), "shin.R": Vector3(1.5, 0, 0), "upperarm.L": Vector3(-1.32, 0, -0.11), "upperarm.R": Vector3(-1.32, 0, -0.11), "forearm.L": Vector3(-0.1, 0, 0), "forearm.R": Vector3(-0.1, 0, 0), "hipsY": -0.45}], [1.0, {"thigh.L": Vector3(-1.5, 0, 0.1), "shin.L": Vector3(1.5, 0, 0), "thigh.R": Vector3(-1.5, 0, -0.1), "shin.R": Vector3(1.5, 0, 0), "upperarm.L": Vector3(-1.32, 0, -0.11), "upperarm.R": Vector3(-1.32, 0, -0.11), "forearm.L": Vector3(-0.1, 0, 0), "forearm.R": Vector3(-0.1, 0, 0), "hipsY": -0.45}]], 1.0)
 	# one-shots

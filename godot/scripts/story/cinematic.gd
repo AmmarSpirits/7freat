@@ -28,6 +28,7 @@ var _bars: Array[ColorRect] = []
 var _box := 0.0             # letterbox 0..1
 var _box_to := 1.0
 var _fade: ColorRect
+var _flash: ColorRect
 var _fade_to := 0.0
 var _fade_rate := 2.0
 var _title: Label
@@ -63,6 +64,11 @@ func _ready() -> void:
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_fade)
+	_flash = ColorRect.new()
+	_flash.color = Color(1, 1, 1, 0)
+	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_flash)
 	var tb := VBoxContainer.new()
 	tb.set_anchors_preset(Control.PRESET_CENTER)
 	tb.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -219,6 +225,10 @@ func fade(to_black: bool, rate := 2.0) -> void:
 	_fade_to = 1.0 if to_black else 0.0
 	_fade_rate = rate
 
+## an impact frame: the screen flashes white and fades back over ~0.3 s (real time)
+func flash(a := 0.85) -> void:
+	_flash.color.a = a
+
 ## start from black (no fade-in frame of whatever was on screen before)
 func black() -> void:
 	_fade.color.a = 1.0
@@ -257,6 +267,7 @@ func _process(dt: float) -> void:
 		elapsed += dt
 	_box = move_toward(_box, _box_to, rdt * 1.6)
 	_fade.color.a = move_toward(_fade.color.a, _fade_to, rdt * _fade_rate)
+	_flash.color.a = move_toward(_flash.color.a, 0.0, rdt * 3.0)
 	_title_a = move_toward(_title_a, _title_to, rdt * 1.2)
 	_title.get_parent().modulate.a = _title_a
 	_sub_t -= rdt

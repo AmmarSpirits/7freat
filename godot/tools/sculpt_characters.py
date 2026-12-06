@@ -944,6 +944,65 @@ class Character:
         if self.p["lanyard"]:
             self.g_lanyard(strap=pal.get("strap", "#1a5fa8"))
 
+    def outfit_kit(self):
+        """a child's football kit: short-sleeved shirt worn loose over shorts, collar and cuff trim,
+        side stripes, shorts with a side stripe, long socks, trainers. Club colours come from the palette
+        (recreated from the published kit colours; no crests or sponsor marks; official art can be
+        dropped in at run time, see scripts/story/kit.gd)."""
+        pal = self.p["palette"]
+        body, trim = hexc(pal.get("shirt", "#0b7a3e")), hexc(pal.get("trim", "#ffffff"))
+        accent = hexc(pal.get("accent", pal.get("trim", "#ffffff")))
+        # the shirt is worn over the shorts: thicker than their waistband so it always covers it
+        self.g_shirt(pal.get("shirt", "#0b7a3e"), t=0.013, sleeve_end=0.2, tuck=0.86, collar=True, rough=0.55)
+        name, f, _, w = self.layers[-1]
+
+        def shirt_paint(P):
+            x, y, z = P[:, 0], P[:, 1], P[:, 2]
+            c = np.tile(body, (len(P), 1))
+            collar = y > 1.495
+            c[collar] = trim
+            for side in ("L", "R"):
+                at = self.arm_t(P, side)
+                near = np.linalg.norm(P - J("upperarm." + side), axis=1) < 0.3
+                c[near & (at > 0.165) & (at < 0.205)] = trim            # sleeve cuffs
+            stripes = (np.abs(np.abs(x) - 0.158) < 0.011) & (y < 1.42) & (y > 0.88) & (np.abs(z) < 0.08)
+            c[stripes] = accent                                         # side panels
+            hem = (y < 0.885) & (y > 0.862)
+            c[hem] = accent
+            return c, 0.55, 0
+        self.layers[-1] = (name, f, shirt_paint, w)
+        self.g_trousers(pal.get("shorts", "#ffffff"), t=0.008, top=0.92, end=0.27, pockets=False)
+        name, f, _, w = self.layers[-1]
+        sh_c = hexc(pal.get("shorts", "#ffffff"))
+        sh_s = hexc(pal.get("shorts_stripe", pal.get("shirt", "#0b7a3e")))
+
+        def shorts_paint(P):
+            c = np.tile(sh_c, (len(P), 1))
+            c[(np.abs(np.abs(P[:, 0]) - 0.17) < 0.012) & (P[:, 1] < 0.9)] = sh_s
+            return c, 0.6, 0
+        self.layers[-1] = (name, f, shorts_paint, w)
+        sock_c = hexc(pal.get("socks", pal.get("shirt", "#0b7a3e")))
+        sock_t = hexc(pal.get("sock_top", pal.get("trim", "#ffffff")))
+
+        def socks(P):
+            outs = []
+            for side in ("L", "R"):
+                lt = self.leg_t(P, side)
+                l = (self.g_legL(P) if side == "L" else self.g_legR(P)) - 0.004
+                outs.append(smax(l, np.maximum(0.6 - lt, lt - 0.9), 0.003))
+            return np.minimum(*outs)
+
+        def sock_paint(P):
+            c = np.tile(sock_c, (len(P), 1))
+            for side in ("L", "R"):
+                lt = self.leg_t(P, side)
+                near = np.linalg.norm(P - J("shin." + side), axis=1) < 0.5
+                c[near & (lt < 0.64)] = sock_t
+            return c, 0.8, 0
+        self.add("socks", socks, sock_paint)
+        self.g_shoes(col=pal.get("shoes", "#f4f4f2"), sole="#d8d8d4")
+        self.g_hair(self.p["hair"], self.p["hair_col"])
+
     # ---------------------------------------------------------------- skin layer + full SDF
     def finalize(self):
         p = self.p
@@ -1438,6 +1497,17 @@ CAST = {
     "citizen_young": dict(outfit="thobe", skin="#c08a5f", beard="goatee", build=-0.5, seed=10.0, palette={"robe": "#f1f1ec", "headcloth": "ghutra"}),
     "citizen_casual": dict(outfit="thobe", skin="#8a5636", hair="curly", beard="stubble", build=0.0, seed=11.0,
                            palette={"robe": "#b9a688", "headcloth": "none", "placket": "#a8977b"}),
+    # Story Mode: the toddler in his club's kit (Al Ahli green and white), and the same child in the
+    # rival club's kit (Al Nassr yellow and blue) for the swap on the catch. Big head and soft, round build;
+    # the game scales the rig down and shortens the limbs (scripts/story/toddler.gd).
+    "toddler_ahli": dict(outfit="kit", skin="#c99068", hair="curly", hair_col="#1c1410", beard="none", head=1.42, jaw=0.82, nose=0.7,
+                         build=0.9, belly=0.9, tris=30000, seed=13.0, lip_col="#b8645c",
+                         palette={"shirt": "#0a7a3c", "trim": "#ffffff", "accent": "#ffffff", "shorts": "#ffffff", "shorts_stripe": "#0a7a3c",
+                                  "socks": "#0a7a3c", "sock_top": "#ffffff"}),
+    "toddler_nassr": dict(outfit="kit", skin="#c99068", hair="curly", hair_col="#1c1410", beard="none", head=1.42, jaw=0.82, nose=0.7,
+                          build=0.9, belly=0.9, tris=30000, seed=13.0, lip_col="#b8645c",
+                          palette={"shirt": "#f6c90e", "trim": "#1c3f94", "accent": "#1c3f94", "shorts": "#1c3f94", "shorts_stripe": "#f6c90e",
+                                   "socks": "#f6c90e", "sock_top": "#1c3f94"}),
     "citizen_woman": dict(outfit="abaya", female=True, skin="#b98564", beard="none", hair="none", seed=12.0, lip_col="#9a5650",
                           palette={"robe": "#121214", "hijab": "#121214"}),
 }

@@ -637,6 +637,7 @@ func test_story() -> void:
 	var n := 0
 	var lane_err := 0.0
 	var lane_n := 0
+	var lane_where := ""
 	var titled := false
 	var t_cine := 0.0
 	while Game.cinematic != null and t_cine < 200.0:
@@ -657,15 +658,21 @@ func test_story() -> void:
 			var b: Vector3 = T.auto.b
 			var ld := Vector3(b.x - a.x, 0, b.z - a.z).normalized()
 			var rel := Vector3(T.global_position.x - a.x, 0, T.global_position.z - a.z)
-			lane_err = maxf(lane_err, absf(rel.dot(Vector3(ld.z, 0, -ld.x))))
+			var e := absf(rel.dot(Vector3(ld.z, 0, -ld.x)))
+			if e > lane_err:
+				lane_err = e
+				var near := 999.0
+				for tc in main.world.traffic.cars:
+					near = minf(near, tc.node.position.distance_to(T.global_position))
+				lane_where = "at %s, %.1f m/s, yaw %.2f, nearest car %.1f m" % [T.global_position, T.v, T.yaw, near]
 	check("Story: the intro plays through to the end", Game.cinematic == null and t_cine < 200.0, "%d shots, %.0f s" % [n, t_cine])
-	check("Story: the autopilot keeps the truck in its lane", lane_err < 0.6 and lane_n > 600, "worst %.2f m off the lane centre over %d frames" % [lane_err, lane_n])
+	check("Story: the autopilot keeps the truck in its lane", lane_err < 0.6 and lane_n > 600, "worst %.2f m off the lane centre over %d frames %s" % [lane_err, lane_n, lane_where])
 	check("Story: the title card shows", titled)
 	await frames(2)
 	var mm = M.active
 	var stop := Vector3(ST.lane_x(3), 0, ST.M1_STOP_Z)
 	var handover: bool = mm != null and mm.r.get("story", "") == "m1" and mm.site.id == "S1" and not P.in_vehicle and main.hud.visible \
-		and T.global_position.distance_to(Vector3(stop.x, T.global_position.y, stop.z)) < 1.5 and float(Game.S.clock) > 21 * 60 \
+		and T.global_position.distance_to(Vector3(stop.x, T.global_position.y, stop.z)) < 1.5 and T.global_position.y < 0.25 and float(Game.S.clock) > 21 * 60 \
 		and main.world.site_by_id("S3").lid.visible and "intro" in ST.state().seen and P.controls
 	log_("  handover: active %s story %s site %s in_vehicle %s hud %s lid %s seen %s controls %s" % [mm != null, mm.r.get("story", "") if mm else "-", mm.site.id if mm else "-", P.in_vehicle, main.hud.visible, main.world.site_by_id("S3").lid.visible, ST.state().seen, P.controls])
 	check("Story: the intro hands over to the night work order (S1, truck parked, engineer out, night, HUD back)", handover,
@@ -703,7 +710,8 @@ func test_story() -> void:
 		await frames(1)
 		k += 1
 	mm = M.active
-	check("Story: ENTER skips the cinematic straight into the same mission state", Game.cinematic == null and mm != null and mm.r.get("story", "") == "m1"
+	await frames(20)
+	check("Story: ENTER skips the cinematic straight into the same mission state", Game.cinematic == null and mm != null and mm.r.get("story", "") == "m1" and mm.site.id == "S1" and T.global_position.y < 0.25
 		and not P.in_vehicle and T.global_position.distance_to(Vector3(stop.x, T.global_position.y, stop.z)) < 1.5 and P.cine_action == "" and P.controls,
 		"%d ms after ENTER" % (Time.get_ticks_msec() - t_skip))
 	await wait(0.6)
@@ -722,7 +730,7 @@ func test_story() -> void:
 	while Game.cinematic != null and k < 300:
 		await frames(1)
 		k += 1
-	await frames(3)
+	await frames(30)
 	check("Story: after watching, the truck and the engineer are back where they were", T.global_position.distance_to(tp0) < 0.5 and P.global_position.distance_to(pp0) < 0.6 and M.active == null,
 		"truck %.2f m (%s → %s), engineer %.2f m" % [T.global_position.distance_to(tp0), str(tp0), str(T.global_position), P.global_position.distance_to(pp0)])
 	# progress survives a save and reload (test runs never write the save file: round-trip the state
@@ -731,6 +739,119 @@ func test_story() -> void:
 	Game.S.story = {"done": [], "seen": []}
 	var ok_load: bool = Game.apply_save(JSON.parse_string(saved))
 	check("Story: progress survives save and load", ok_load and ST.status("m1") == "done" and ST.status("m2") == "open" and ST.seen("intro"))
+	await test_cine_emergency()
+
+## Cinematic Two (watched from the Story tab): every shot screenshotted; the emergency screen; the toddler
+## caught, with the shirt swapping on exactly that frame; the monster killed by the rifle; the van past;
+## the world back as it was afterwards (also when ENTER skips it half way)
+func test_cine_emergency() -> void:
+	log_("--- story: cinematic two")
+	var ST = main.story
+	if M.active:
+		M.abandon()
+	main.hud.tab = "story"
+	main.hud.open("dispatch")
+	await frames(4)
+	var wb = main.hud.find_child("StoryWatch_m2", true, false)
+	check("Story: Mission 2's cinematic can be watched from the Story tab", wb != null and not wb.disabled)
+	await shot("story_tab_m2")
+	var tp0 := T.global_position
+	var pp0 := P.global_position
+	var shots0: int = Game.weapon.shots_fired
+	var hits0: int = Game.weapon.hits
+	if wb:
+		wb.pressed.emit()
+	await frames(3)
+	var c = Game.cinematic
+	check("Story: Cinematic Two starts", c != null)
+	if c == null:
+		return
+	var last = null
+	var n := 0
+	var t := 0.0
+	var screen_ok := false
+	var kid = null
+	var beast = null
+	var van = null
+	var beast_seen := false
+	var beast_dead := false
+	var van_seen := false
+	var was_air := false
+	var swap_ok := false
+	var swap_info := "never caught"
+	var max_ts := 1.0
+	var min_ts := 1.0
+	while Game.cinematic != null and t < 260.0:
+		if c.shot != last and not c.shot.is_empty():
+			last = c.shot
+			n += 1
+			if n == 1:
+				await wait(1.6)      # the opening fades in from black
+			await frames(int(clampf(10.0 * Engine.time_scale, 2, 10)))
+			await shot("cine2_%02d" % n)
+		if not screen_ok:
+			var sc = main.world.find_child("EmergencyScreen", true, false)
+			if sc and sc.visible:
+				var txt := ""
+				for l in sc.get_children():
+					if l is Label3D:
+						txt += l.text
+				screen_ok = "طفل في خطر داخل موقع حفريات" in txt
+		if kid == null:
+			kid = main.world.find_child("Actor_toddler_ahli", true, false)
+		if beast == null:
+			beast = main.world.find_child("PipeBeast", true, false)
+		if beast != null and is_instance_valid(beast):
+			beast_seen = true
+			beast_dead = beast_dead or beast.dead
+		if van == null:
+			van = main.world.find_child("ShawayaVan", true, false)
+			van_seen = van_seen or van != null
+		if kid and is_instance_valid(kid):
+			if was_air and not kid.airborne:
+				# the frame he lands: the shirt must have changed on exactly this frame
+				swap_ok = kid.variant == "toddler_nassr" and kid.holder != null
+				swap_info = "kit %s, held by %s" % [kid.variant, kid.holder.name if kid.holder else "-"]
+				await shot("cine2_impact")
+			elif kid.airborne and kid.variant != "toddler_ahli":
+				swap_info = "swapped before the catch"
+			was_air = kid.airborne
+		min_ts = minf(min_ts, Engine.time_scale)
+		await frames(1)
+		t += get_process_delta_time()
+	check("Story: Cinematic Two plays through to the end", Game.cinematic == null and t < 260.0, "%d shots, %.0f s" % [n, t])
+	check("Story: the office monitor shows the emergency report in Arabic", screen_ok)
+	check("Story: the throw is in slow motion", min_ts < 0.3, "time scale down to %.2f" % min_ts)
+	check("Story: the toddler is caught and the shirt swaps to Al Nassr on the impact frame", swap_ok, swap_info)
+	check("Story: the engineer kills the monster with the AK-47", beast_seen and beast_dead and Game.weapon.shots_fired > shots0 and Game.weapon.hits > hits0,
+		"%d shots, %d hits" % [Game.weapon.shots_fired - shots0, Game.weapon.hits - hits0])
+	check("Story: the Shawayat Al Khaleej van drives past", van_seen)
+	await frames(5)
+	var s2 = main.world.site_by_id("S2")
+	check("Story: after Cinematic Two the world is back (truck, engineer, site, no actors, normal time, rifle)",
+		T.global_position.distance_to(tp0) < 0.5 and P.global_position.distance_to(pp0) < 0.6 and not s2.open
+		and main.world.find_child("Actor_*", true, false) == null and main.world.find_child("PipeBeast", true, false) == null
+		and Engine.time_scale == 1.0 and Game.weapon.cine_aim == null and not Game.weapon.cine_trigger and P.tool != "ak47",
+		"truck %.2f m (%s → %s), engineer %.2f m, S2 open %s, time %.2f" % [T.global_position.distance_to(tp0), tp0, T.global_position, P.global_position.distance_to(pp0), s2.open, Engine.time_scale])
+	# ENTER half way through (during the standoff): same clean world
+	ST.replay("emergency")
+	await wait(42.0)
+	var ev := InputEventKey.new()
+	ev.keycode = KEY_ENTER
+	ev.pressed = true
+	Input.parse_input_event(ev)
+	await frames(2)
+	var ev2 := ev.duplicate()
+	ev2.pressed = false
+	Input.parse_input_event(ev2)
+	var k := 0
+	while Game.cinematic != null and k < 300:
+		await frames(1)
+		k += 1
+	await frames(5)
+	check("Story: skipping Cinematic Two also restores the world", Game.cinematic == null and not s2.open and main.world.find_child("PipeBeast", true, false) == null
+		and Engine.time_scale == 1.0 and T.global_position.distance_to(tp0) < 0.5 and P.global_position.distance_to(pp0) < 0.6,
+		"cine %s, S2 open %s, time %.2f, truck %.2f m, engineer %.2f m" % [Game.cinematic != null, s2.open, Engine.time_scale, T.global_position.distance_to(tp0), P.global_position.distance_to(pp0)])
 
 ## Data-driven visual audit of everything built (see visual_audit.gd): no holes in extruded bodies,
 ## no inside-out parts, no solid part with a see-through material, no surface without a material,

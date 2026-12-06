@@ -39,6 +39,11 @@ var last_shot := {}           # for tests: {"from", "dir", "end", "hit"}
 var hit_marker := 0.0         # HUD: time left on the hit marker
 var hit_kind := ""            # "", "weak", "kill"
 var aiming := false
+## Story cinematics fire the rifle: hold the trigger (cine_trigger) at a point (cine_aim); cine_targets
+## are extra things the bullets can hit (the puppet pipe monster, which isn't one of the creatures).
+var cine_trigger := false
+var cine_aim = null
+var cine_targets: Array = []
 
 var flash: MeshInstance3D
 var flash_light: OmniLight3D
@@ -237,7 +242,9 @@ func update(dt: float) -> void:
 			Game.hud.toast("Fire mode: semi-automatic" if S().mode == "semi" else "Fire mode: automatic", "info", 1.5)
 	if can_input and Input.is_action_just_pressed("reload"):
 		start_reload()
-	var trig := can_input and Input.is_action_pressed("use_tool") and not running
+	var trig := (can_input and Input.is_action_pressed("use_tool") and not running) or (cine_trigger and equipped)
+	if cine_trigger and equipped:
+		aiming = true
 	var pressed := trig and not _trig_was
 	_trig_was = trig
 	# reload progress (sounds and the ammo transfer happen at the matching moments of the animation)
@@ -317,6 +324,10 @@ func _process(_dt: float) -> void:
 	# keep the crosshair direction exact but ease its depth: when the crosshair slides off a lamp post onto
 	# the far street the hit distance jumps, and because the rifle aims from the shoulder (not the camera)
 	# that parallax jump would yank the torso. Bullets still go to the exact point (fire() raycasts).
+	if cine_aim != null:      # a cinematic aims the rifle at a world point, whatever the camera does
+		ik.aim_world = cine_aim
+		ik.has_aim = true
+		return
 	var cam: Camera3D = Game.cam.cam if Game.cam else null
 	var hit := crosshair_point()
 	if cam:
@@ -333,6 +344,8 @@ func _process(_dt: float) -> void:
 var _last_aim = null
 
 func crosshair_point() -> Vector3:
+	if cine_aim != null:
+		return cine_aim
 	var cam: Camera3D = Game.cam.cam if Game.cam else null
 	if cam == null:
 		return Game.player.global_position + Vector3(0, 1.4, 10)
@@ -360,7 +373,7 @@ func _crosshair_ray(cam: Camera3D) -> Vector3:
 
 func _enemy_ray(o: Vector3, d: Vector3, max_t: float) -> Dictionary:
 	var best := {}
-	for src in [Game.creatures, Game.boss]:
+	for src in [Game.creatures, Game.boss] + cine_targets:
 		if src == null or not is_instance_valid(src):
 			continue
 		var h: Dictionary = src.ray_hit(o, d, max_t)
@@ -414,7 +427,7 @@ func fire() -> void:
 		Sfx.play(String(res.get("sound", "imp_metal")), end, 0.7)
 		Sfx.play("hit_kill" if res.get("killed", false) else "hit_tick", null, 0.45 if res.get("killed", false) else 0.3)
 		Game.fx.burst(String(res.get("fx", "spark")), end, 8)
-		if res.get("dmg", 0.0) > 0.0:
+		if res.get("dmg", 0.0) > 0.0 and Game.cinematic == null:     # no floating numbers in a cinematic
 			_number(end + Vector3(0, 0.2, 0), int(round(res.dmg)), weak)
 		last_shot = {"from": muzzle, "dir": dir, "end": end, "hit": "enemy", "zone": e.get("zone", "body")}
 	elif hit:

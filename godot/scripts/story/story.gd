@@ -21,6 +21,7 @@ const MISSIONS := [
 ]
 const CINES := {
 	"intro": {"title": "Night Shift", "script": "res://scripts/story/cine_intro.gd"},
+	"emergency": {"title": "An Unusual Report", "script": "res://scripts/story/cine_emergency.gd"},
 }
 
 ## Arabic for the story's own text (merged into the language table at start-up)
@@ -48,6 +49,18 @@ const AR := {
 	"Next in the story: Mission 2, An Unusual Report (Tab → Story).": "التالي في القصة: المهمة 2، بلاغ غير عادي (Tab ← القصة).",
 	"Story mission": "مهمة القصة",
 	"Your story so far": "قصتك حتى الآن",
+	"Gameplay arrives in the next update. You can already watch the cinematic.": "اللعب يصل في التحديث القادم. يمكنك مشاهدة المشهد السينمائي الآن.",
+	"Emergency report: a child in danger inside an excavation site.": "بلاغ طارئ: طفل في خطر داخل موقع حفريات.",
+	"Mother": "الأم",
+	"Engineer": "المهندس",
+	"My son! That thing took my son!": "ولدي! الشيء هذا أخذ ولدي!",
+	"Please… save him!": "تكفى… أنقذه!",
+	"Easy… easy…": "بشويش… بشويش…",
+	"…Nassrawi now?": "…صرت نصراوي؟",
+	"He's safe. Stay here.": "هو بأمان. خلّك هنا.",
+	"Hey! Shawayat Al Khaleej! Wait!": "يا شواية الخليج! انتظر!",
+	"EMERGENCY": "طارئ",
+	"Al Rimal Municipality · Operations": "أمانة منطقة الرمال · غرفة العمليات",
 }
 
 var _busy := false
@@ -131,7 +144,7 @@ func _snapshot() -> Dictionary:
 	var P: Player = Game.player
 	var T: Truck = Game.truck
 	return {"clock": Game.S.clock, "tp": T.global_position, "ty": T.yaw, "pp": P.global_position, "py": P.yaw,
-		"in": P.in_vehicle, "tool": P.tool, "lights": T.lights, "beacon": T.beacon}
+		"in": P.in_vehicle, "tool": P.tool, "lights": T.lights, "beacon": T.beacon, "mag": int(Game.S.ak.mag)}
 
 func _restore(s: Dictionary) -> void:
 	clear_props()
@@ -141,15 +154,21 @@ func _restore(s: Dictionary) -> void:
 		if site.open and site.id == "S3":
 			site.close(true)
 	var T: Truck = Game.truck
+	# the engineer first (out of the cab, where he was), then the truck: his collision must never come
+	# back on inside the truck's body, or the truck is pushed up onto him
+	if not s.in:
+		unseat_player()
+		Game.player.place_at(s.pp, s.py)
+	Game.world.traffic.clear_around(s.tp)
 	T.place(s.tp, s.ty)
+	T.auto = null
 	T.lights = s.lights
 	T.beacon = s.beacon
 	if s.in:
 		seat_player()
-	else:
-		unseat_player()
-		Game.player.place_at(s.pp, s.py)
 	Game.player.set_tool(s.tool)
+	Game.player.cine_action = ""
+	Game.S.ak.mag = s.mag
 	Game.S.clock = s.clock
 	Game.cam.yaw = (T.yaw if s.in else s.py) + PI
 	Game.cam.pitch = 0.3
@@ -191,6 +210,7 @@ func drive(a: Vector3, b: Vector3, start: Vector3, speed: float, stop = null) ->
 	var T: Truck = Game.truck
 	var d := (b - a)
 	seat_player()
+	Game.world.traffic.clear_along(start, stop if stop != null else start + d.normalized() * 120.0)
 	T.place(start, atan2(d.x, d.z))
 	T.v = speed
 	T.auto = {"a": a, "b": b, "speed": speed, "stop": stop}
@@ -221,11 +241,35 @@ func work_lamp(at: Vector3, aim: Vector3) -> Node3D:
 	_props.append(tri)
 	return tri
 
+## anything a cinematic adds to the world (actors, the van, the monster, overlays): freed on clear_props()
+func prop(n: Node) -> Node:
+	_props.append(n)
+	return n
+
+## sites a cinematic opened: closed (patched) again on clear_props()
+var _sites: Array = []
+func open_site(s, depth: float, kind := "dirt") -> void:
+	s.prepare()
+	s.open_pit(depth, kind)
+	if not s in _sites:
+		_sites.append(s)
+
 func clear_props() -> void:
 	for n in _props:
 		if is_instance_valid(n):
 			n.queue_free()
 	_props.clear()
+	for s in _sites:
+		if s.open:
+			s.set_water(null)
+			s.close(true)
+	_sites.clear()
+	var W = Game.weapon
+	if W:
+		W.cine_trigger = false
+		W.cine_aim = null
+		W.cine_targets.clear()
+	Engine.time_scale = 1.0
 
 func lane_x(k: int) -> float:
 	return Game.world.R[k] - 3.5      # northbound (+z) lane of vertical road k
@@ -243,6 +287,7 @@ func begin_m1(_skipped: bool) -> void:
 	W.site_by_id("S3").close(true)
 	var stop := Vector3(lane_x(3), 0, M1_STOP_Z)
 	if T.global_position.distance_to(stop) > 1.5 or P.in_vehicle:
+		W.traffic.clear_around(stop)
 		T.place(stop, 0.0)
 	T.v = 0.0
 	T.auto = null
@@ -264,6 +309,10 @@ func begin_m1(_skipped: bool) -> void:
 	Game.cam.pitch = 0.3
 	Game.cam.recenter(0.3, null, 0.4)
 	var M = Game.missions
+	# Mission 1 is the collapse on King Abdullah Rd (S1): a dispatch report waiting there gives way
+	for pr in M.pending.duplicate():
+		if pr.site.id == "S1":
+			M.pending.erase(pr)
 	var r = M.make_report("collapse")
 	if r == null:
 		return
