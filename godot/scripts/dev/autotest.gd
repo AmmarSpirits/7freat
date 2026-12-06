@@ -510,6 +510,68 @@ func test_slab(m: Dictionary) -> void:
 	await wait(0.2)
 	check("Collapse slab: breaking separates the fragments along the cracks", moved > 0.08, "fragment moved %.2f m at 60%%" % moved)
 
+## a close-up of a point in the pit from the side, the player parked out of the frame
+func _closeup(name: String, at: Vector3, side: Vector3) -> void:
+	var P: Player = Game.player
+	var pp0 := P.global_position
+	P.place_at(at - side * 1.5 + side.cross(Vector3.UP) * 3.0 + Vector3(0, 0.2, 0), 0)
+	main.cam.free_cam = [at + side * 1.25 + Vector3(0, 0.85, 0) + side.cross(Vector3.UP) * 0.5, at]
+	await wait(0.3)
+	await shot(name)
+	main.cam.free_cam = null
+	P.place_at(pp0, 0)
+	await wait(0.2)
+
+## The water main and the LV cable at each repair stage: the torn pipe section really is open at the
+## crown and faces outward, unbolting leaves a gap, splicing replaces the exposed cores with a joint
+func test_utility_stage(m: Dictionary, type: String, text: String) -> void:
+	var s = m.site
+	if type == "pipe" and m.p.has("pipe"):
+		var g: Node3D = m.p.pipe
+		var c := Vector3(s.x, s.floor_y + 0.45, s.z)
+		var side := Vector3(1, 0, 0) if s.axis == "x" else Vector3(0, 0, 1)
+		if text.begins_with("Unbolt the damaged"):
+			var cr: MeshInstance3D = g.get_meta("cracked")
+			var vs: PackedVector3Array = cr.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			var crown := 0
+			var inward := 0
+			var tube := 0
+			for t in range(0, vs.size(), 3):
+				var a: Vector3 = cr.global_transform * vs[t]
+				var b: Vector3 = cr.global_transform * vs[t + 1]
+				var e: Vector3 = cr.global_transform * vs[t + 2]
+				var cen := (a + b + e) / 3.0
+				var rel := cen - c
+				# radial direction: drop the component along the pipe axis
+				var ax := Vector3(0, 0, 1) if s.axis == "x" else Vector3(1, 0, 0)
+				var radial := rel - ax * rel.dot(ax)
+				# the outer skin only (radius ~ PIPE_R + 2 mm; the torn-edge walls sit at ~PIPE_R - 5 mm)
+				if absf(radial.length() - (SiteProps.PIPE_R + 0.0012)) < 0.0025:
+					tube += 1
+					if (b - a).cross(e - a).dot(radial) > 0.0:
+						inward += 1     # a front face (clockwise) seen from outside would point inward
+					if absf(rel.dot(ax)) < 0.12 and radial.normalized().y > 0.9:
+						crown += 1
+			check("Pipe: damaged section torn open at the crown, wall faces outward", tube > 200 and crown == 0 and inward == 0,
+				"%d outer faces, %d at the crown, %d inside-out" % [tube, crown, inward])
+			await _closeup("pipe_damaged", c, side)
+		elif text.begins_with("Install the new pipe"):
+			var cr2 = g.get_meta("cracked")
+			check("Pipe: unbolting leaves the gap open", cr2 != null and not cr2.visible)
+			await _closeup("pipe_gap", c, side)
+		elif text.begins_with("Tighten the new couplings"):
+			await _closeup("pipe_new", c, side)
+	elif type == "cable" and m.p.has("cable"):
+		var cg: Node3D = m.p.cable
+		var cp: Vector3 = cg.get_meta("pos")
+		var side2 := Vector3(0, 0, 1) if s.axis == "x" else Vector3(1, 0, 0)
+		if text.begins_with("Climb down and splice"):
+			check("Cable: torn sheath with exposed cores before the splice", cg.get_meta("exposed").visible and not cg.get_meta("core").visible)
+			await _closeup("cable_damaged", cp, side2)
+		elif text.begins_with("Lay a protective sand bed"):
+			check("Cable: splicing fits the joint over the damage", not cg.get_meta("exposed").visible and cg.get_meta("core").visible)
+			await _closeup("cable_spliced", cp, side2)
+
 ## Data-driven visual audit of everything built (see visual_audit.gd): no holes in extruded bodies,
 ## no inside-out parts, no solid part with a see-through material, no surface without a material,
 ## no shader texture left unset
@@ -2104,6 +2166,8 @@ func test_mission(type: String) -> void:
 		log_("  step %d/%d: %s (%d targets)" % [m.i + 1, m.steps.size(), st.text, tl.size()])
 		if type == "collapse" and str(st.text).begins_with("Break up the loose"):
 			await test_slab(m)
+		if type == "pipe" or type == "cable":
+			await test_utility_stage(m, type, str(st.text))
 		if tl.is_empty():
 			if type == "speedbump":
 				if m.i == 0 and not await CB.fight_boss(m):

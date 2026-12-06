@@ -866,8 +866,36 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
     - A separate earlier run measured 233 fps, which was machine state.
     - The slab adds about 32 draw calls, but only while that pit is in view.
 
+- **2-hour loop, iteration 17: the water main and the LV cable, damage you can see and repair**
+  - **Problem:**
+    - The pipe mission's main was one continuous blue cylinder with a red cylinder over it as "the crack". Unbolting the damaged section hid the red sleeve but left the pipe whole, and the new section was a slightly bluer cylinder on top.
+    - The cable mission's damage was a glowing orange sleeve on a black tube; splicing just turned it orange and scaled it.
+  - **Pipe** (`scripts/excavation/site_props.gd`):
+    - Two PVC runs meet at a 0.94 m damaged section.
+    - The damaged section is a tube with real wall thickness (14 mm) and a torn hole in its crown. It's a lens of cells removed round the top, ragged per row, with jittered grid vertices so the edge isn't a staircase. The hole's edges show the wall, and the bore is dark.
+    - Bolted repair couplings: a sleeve, two flanges and six tie bolts.
+    - Socket joints along each run, and a dark open bore just past each coupling face.
+    - Unbolting now leaves an actual gap; the new section (`new_pipe_section`) fills it.
+    - Shared `_quad` helper: winding from the intended outward normal, smooth radial normals for tube skins.
+  - **Cable:**
+    - The black sheath is torn open over 0.44 m, with flared split ends.
+    - Three exposed cores in IEC colours (brown, black, grey). The brown one is severed, its stubs bent apart, with bare copper at the break.
+    - The splice (`core`) is now a resin joint with tapered ends, hidden until spliced. Splicing shows it and hides the exposed damage (`mission_types.gd`).
+  - **Tests** (`scripts/dev/autotest.gd`, `test_utility_stage`, with close-ups at each stage):
+    - Pipe:
+      - 984 outer-skin faces, none at the crown over the middle 24 cm, none inside-out.
+      - Unbolting leaves the gap open.
+      - Shots `pipe_damaged`, `pipe_gap`, `pipe_new`.
+    - Cable:
+      - Exposed cores before the splice, joint after.
+      - Shots `cable_damaged`, `cable_spliced`.
+    - The face test first counted the torn-edge walls as skin (17 false "inside-out"). The radius band was tightened to the outer skin.
+    - The first gap shot showed solid coupling caps instead of an open bore: the bore discs were moved just past the flange faces.
+    - Full GPU suite: **293 passed, 0 failed**. Full headless: **292/292**.
+  - **Performance:** driving 228 fps by day, 230 at night; lobby 232; draw calls 1163 / 887 / 645, in the usual range. The extra prop parts exist only while those missions' pits are open.
+
 ## Next priorities
-1. Excavation dressing, continued: the pipe and cable props (pipe joints and collars, cable sheath and warning tape) and the timber shoring are still plain primitives. Same treatment as the slab.
+1. Excavation dressing, continued: the structural site's timber shoring (one post, one beam and one strut as plain boxes) and the steel beams. Proper soldiers, walers and screw props.
 2. Traffic: right-turn-on-red; other traffic as multi-point obstacles too (car vs car at junctions).
 3. Remaining AAA stages: facades, characters (receptionist face), road wear, dig VFX, HQ polish.
 4. Passenger door: same hinge treatment (the cab is already hollow), for a passenger NPC later.

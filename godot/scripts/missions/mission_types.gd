@@ -394,8 +394,8 @@ static func cable_steps(m: Dictionary) -> Array:
 			"targets": [tgt({"x": cp.x, "z": cp.z, "pit": true}, {"tool": "gloves", "mat": "cable", "time": 4.0, "label": "Splice & sleeve",
 				"on_done": func(mm, _t):
 					var core: MeshInstance3D = mm.p.cable.get_meta("core")
-					core.material_override = U.mat(Color("#e05a1a"), 0.5)
-					core.scale = Vector3.ONE * 1.4})]},
+					core.visible = true
+					hide_obj(mm.p.cable.get_meta("exposed"))})]},
 		fill_step(s, 1, s.floor_y + 0.45, "sand", "Lay a protective sand bed and warning tape (1 bag)"),
 		{"text": "Restore power at the cabinet", "hint": "Gloves on. Make sure nobody is in the trench.",
 			"targets": [tgt(surf(s.cabinet.x, s.cabinet.y), {"tool": "gloves", "time": 1.5, "label": "Re-energize", "r": 1.6})],
