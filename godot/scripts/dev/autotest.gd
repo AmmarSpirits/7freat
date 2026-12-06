@@ -225,6 +225,12 @@ func _run() -> void:
 			print("  FAILED: ", f)
 		get_tree().quit(failed)
 		return
+	if "--kitonly" in OS.get_cmdline_user_args():
+		await frames(30)
+		await test_kit_turntable()
+		print("==== AUTOTEST: %d passed, %d failed ====" % [passed, failed])
+		get_tree().quit(failed)
+		return
 	if "--story" in OS.get_cmdline_user_args():
 		await test_story()
 		print("==== AUTOTEST: %d passed, %d failed ====" % [passed, failed])
@@ -739,11 +745,47 @@ func test_story() -> void:
 	Game.S.story = {"done": [], "seen": []}
 	var ok_load: bool = Game.apply_save(JSON.parse_string(saved))
 	check("Story: progress survives save and load", ok_load and ST.status("m1") == "done" and ST.status("m2") == "open" and ST.seen("intro"))
+	await test_kit_turntable()
 	await test_cine_emergency()
 
 ## Cinematic Two (watched from the Story tab): every shot screenshotted; the emergency screen; the toddler
 ## caught, with the shirt swapping on exactly that frame; the monster killed by the rifle; the van past;
 ## the world back as it was afterwards (also when ENTER skips it half way)
+## the two toddler kits, lit, front / back / side / chest close-up: the printed shirt follows the body,
+## the crest, the maker's mark and the sponsor sit where they should and read; no stretching or seams
+func test_kit_turntable() -> void:
+	log_("--- story: kit turntable")
+	var W = main.world
+	var base := Vector3(-90, 0.2, -126)
+	var key := OmniLight3D.new()
+	key.light_energy = 2.0
+	key.omni_range = 6.0
+	W.add_child(key)
+	var fill := OmniLight3D.new()
+	fill.light_energy = 1.0
+	fill.omni_range = 6.0
+	W.add_child(fill)
+	var ok := true
+	for kv in ["toddler_ahli", "toddler_nassr"]:
+		var a := StoryActor.make(W, kv, base, 0.0, true)
+		await frames(6)
+		var mat: ShaderMaterial = a.rig.body_mat
+		ok = ok and mat.get_shader_parameter("has_kit") == 1.0 and mat.get_shader_parameter("kit_tex") != null
+		key.global_position = base + Vector3(1.2, 1.6, 1.8)
+		fill.global_position = base + Vector3(-1.5, 1.2, -1.6)
+		var chest: Vector3 = base + Vector3(0, 0.62, 0)
+		var views := {"front": Vector3(0, 0.66, 1.55), "back": Vector3(0, 0.66, -1.55), "side": Vector3(1.5, 0.66, 0.35), "chest": Vector3(0.0, 0.7, 0.62)}
+		for vn in views:
+			Game.cam.free_cam = [base + views[vn], chest + (Vector3(0, 0.08, 0) if vn == "chest" else Vector3.ZERO)]
+			await frames(4)
+			await shot("kit_%s_%s" % [kv.trim_prefix("toddler_"), vn])
+		a.queue_free()
+		await frames(2)
+	Game.cam.free_cam = null
+	key.queue_free()
+	fill.queue_free()
+	check("Story: both toddler kits are printed shirts (kit atlas on the torso)", ok)
+
 func test_cine_emergency() -> void:
 	log_("--- story: cinematic two")
 	var ST = main.story
@@ -776,12 +818,18 @@ func test_cine_emergency() -> void:
 	var beast_seen := false
 	var beast_dead := false
 	var van_seen := false
-	var was_air := false
-	var swap_ok := false
-	var swap_info := "never caught"
+	var impact_seen := false
+	var kit_before_ok := true      # Al Ahli all through the flight
+	var kit_after_ok := true       # Al Nassr from the impact to the end
+	var held_engineer := false
+	var held_mom := false
+	var imp := {}
+	var kit_frame := -1
+	var f0 := Engine.get_process_frames()
+	var van_brand := ""
 	var max_ts := 1.0
 	var min_ts := 1.0
-	while Game.cinematic != null and t < 260.0:
+	while Game.cinematic != null and t < 400.0:
 		if c.shot != last and not c.shot.is_empty():
 			last = c.shot
 			n += 1
@@ -807,25 +855,55 @@ func test_cine_emergency() -> void:
 		if van == null:
 			van = main.world.find_child("ShawayaVan", true, false)
 			van_seen = van_seen or van != null
+			if van:
+				var decals := 0
+				for ch in van.get_children():
+					if ch is Decal and ch.texture_albedo and "shawaya" in ch.texture_albedo.resource_path:
+						decals += 1
+				van_brand = "%d livery decals" % decals
 		if kid and is_instance_valid(kid):
-			if was_air and not kid.airborne:
-				# the frame he lands: the shirt must have changed on exactly this frame
-				swap_ok = kid.variant == "toddler_nassr" and kid.holder != null
-				swap_info = "kit %s, held by %s" % [kid.variant, kid.holder.name if kid.holder else "-"]
-				await shot("cine2_impact")
-			elif kid.airborne and kid.variant != "toddler_ahli":
-				swap_info = "swapped before the catch"
-			was_air = kid.airborne
+			if kid.impact.is_empty():
+				if kid.airborne and kid.variant != "toddler_ahli":
+					kit_before_ok = false
+			else:
+				imp = kid.impact
+				kit_frame = kid.kit_frame
+				if kid.variant != "toddler_nassr":
+					kit_after_ok = false
+				if kid.holder == P.rig:
+					held_engineer = true
+				elif kid.holder != null and held_engineer and kid.holder != P.rig.head_att:
+					held_mom = true
+				if not impact_seen:
+					impact_seen = true
+					# the moment of contact, held in slow motion: the swap from three more angles
+					var saved = c.shot
+					var lp: Vector3 = kid.rig.head_att.global_position
+					await frames(26)          # the white impact flash fades first (the moment is held in slow motion)
+					var views := [[Vector3(1.1, 0.25, 0.3), 34], [Vector3(-0.4, 0.35, 1.1), 36], [Vector3(0.2, 1.6, 0.25), 40]]
+					for vi in views.size():
+						c.shot = {"k": "fixed", "p": lp + views[vi][0], "l": lp + Vector3(0, 0.15, 0), "fov": views[vi][1], "t": 0.0}
+						await frames(3)
+						await shot("cine2_swap_angle%d" % (vi + 1))
+					if c.shot.get("k") == "fixed":
+						c.shot = saved
 		min_ts = minf(min_ts, Engine.time_scale)
 		await frames(1)
 		t += get_process_delta_time()
-	check("Story: Cinematic Two plays through to the end", Game.cinematic == null and t < 260.0, "%d shots, %.0f s" % [n, t])
+	check("Story: Cinematic Two plays through to the end", Game.cinematic == null and t < 400.0, "%d shots, %.0f s" % [n, t])
+	# on screen time: frames at the fixed 60 fps (slow motion stretches it; the game clock doesn't)
+	var real_s := (Engine.get_process_frames() - f0) / 60.0
+	check("Story: Cinematic Two is paced for reading (well over the old 66 s, under 3 minutes)", real_s > 120.0 and real_s < 180.0, "%.0f s on screen, %.0f s game time" % [real_s, t])
 	check("Story: the office monitor shows the emergency report in Arabic", screen_ok)
 	check("Story: the throw is in slow motion", min_ts < 0.3, "time scale down to %.2f" % min_ts)
-	check("Story: the toddler is caught and the shirt swaps to Al Nassr on the impact frame", swap_ok, swap_info)
+	check("Story: the shirt swaps to Al Nassr on the exact frame the toddler's head touches the ground",
+		not imp.is_empty() and imp.before == "toddler_ahli" and kit_frame == int(imp.frame) and float(imp.head_y) - float(imp.ground) <= 0.08 and kit_before_ok,
+		"impact %s, kit changed on frame %d" % [str(imp), kit_frame])
+	check("Story: the engineer catches him after the bounce, and he keeps the Al Nassr shirt to the end (and with his mother)", held_engineer and held_mom and kit_after_ok,
+		"caught %s, with mother %s, kit kept %s" % [held_engineer, held_mom, kit_after_ok])
 	check("Story: the engineer kills the monster with the AK-47", beast_seen and beast_dead and Game.weapon.shots_fired > shots0 and Game.weapon.hits > hits0,
 		"%d shots, %d hits" % [Game.weapon.shots_fired - shots0, Game.weapon.hits - hits0])
-	check("Story: the Shawayat Al Khaleej van drives past", van_seen)
+	check("Story: the Shwaiat Al-Khalij van arrives in the restaurant's livery (sides, rear, bonnet, roof sign)", van_seen and van_brand.begins_with("4 "), van_brand)
 	await frames(5)
 	var s2 = main.world.site_by_id("S2")
 	check("Story: after Cinematic Two the world is back (truck, engineer, site, no actors, normal time, rifle)",
@@ -833,9 +911,16 @@ func test_cine_emergency() -> void:
 		and main.world.find_child("Actor_*", true, false) == null and main.world.find_child("PipeBeast", true, false) == null
 		and Engine.time_scale == 1.0 and Game.weapon.cine_aim == null and not Game.weapon.cine_trigger and P.tool != "ak47",
 		"truck %.2f m (%s → %s), engineer %.2f m, S2 open %s, time %.2f" % [T.global_position.distance_to(tp0), tp0, T.global_position, P.global_position.distance_to(pp0), s2.open, Engine.time_scale])
-	# ENTER half way through (during the standoff): same clean world
+	# ENTER in the middle of it (the standoff, with the monster and the boy up): same clean world
 	ST.replay("emergency")
-	await wait(42.0)
+	var kw := 0.0
+	while kw < 150.0:
+		var k2 = main.world.find_child("Actor_toddler_ahli", true, false)
+		if k2 != null and k2.hang != null:
+			break
+		await frames(5)
+		kw += get_process_delta_time() * 5
+	await wait(6.0)
 	var ev := InputEventKey.new()
 	ev.keycode = KEY_ENTER
 	ev.pressed = true

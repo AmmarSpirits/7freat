@@ -139,6 +139,14 @@ func _build_mesh() -> void:
 		helmet_lamp = U.mesh_node(U.box(0.042, 0.024, 0.016), U.emissive(Color("#ffffee"), 0.0), Vector3(0, 0.172, 0.142), head_att)
 		helmet_lamp.rotation.x = -0.3
 
+## a printed football shirt (kit atlas from tools/gen_story_art.py) on the mesh's mat-10/11 faces
+## colours: sleeve, stripe, collar, collar_line, cuff, cuff_line (the trims drawn per pixel)
+func set_kit_texture(tex: Texture2D, colours := {}) -> void:
+	body_mat.set_shader_parameter("kit_tex", tex)
+	body_mat.set_shader_parameter("has_kit", 1.0 if tex != null else 0.0)
+	for k in colours:
+		body_mat.set_shader_parameter("kit_" + k, Color(colours[k]))
+
 func set_gloves(on: bool) -> void:
 	body_mat.set_shader_parameter("gloves", 1.0 if on else 0.0)
 

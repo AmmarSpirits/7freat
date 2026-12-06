@@ -1,13 +1,13 @@
 class_name DeliveryVan
 extends Node3D
-## Shawayat Al Khaleej's delivery van (the grill on the high street, see Brands.shawaya): the game's van
-## body in the shop's livery: white, a charcoal skirt with the flame-orange stripe, the Kufi wordmark
-## on both sides and the back, a roof sign, working headlights and tail lights.
+## Shwaiat Al-Khalij's (شواية الخليج) delivery van, in the restaurant's real identity: a white van with the
+## round badge (the indigo ring, the Gulf over a charcoal kettle grill, "since 1990"), the indigo Arabic
+## name in Kufi lettering, the Latin "Shwaiat Al-Khalij" serif name and an indigo sill band, wrapped on both
+## sides, the rear doors and the bonnet as decals (projected onto the body like a printed vinyl wrap), and
+## a lit roof sign. Artwork: tools/gen_story_art.py (assets/story/shawaya_*.png).
 ## Driven along a polyline by the cinematic / chase: drive(path, speed); `v` eases to `speed`.
 
-const CHAR := Color("#2b2522")
-const FLAME := Color("#f07a14")
-const CREAM := Color("#ffd9a0")
+const INDIGO := Color("#2c2385")
 
 var body: AnimatableBody3D
 var path: Array = []        # Array[Vector3]
@@ -17,6 +17,7 @@ var speed := 0.0
 var accel := 6.0
 var yaw := 0.0
 var lights: Array = []
+var stop_at = null          # Vector3: brake to a halt here (the cinematic's pause), then wait
 
 static func make(parent: Node, at: Vector3, face: float) -> DeliveryVan:
 	var d := DeliveryVan.new()
@@ -31,43 +32,45 @@ func _ready() -> void:
 	body = CarModel.make(Color("#f6f5f1"), "van")
 	add_child(body)
 	var S: Dictionary = CarModel.SPEC.van
-	var hw: float = S.hw + 0.012
-	var M := StandardMaterial3D.new()
-	M.albedo_color = CHAR
-	M.roughness = 0.45
-	var O := StandardMaterial3D.new()
-	O.albedo_color = FLAME
-	O.emission_enabled = true
-	O.emission = FLAME
-	O.emission_energy_multiplier = 0.25
-	O.roughness = 0.4
-	for side in [-1.0, 1.0]:
-		# charcoal skirt and the flame stripe along the load box
-		var sk := MeshInstance3D.new()
-		sk.mesh = U.box(0.012, 0.34, 3.6)
-		sk.material_override = M
-		sk.position = Vector3(side * hw, 0.72, -0.55)
-		add_child(sk)
-		var st := MeshInstance3D.new()
-		st.mesh = U.box(0.014, 0.06, 3.6)
-		st.material_override = O
-		st.position = Vector3(side * (hw + 0.002), 0.92, -0.55)
-		add_child(st)
-		var ry: float = PI / 2 * side
-		_text("شواية الخليج", Vector3(side * (hw + 0.006), 1.52, -0.6), ry, 0.42, CHAR, "kufi")
-		_text("SHAWAYAT AL KHALEEJ", Vector3(side * (hw + 0.006), 1.18, -0.6), ry, 0.13, FLAME, "ar")
-		_text("توصيل سريع · FAST DELIVERY", Vector3(side * (hw + 0.006), 1.04, -0.6), ry, 0.085, CHAR, "ar")
-	# back doors
-	_text("شواية الخليج", Vector3(0, 1.62, -2.515), PI, 0.3, CHAR, "kufi")
-	_text("SHAWAYAT AL KHALEEJ", Vector3(0, 1.38, -2.515), PI, 0.1, FLAME, "ar")
-	# roof sign: a lit box with the name both ways
+	var hw: float = S.hw
+	var side_tex: Texture2D = load("res://assets/story/shawaya_side.png")
+	var rear_tex: Texture2D = load("res://assets/story/shawaya_rear.png")
+	var logo: Texture2D = load("res://assets/story/shawaya_logo.png")
+	# the side wraps: above the wheel arches, from the cab door back to the tail (3.2 m x 1.0 m).
+	# Decals project along their -Y; X runs left to right as the reader sees it, Z down the image.
+	var wrap_w := 3.2
+	var wrap_h := wrap_w * float(side_tex.get_height()) / float(side_tex.get_width())
+	var wrap_c := Vector3(0, 0.86 + wrap_h / 2, -0.73)
+	_decal(side_tex, Basis(Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(0, -1, 0)), Vector3(hw, wrap_c.y, wrap_c.z), Vector2(wrap_w, wrap_h))
+	_decal(side_tex, Basis(Vector3(0, 0, 1), Vector3(-1, 0, 0), Vector3(0, -1, 0)), Vector3(-hw, wrap_c.y, wrap_c.z), Vector2(wrap_w, wrap_h))
+	# rear doors, and the badge on the bonnet (read from in front)
+	_decal(rear_tex, Basis(Vector3(-1, 0, 0), Vector3(0, 0, -1), Vector3(0, -1, 0)), Vector3(0, 1.3, -2.5), Vector2(1.3, 1.3))
+	_decal(logo, Basis(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1)), Vector3(0, 1.1, 2.13), Vector2(0.5, 0.5), 0.4)
+	# the roof sign: a lit box with the shopfront panel on both sides
 	var roof := MeshInstance3D.new()
-	roof.mesh = U.box(0.22, 0.34, 1.5)
-	roof.material_override = M
-	roof.position = Vector3(0, 2.27, -0.7)
+	roof.mesh = U.box(0.16, 0.3, 1.66)
+	var rm := StandardMaterial3D.new()
+	rm.albedo_color = INDIGO
+	rm.roughness = 0.4
+	roof.material_override = rm
+	roof.position = Vector3(0, 2.25, -0.7)
 	add_child(roof)
-	for side in [-1.0, 1.0]:
-		_text("شواية الخليج", Vector3(side * 0.115, 2.28, -0.7), PI / 2 * side, 0.22, CREAM, "kufi", true)
+	var face_tex: Texture2D = load("res://assets/story/shawaya_fascia.png")
+	var fm := StandardMaterial3D.new()
+	fm.albedo_texture = face_tex
+	fm.emission_enabled = true
+	fm.emission_texture = face_tex
+	fm.emission_energy_multiplier = 0.55
+	fm.roughness = 0.3
+	for sd in [-1.0, 1.0]:
+		var q := MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = Vector2(1.6, 1.6 * float(face_tex.get_height()) / float(face_tex.get_width()))
+		q.mesh = qm
+		q.material_override = fm
+		q.position = Vector3(sd * 0.083, 2.25, -0.7)
+		q.rotation.y = sd * PI / 2
+		add_child(q)
 	# headlights (the van's lamps are shared emissive materials; these light the road)
 	for x in [-0.6, 0.6]:
 		var l := SpotLight3D.new()
@@ -84,20 +87,17 @@ func _ready() -> void:
 	var tail: StandardMaterial3D = body.get_meta("tail")
 	tail.emission_energy_multiplier = 2.0
 
-func _text(t: String, p: Vector3, ry: float, h: float, col: Color, font: String, glow := false) -> void:
-	var l := Label3D.new()
-	l.text = t
-	l.font = load("res://assets/fonts/ReemKufi.ttf") if font == "kufi" else load("res://assets/fonts/IBMPlexSansArabic-Bold.ttf")
-	l.font_size = 96
-	l.pixel_size = h / 96.0
-	l.modulate = col
-	l.outline_size = 0
-	l.double_sided = false
-	l.shaded = not glow
-	l.billboard = BaseMaterial3D.BILLBOARD_DISABLED
-	l.position = p
-	l.rotation.y = ry
-	add_child(l)
+func _decal(tex: Texture2D, b: Basis, at: Vector3, size: Vector2, depth := 0.3) -> Decal:
+	var d := Decal.new()
+	d.texture_albedo = tex
+	d.size = Vector3(size.x, depth, size.y)
+	d.upper_fade = 0.0
+	d.lower_fade = 0.0
+	d.normal_fade = 0.35        # only the faces looking out of the panel take the print
+	d.transform = Transform3D(b, at)
+	d.cull_mask = 1
+	add_child(d)
+	return d
 
 func drive(pts: Array, spd: float) -> void:
 	path = pts
@@ -111,7 +111,16 @@ func _process(dt: float) -> void:
 	if path.is_empty() or seg >= path.size():
 		v = move_toward(v, 0.0, dt * 8.0)
 		return
-	v = move_toward(v, speed, dt * accel)
+	var want := speed
+	if stop_at != null:
+		var rem := Vector2(stop_at.x - global_position.x, stop_at.z - global_position.z).length()
+		want = minf(speed, sqrt(maxf(0.0, 2.0 * 9.0 * rem)))
+		if rem < 0.3:
+			want = 0.0
+	v = move_toward(v, want, dt * (accel if want > v else 14.0))
+	if v < 0.01 and stop_at != null:
+		CarModel.spin_wheels(body, 0.0)
+		return
 	var p: Vector3 = path[seg]
 	var to := Vector3(p.x - global_position.x, 0, p.z - global_position.z)
 	var d := to.length()
@@ -120,10 +129,10 @@ func _process(dt: float) -> void:
 		global_position = Vector3(p.x, global_position.y, p.z)
 		seg += 1
 	else:
-		var want := atan2(to.x, to.z)
-		yaw += clampf(U.ang_diff(yaw, want), -dt * 2.5, dt * 2.5)
+		var want_yaw := atan2(to.x, to.z)
+		yaw += clampf(U.ang_diff(yaw, want_yaw), -dt * 2.5, dt * 2.5)
 		global_position += Vector3(sin(yaw), 0, cos(yaw)) * step
 	rotation.y = yaw
 	CarModel.spin_wheels(body, step)
 	var tail: StandardMaterial3D = body.get_meta("tail")
-	tail.emission_energy_multiplier = 4.0 if v < speed - 0.5 else 1.6
+	tail.emission_energy_multiplier = 4.0 if v < want - 0.5 else 1.6

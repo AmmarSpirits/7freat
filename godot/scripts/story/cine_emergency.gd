@@ -8,11 +8,16 @@ extends RefCounted
 ##     Mawasir, the pipe monster, rises out of the pit holding a toddler in an Al Ahli shirt up by the collar.
 ##  D  The standoff: across the pit, western style: the axis wide, the eyes, the hand, the toddler.
 ##  E  The throw: the monster hurls the child; slow motion, head first, a long comic dive across the pit;
-##     on the frame he lands in the engineer's arms the shirt becomes Al Nassr's.
+##     on the exact frame his head touches the ground the shirt becomes Al Nassr's; he bounces (unhurt,
+##     cartoon physics) straight up into the engineer's arms.
 ##  F  The fight: the child up on his shoulders, the AK-47 off his back, a burst; the monster collapses
 ##     into the water.
-##  G  A Shawayat Al Khaleej delivery van screams past. He hands the boy back to his mother, smells the
-##     grill, and sprints after the van (the chase hands over to gameplay in the next update).
+##  G  A Shwaiat Al-Khalij (شواية الخليج) delivery van screams in and pulls up down the road, its
+##     livery in close-up. He hands the boy back to his mother, smells the grill, sees the van pull away,
+##     and sprints after it (the chase hands over to gameplay in the next update).
+##
+## Pacing: about two and a half minutes. Each beat holds long enough to read; camera moves are slow
+## dollies, push-ins and drifting watches rather than quick cuts; slow motion only for the throw.
 ##
 ## Everything is the live game: the HQ office, the truck on its autopilot, the real site, the pipe
 ## monster as a puppet, the player's rig and his rifle (cinematic trigger, real bullets and hits).
@@ -41,24 +46,28 @@ static func run(c: Cinematic) -> void:
 	P.set_tool("")
 	P.cine_action = "sit_type"
 	var screen := _monitor(ST, dp + Vector3(-0.55, 1.125, -0.2185))
-	# outside: the lit building at night, slowly craning down to the first floor windows
+	# outside: the lit building at night, a slow crane down to the first floor windows
 	var hc: Vector3 = H.wp(0, 0, 0)
-	c.move(hc + Vector3(24, 16, 46), hc + Vector3(-2, 6, 0), hc + Vector3(14, 8, 34), hc + Vector3(-6, 6.5, 2), 5.0, 46, 40)
+	c.move(hc + Vector3(26, 17, 48), hc + Vector3(-2, 6, 0), hc + Vector3(14, 8, 34), hc + Vector3(-6, 6.5, 2), 7.0, 46, 40)
 	await c.wait(0.3)
-	c.fade(false, 1.0)
-	if not await c.wait(4.4): return
-	# over his shoulder: typing a late report
-	c.move(chair + Vector3(0.55, 1.45, 0.75), dp + Vector3(-0.55, 1.05, -0.2), chair + Vector3(0.4, 1.38, 0.45), dp + Vector3(-0.55, 1.1, -0.2), 3.2, 44, 38)
-	if not await c.wait(1.8): return
-	# the alarm, and the screen goes red
+	c.fade(false, 0.7)
+	if not await c.wait(6.4): return
+	# over his shoulder: a quiet late shift, typing a report
+	c.move(chair + Vector3(0.6, 1.5, 0.85), dp + Vector3(-0.55, 1.05, -0.2), chair + Vector3(0.42, 1.4, 0.5), dp + Vector3(-0.55, 1.1, -0.2), 6.5, 44, 38)
+	if not await c.wait(3.2): return
+	# the alarm: the screen goes red, his hands stop
 	Sfx.play("story_alarm", dp, 0.9)
 	screen.visible = true
-	if not await c.wait(1.4): return
-	# the monitor: the report, readable
-	c.cut(dp + Vector3(-0.55, 1.13, 0.42), dp + Vector3(-0.55, 1.125, -0.2), 40)
-	Sfx.play("story_alarm", dp, 0.9)
+	P.cine_action = "sit_idle"
 	if not await c.wait(2.6): return
-	# his face, lit red
+	# the monitor: the report, readable, a slow push in
+	var scr := dp + Vector3(-0.55, 1.125, -0.2)
+	c.move(scr + Vector3(0.05, 0.01, 0.62), scr, scr + Vector3(0, 0.005, 0.4), scr, 4.6, 40, 38)
+	Sfx.play("story_alarm", dp, 0.9)
+	if not await c.wait(2.3): return
+	Sfx.play("story_alarm", dp, 0.75)
+	if not await c.wait(2.3): return
+	# his face, lit red, as it sinks in
 	var glow := OmniLight3D.new()
 	glow.light_color = Color("#ff3b30")
 	glow.light_energy = 1.4
@@ -66,9 +75,19 @@ static func run(c: Cinematic) -> void:
 	glow.position = dp + Vector3(-0.55, 1.12, 0.05)
 	W.add_child(glow)
 	ST.prop(glow)
-	c.track(P.rig.head_att, Vector3(0.18, 0.13, 0.72), Vector3(0, 0.11, 0), 34)
-	if not await c.wait(1.6): return
-	# up, and out of the room (round the desk to the door)
+	var hp: Vector3 = P.rig.head_att.global_position
+	var fwd_h := Vector3(sin(P.yaw), 0, cos(P.yaw))
+	var side_h := Vector3(fwd_h.z, 0, -fwd_h.x)
+	c.move(hp + fwd_h * 0.95 + side_h * 0.25 + Vector3(0, 0.12, 0), hp + Vector3(0, 0.1, 0), hp + fwd_h * 0.62 + side_h * 0.16 + Vector3(0, 0.1, 0), hp + Vector3(0, 0.1, 0), 3.4, 34, 30)
+	if not await c.wait(3.2): return
+	# he's up: radio to operations, then out
+	P.cine_action = ""
+	if not await c.wait(0.5): return
+	P.cine_action = "phone"
+	Sfx.play("radio", P.global_position + Vector3(0, 1.5, 0), 0.6)
+	c.watch(H.wp(-12.2, y1 + 1.45, 10.4), P, Vector3(0, 1.45, 0), 44, Vector3(-0.08, 0, -0.05))
+	c.say("Engineer", "A child?! Operations, Unit 07 here — I'm on my way!", 3.2)
+	if not await c.wait(3.3): return
 	P.cine_action = ""
 	P.auto_run = true
 	var w1: Vector3 = H.wp(-13.0, y1, 8.7)
@@ -77,7 +96,7 @@ static func run(c: Cinematic) -> void:
 	P.auto_move = w1
 	if not await c.wait_until(func(): return _near(P, w1, 0.4), 3.0): return
 	P.auto_move = w2
-	if not await c.wait(1.4): return
+	if not await c.wait(1.6): return
 	glow.queue_free()
 
 	# ---------------------------------------------------------- B. the rush
@@ -98,23 +117,29 @@ static func run(c: Cinematic) -> void:
 	T.open_door(0.55)
 	var dcam := T.world_pt(3.6, 3.0)
 	c.cut(Vector3(dcam.x, 1.3, dcam.z), T.global_position + Vector3(0, 1.2, 0), 46)
-	if not await c.wait(0.9): return
+	if not await c.wait(1.2): return
 	ST.seat_player()
 	T.lights = true
-	if not await c.wait(0.4): return
+	if not await c.wait(0.7): return
 	T.beacon = true
 	Sfx.play("horn", T.global_position, 0.6)
 	# the beacon bar lighting up, from above the cab
 	c.track(T, Vector3(1.6, 3.2, -2.6), Vector3(0, 1.9, 0.6), 50)
-	if not await c.wait(1.6): return
-	# racing across the city: the eastbound lane of Al-Urubah Rd towards the site
+	if not await c.wait(2.4): return
+	# racing across the city: the eastbound lane of Al-Urubah Rd, from the junction west of the office
 	var lane_z: float = W.R[2] + 3.5
 	var stop := Vector3(s.x - s.hx - 6.5, 0, lane_z)
-	ST.drive(Vector3(-175, 0, lane_z), Vector3(175, 0, lane_z), Vector3(-30, 0, lane_z), 14.0, stop)
+	ST.drive(Vector3(-175, 0, lane_z), Vector3(175, 0, lane_z), Vector3(-98, 0, lane_z), 14.0, stop)
 	c.track(T, Vector3(-2.6, 0.7, 7.0), Vector3(0, 1.0, 0), 52, 6.0)
-	if not await c.wait(2.6): return
+	if not await c.wait(3.4): return
 	c.track(T, Vector3(4.6, 1.2, 1.2), Vector3(0, 1.0, 0.8), 46, 6.0)
-	if not await c.wait(2.2): return
+	if not await c.wait(3.0): return
+	# high over the boulevard, the beacon sweeping the shopfronts
+	c.track(T, Vector3(7.0, 9.5, -12.0), Vector3(0, 0.0, 9.0), 48, 3.0)
+	if not await c.wait(3.0): return
+	# low ahead of the truck as it bears down on the camera
+	c.track(T, Vector3(-0.8, 0.55, 15.0), Vector3(0, 1.1, 0), 40, 2.0)
+	if not await c.wait(2.4): return
 
 	# ---------------------------------------------------------- C. the excavation
 	ST.open_site(s, 2.3)
@@ -141,11 +166,19 @@ static func run(c: Cinematic) -> void:
 	ticker.beast = beast
 	W.add_child(ticker)
 	ST.prop(ticker)
-	# the site at night: work lamp, barriers, a mother at the edge; the truck pulls up behind
+	# the site at night: work lamps, barriers, a mother at the edge; the truck pulls up behind
 	Sfx.play("story_sob", mom.global_position + Vector3(0, 1.5, 0), 0.8)
 	c.watch(Vector3(s.x + 7.0, 1.7, s.z + s.hz + 5.5), T, Vector3(0, 1.0, 0), 48)
-	if not await c.wait_until(func(): return absf(T.v) < 0.2 and T.global_position.distance_to(stop) < 3.0, 9.0): return
+	if not await c.wait_until(func(): return absf(T.v) < 0.2 and T.global_position.distance_to(stop) < 3.0, 12.0): return
 	T.auto = null
+	if not await c.wait(0.8): return
+	# the mother, alone at the barrier: a slow push in while she sobs
+	var mp: Vector3 = mom.global_position
+	var mf := Vector3(sin(mom.yaw), 0, cos(mom.yaw))
+	var ms := Vector3(mf.z, 0, -mf.x)
+	c.move(mp + mf * 1.9 + ms * 0.5 + Vector3(0, 1.45, 0), mp + Vector3(0, 1.35, 0), mp + mf * 1.15 + ms * 0.3 + Vector3(0, 1.5, 0), mp + Vector3(0, 1.45, 0), 3.4, 42, 36)
+	Sfx.play("story_sob", mp + Vector3(0, 1.5, 0), 0.9, 0.95)
+	if not await c.wait(3.2): return
 	# out, running for the rim
 	Game.main.exit_truck()
 	P.controls = false
@@ -153,13 +186,13 @@ static func run(c: Cinematic) -> void:
 	P.auto_run = true
 	P.auto_move = rim
 	c.watch(Vector3(s.x - 2.0, 1.4, s.z + s.hz + 4.5), P, Vector3(0, 1.1, 0), 50)
-	if not await c.wait(1.2): return
+	if not await c.wait(1.6): return
 	# the mother: "My son! That thing took my son!"
 	mom.act("plead")
 	c.track(mom, Vector3(0.9, 1.55, 1.7), Vector3(0, 1.45, 0), 40, 3.0)
-	c.say("Mother", "My son! That thing took my son!", 2.8)
+	c.say("Mother", "My son! That thing took my son!", 3.2)
 	Sfx.play("story_sob", mom.global_position + Vector3(0, 1.5, 0), 0.9, 1.05)
-	if not await c.wait(2.4): return
+	if not await c.wait(3.2): return
 	P.auto_move = rim
 	if not await c.wait_until(func(): return _near(P, rim, 0.35), 3.0): return
 	P.auto_move = null
@@ -176,124 +209,179 @@ static func run(c: Cinematic) -> void:
 	kid.hang = beast.P.aR.hand
 	kid.hang_drop = 0.9
 	kid.yaw = -PI / 2
-	c.move(Vector3(s.x - s.hx - 2.6, 0.7, s.z - 2.2), Vector3(s.x + 1.8, 0.2, s.z), Vector3(s.x - s.hx - 2.4, 0.6, s.z - 2.6), Vector3(s.x + 1.8, 3.2, s.z), 3.6, 50, 44)
+	c.move(Vector3(s.x - s.hx - 2.6, 0.7, s.z - 2.2), Vector3(s.x + 1.8, 0.2, s.z), Vector3(s.x - s.hx - 2.4, 0.6, s.z - 2.6), Vector3(s.x + 1.8, 3.2, s.z), 4.4, 50, 44)
 	var t_rise := 0.0
-	while t_rise < 3.2:
+	while t_rise < 4.0:
 		if not await c.wait(0.05): return
 		t_rise += 0.05
-		var k := 1.0 - pow(1.0 - clampf(t_rise / 3.0, 0, 1), 2.4)
+		var k := 1.0 - pow(1.0 - clampf(t_rise / 3.8, 0, 1), 2.4)
 		beast.global_position.y = lerpf(s.floor_y - 3.4, s.floor_y - 0.2, k)
 		if randf() < 0.35:
 			Game.fx.burst("water", Vector3(s.x + 1.8 + randf_range(-1, 1), s.floor_y + 1.2, s.z + randf_range(-1, 1)), 5)
-		if t_rise > 1.0 and t_rise < 1.06:
+		if t_rise > 1.2 and t_rise < 1.26:
 			Sfx.play("pipe_roar", beast.global_position + Vector3(0, 3, 0), 1.0)
 			Sfx.play("story_wail", kid.global_position, 0.8)
+	# the boy, held up by the collar: his Al Ahli shirt, his legs going
+	c.track(kid, Vector3(0.35, 0.3, 1.25), Vector3(0, 0.32, 0), 34, 4.0)
+	Sfx.play("story_wail", kid.global_position, 0.75, 1.08)
+	if not await c.wait(2.8): return
+	# the engineer sees it
+	c.track(P.rig.head_att, Vector3(0.12, 0.08, 0.6), Vector3(0, 0.08, 0), 30, 4.0)
+	if not await c.wait(1.6): return
 	# up onto the far rim
 	var brim := Vector3(s.x + s.hx + 1.4, 0.02, s.z)
 	var b0 := beast.global_position
 	beast.pose.moving = 1.0
 	var t_hop := 0.0
 	c.watch(Vector3(s.x + 0.5, 1.8, s.z - 6.2), beast, Vector3(0, 2.4, 0), 48)
-	while t_hop < 1.3:
+	while t_hop < 1.4:
 		if not await c.wait(0.03): return
 		t_hop += 0.03
-		var k := clampf(t_hop / 1.3, 0, 1)
+		var k := clampf(t_hop / 1.4, 0, 1)
 		beast.global_position = b0.lerp(brim, k) + Vector3(0, sin(k * PI) * 1.2, 0)
 	beast.global_position = brim
 	beast.pose.moving = 0.0
 	Sfx.play("pipe_step", brim, 0.9, 0.8)
 	c.shake(0.3)
+	if not await c.wait(1.0): return
 
 	# ---------------------------------------------------------- D. the standoff
 	Sfx.music("tension", 0.5, 1.0)
 	Sfx.loop("cine", "wind", true, null, 0.35)
 	P.cine_action = "standoff"
 	mom.act("cry")
-	# the axis: low across the pit, the engineer left, the monster right (wide lens, Leone)
-	c.move(Vector3(s.x, 0.4, s.z - 7.4), Vector3(s.x, 1.7, s.z), Vector3(s.x, 0.45, s.z - 6.8), Vector3(s.x, 1.7, s.z), 3.2, 58)
+	# the axis: low across the pit, the engineer left, the monster right (wide lens, a slow creep in)
+	c.move(Vector3(s.x, 0.4, s.z - 7.8), Vector3(s.x, 1.7, s.z), Vector3(s.x, 0.45, s.z - 6.6), Vector3(s.x, 1.7, s.z), 4.8, 58, 54)
 	Sfx.play("story_whistle", null, 0.55)
-	if not await c.wait(3.0): return
+	if not await c.wait(4.6): return
 	# his eyes
 	c.track(P.rig.head_att, Vector3(0.0, 0.13, 0.42), Vector3(0, 0.13, 0), 22)
-	if not await c.wait(1.4): return
+	if not await c.wait(2.3): return
 	# its eyes: the pressure gauges, needles twitching
 	beast.pose.needle = 1.6
 	c.track(beast.P.head, Vector3(0.0, 0.25, 1.35), Vector3(0, 0.2, 0.2), 24)
-	if not await c.wait(1.3): return
+	if not await c.wait(1.1): return
 	beast.pose.needle = -0.4
+	if not await c.wait(1.0): return
 	# his hand, hovering
 	c.track(P.rig, Vector3(-0.95, 0.95, 0.75), Vector3(-0.28, 0.85, 0.0), 30)
-	if not await c.wait(1.4): return
+	if not await c.wait(2.3): return
 	# the toddler, dangling between them
 	c.track(kid, Vector3(-0.2, 0.55, 1.2), Vector3(0, 0.5, 0), 30)
 	Sfx.play("story_giggle", kid.global_position, 0.6)
-	if not await c.wait(1.4): return
+	if not await c.wait(2.2): return
+	# the mother, hands up, not breathing
+	mom.act("plead")
+	c.track(mom, Vector3(-0.7, 1.5, 1.5), Vector3(0, 1.4, 0), 36)
+	if not await c.wait(1.8): return
 	# back on the axis, tighter
-	c.cut(Vector3(s.x, 0.6, s.z - 5.6), Vector3(s.x, 1.8, s.z), 54)
-	if not await c.wait(1.2): return
+	c.move(Vector3(s.x, 0.6, s.z - 5.8), Vector3(s.x, 1.8, s.z), Vector3(s.x, 0.62, s.z - 5.2), Vector3(s.x, 1.8, s.z), 2.4, 54, 50)
+	if not await c.wait(2.2): return
 
 	# ---------------------------------------------------------- E. the throw (slow motion)
 	Sfx.loop("cine", "", false)
 	Sfx.music("", 0.0)
-	# wind-up: the arm goes back
+	# wind-up: the arm goes back, slowly, from under the monster
+	c.watch(brim + Vector3(-1.6, 0.5, -3.4), beast, Vector3(0, 2.6, 0), 44)
 	beast.pose.arm_r = -3.5
 	beast.pose.spine = 0.25
-	beast.pose.rate = 6.0
+	beast.pose.rate = 4.0
 	Sfx.play("pipe_groan", beast.global_position + Vector3(0, 2, 0), 1.0)
-	if not await c.wait(0.7): return
+	if not await c.wait(1.3): return
 	# the throw
 	beast.pose.arm_r = -1.1
 	beast.pose.spine = 0.85
 	beast.pose.rate = 22.0
 	Sfx.play("swoosh", beast.global_position + Vector3(0, 2, 0), 1.0)
 	if not await c.wait(0.12): return
-	var catch_at := P.global_position + Vector3(sin(P.yaw), 0, cos(P.yaw)) * 0.42 + Vector3(0, 0.62, 0)
+	# he lands head first on the dirt a step in front of the engineer: aim the body so the head arrives there
+	var pf := Vector3(sin(P.yaw), 0, cos(P.yaw))
+	var land := P.global_position + pf * 0.95
+	land.y = W.ground_height(land.x, land.z)
 	var start := kid.global_position
-	var tf := 1.25
-	var vel := (catch_at - start) / tf + Vector3(0, 0.5 * 9.8 * tf, 0)
+	var tf := 1.35
+	var aim := land + Vector3(0, 0.62, 0)
+	var vel := (aim - start) / tf + Vector3(0, 0.5 * 9.8 * tf, 0)
+	var v_end := vel - Vector3(0, 9.8 * tf, 0)
+	aim = land - v_end.normalized() * 0.5
+	vel = (aim - start) / tf + Vector3(0, 0.5 * 9.8 * tf, 0)
 	kid.head_first = true
 	kid.throw(vel, Vector3(0, 2.2, 0))
 	kid.act("flail")
 	P.cine_action = "catch"
-	c.slowmo(0.13, 6.0)
+	c.slowmo(0.16, 6.0)
 	Sfx.play("story_slowmo", null, 0.9)
 	Sfx.play("story_wail", kid.global_position, 0.9, 0.55)
 	# alongside the flight, a little ahead of him
-	var mid := (start + catch_at) * 0.5
-	c.move(Vector3(start.x - 0.8, start.y + 0.2, s.z - 4.2), start + Vector3(-1.0, 0, 0), Vector3(catch_at.x + 1.6, catch_at.y + 0.6, s.z - 3.6), catch_at + Vector3(-0.2, 0.2, 0), tf, 44)
+	var midf := (start + land) * 0.5
+	c.watch(Vector3(start.x - 0.6, start.y - 0.2, s.z - 3.6), kid, Vector3(0, 0.25, 0), 46, (Vector3(midf.x, land.y + 1.0, s.z - 3.2) - Vector3(start.x - 0.6, start.y - 0.2, s.z - 3.6)) / (tf * 0.62))
 	var t_fly := 0.0
-	while t_fly < tf:
+	var low := false
+	while true:
 		await c.get_tree().process_frame
 		if c.skipped: return
 		t_fly += c.get_process_delta_time()
-		if t_fly > tf * 0.55 and c.shot.get("k") == "move" and c.shot.get("dur") == tf:
-			# the last stretch: right in front of his face as he dives into the arms
-			c.move(c.shot.p1, c.shot.l1, catch_at + Vector3(0.9, 0.45, -1.4), catch_at + Vector3(-0.1, 0.1, 0), tf * 0.45, 40)
-	# the impact frame: caught, and the shirt is Al Nassr's
-	kid.airborne = false
-	kid.head_first = false
+		var head: Vector3 = kid.rig.head_att.global_position
+		if not low and (t_fly > tf * 0.62 or head.y < land.y + 1.3):
+			# the last stretch: down on the dirt, side on, where the head will touch
+			low = true
+			c.slowmo(0.07, 5.0)
+			c.cut(land + Vector3(-0.15, 0.22, -1.25), land + Vector3(0.05, 0.25, 0), 40)
+		if head.y <= land.y + 0.06 or t_fly > tf * 1.6:
+			break
+	# the impact frame: the head touches the ground, and the shirt is Al Nassr's
+	var hy: float = kid.rig.head_att.global_position.y
+	var was: String = kid.variant
 	kid.set_kit("toddler_nassr")
-	kid.carry(P.rig, Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0.66, 0.4)))
-	kid.act("cling")
+	kid.impact = {"frame": Engine.get_process_frames(), "head_y": hy, "ground": land.y, "before": was}
+	kid.frozen = true
+	kid.squash = 1.0
 	c.flash(0.9)
 	c.shake(0.6)
-	Sfx.play("story_boing", catch_at, 1.0)
-	Sfx.play("imp_body", catch_at, 0.7)
+	Sfx.play("story_boing", land, 1.0)
+	Sfx.play("imp_body", land, 0.5)
+	if not await c.wait(0.16): return
+	# boing: straight back up, flipping upright, into the engineer's arms
+	var catch_at := P.global_position + pf * 0.42 + Vector3(0, 0.62, 0)
+	kid.head_first = false
+	c.slowmo(0.35, 8.0)
+	var tb := 0.42
+	var vb := (catch_at - kid.global_position) / tb + Vector3(0, 0.5 * 9.8 * tb, 0)
+	kid.throw(vb, Vector3(-PI / tb, 0, 0))
+	c.move(land + Vector3(-0.15, 0.22, -1.25), land + Vector3(0.05, 0.25, 0), catch_at + Vector3(0.5, 0.2, -1.6), catch_at + Vector3(0, 0.0, 0), tb, 40, 44)
+	if not await c.wait_until(func(): return kid.vel.y < 0.0 and kid.global_position.y <= catch_at.y + 0.05, 1.0): return
+	kid.carry(P.rig, Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0.66, 0.4)))
+	kid.act("cling")
+	Sfx.play("imp_body", catch_at, 0.6, 1.3)
 	c.slowmo(1.0, 3.0)
 	c.cut(catch_at + Vector3(1.0, 0.35, -1.3), catch_at + Vector3(-0.1, 0.05, 0), 38)
-	if not await c.wait(1.0): return
-	# he looks down at the new shirt
-	c.track(P.rig, Vector3(-0.55, 1.65, 1.25), Vector3(0, 1.1, 0.35), 36)
-	c.say("Engineer", "…Nassrawi now?", 2.2)
+	if not await c.wait(1.6): return
+	# he holds him up at arm's length: the new shirt, crest and sponsor, over the engineer's shoulder
+	P.cine_action = "hands"
+	kid.carry(P.rig, Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0.78, 0.52)))
+	kid.act("flail")
+	c.move(P.rig.global_transform * Vector3(0.42, 1.62, -0.55), P.rig.global_transform * Vector3(0, 1.08, 0.52),
+		P.rig.global_transform * Vector3(0.3, 1.5, -0.3), P.rig.global_transform * Vector3(0, 1.1, 0.52), 3.0, 36, 32)
 	Sfx.play("story_giggle", kid.global_position, 0.7)
-	if not await c.wait(2.0): return
+	c.say("Engineer", "…Nassrawi now?", 2.8)
+	if not await c.wait(3.0): return
+	# the two of them in profile: the boy, delighted, held up in his new shirt
+	c.track(P.rig, Vector3(1.7, 1.2, 0.55), Vector3(0, 1.1, 0.4), 34)
+	Sfx.play("story_giggle", kid.global_position, 0.75, 1.1)
+	if not await c.wait(2.2): return
 
 	# ---------------------------------------------------------- F. the fight
-	# up on his shoulders, rifle off his back
+	# up on his shoulders
 	kid.carry(P.rig.head_att, Transform3D(Basis.IDENTITY, Vector3(0, -0.24, -0.02)))
 	kid.act("ride")
 	P.cine_action = ""
+	c.track(P.rig, Vector3(-1.6, 1.4, 2.0), Vector3(0, 1.5, 0), 44)
+	if not await c.wait(1.8): return
+	# the rifle comes off his back: a low hero angle
 	P.set_tool("ak47")
+	c.track(P.rig, Vector3(0.9, 0.55, 1.7), Vector3(0, 1.4, 0), 40)
+	if not await c.wait(2.0): return
+	# it roars back
 	beast.pose.arm_r = -0.2
 	beast.pose.arm_l = -0.2
 	beast.pose.spine = 0.6
@@ -301,14 +389,17 @@ static func run(c: Cinematic) -> void:
 	beast.pose.jaw = 0.6
 	Sfx.play("pipe_roar", beast.global_position + Vector3(0, 2.5, 0), 1.0)
 	Sfx.music("drone", 0.35, 1.2)
-	c.move(P.global_position + Vector3(-2.4, 1.8, -2.2), beast.global_position + Vector3(0, 1.8, 0), P.global_position + Vector3(-2.0, 1.6, -1.6), beast.global_position + Vector3(0, 1.9, 0), 2.0, 46)
-	if not await c.wait(0.9): return
+	c.track(beast.P.head, Vector3(-0.4, 0.2, 2.2), Vector3(0, 0.1, 0), 34)
+	if not await c.wait(1.8): return
+	# over his shoulder, the sights coming up
+	c.move(P.global_position + Vector3(-2.4, 1.8, -2.2), beast.global_position + Vector3(0, 1.8, 0), P.global_position + Vector3(-2.0, 1.6, -1.6), beast.global_position + Vector3(0, 1.9, 0), 2.4, 46)
+	if not await c.wait(1.0): return
 	var WP = Game.weapon
 	beast.hp = 75.0
 	WP.cine_targets = [beast]
 	var aim_at: Vector3 = beast.P.chest.global_position + Vector3(0, 0.2, 0)
 	WP.cine_aim = aim_at
-	if not await c.wait(0.6): return
+	if not await c.wait(0.8): return
 	# a burst, a breath, another, and the head
 	for burst in 3:
 		if beast.dead:
@@ -317,9 +408,9 @@ static func run(c: Cinematic) -> void:
 		WP.cine_trigger = true
 		if burst == 1:
 			c.cut(beast.global_position + Vector3(-3.2, 1.6, -2.6), beast.global_position + Vector3(0, 2.0, 0), 44)
-		if not await c.wait(0.45): return
+		if not await c.wait(0.5): return
 		WP.cine_trigger = false
-		if not await c.wait(0.35): return
+		if not await c.wait(0.6): return
 	WP.cine_trigger = false
 	if not beast.dead:
 		beast.damage(999.0, Vector3(1, 0, 0), true)
@@ -328,7 +419,7 @@ static func run(c: Cinematic) -> void:
 	c.watch(Vector3(s.x - 1.5, 2.2, s.z - 6.4), beast, Vector3(0, 1.0, 0), 48)
 	var b1 := beast.global_position
 	var t_fall := 0.0
-	while t_fall < 2.6:
+	while t_fall < 2.8:
 		if not await c.wait(0.03): return
 		t_fall += 0.03
 		var k := clampf((t_fall - 0.6) / 1.6, 0, 1)
@@ -339,59 +430,119 @@ static func run(c: Cinematic) -> void:
 			c.shake(0.5)
 	WP.cine_aim = null
 	WP.cine_targets.clear()
-	P.set_tool("")
 	Sfx.play("boss_win", null, 0.5)
 	Sfx.music("", 0.0)
+	# the water settles; the boy cheers on his shoulders
+	c.move(Vector3(s.x - 0.5, 1.2, s.z - 3.0), Vector3(s.x + 1.6, s.floor_y + 1.0, s.z), Vector3(s.x - 0.8, 1.6, s.z - 3.4), Vector3(s.x + 1.6, s.floor_y + 1.1, s.z), 2.0, 46)
+	if not await c.wait(1.8): return
+	P.set_tool("")
 
 	# ---------------------------------------------------------- G. the van, and the sprint
-	var van := DeliveryVan.make(W, Vector3(s.x + 70.0, 0.02, W.R[2] - 3.5), -PI / 2)
+	# a horn, far off down the road: headlights coming
+	var van_z: float = W.R[2] - 3.5
+	var van_stop := Vector3(s.x - 24.0, 0.02, van_z)
+	var van := DeliveryVan.make(W, Vector3(s.x + 110.0, 0.02, van_z), -PI / 2)
 	ST.prop(van)
-	van.v = 22.0
-	van.drive([Vector3(-150, 0.02, W.R[2] - 3.5)], 22.0)
-	Sfx.play("horn", van.global_position, 0.9, 1.15)
+	# the street light over the spot where it pulls up (the kerb lamps here are dim): its livery reads
+	var lamp := SpotLight3D.new()
+	lamp.light_color = Color("#fff1d6")
+	lamp.light_energy = 4.0
+	lamp.spot_range = 16.0
+	lamp.spot_angle = 38.0
+	lamp.shadow_enabled = true
+	W.add_child(lamp)
+	ST.prop(lamp)
+	lamp.global_position = Vector3(van_stop.x + 0.5, 6.5, van_z + 6.5)
+	lamp.look_at(Vector3(van_stop.x + 0.5, 1.2, van_z), Vector3.UP)
+	W.traffic.clear_along(Vector3(s.x + 115.0, 0, van_z), Vector3(s.x - 160.0, 0, van_z))
+	van.v = 20.0
+	van.drive([Vector3(-170, 0.02, van_z)], 20.0)
+	van.stop_at = van_stop
+	Sfx.play("horn", van.global_position, 1.0, 1.15)
+	P.yaw = PI / 2
+	P.rig.rotation.y = P.yaw
+	c.track(P.rig, Vector3(-0.7, 1.75, -1.3), Vector3(0, 1.55, 3.0), 46)
+	if not await c.wait(1.4): return
+	# down the road: the van's lamps growing, the roof sign lit
+	c.watch(Vector3(s.x - 6.0, 1.3, van_z + 1.6), van, Vector3(0, 1.4, 0), 16)
 	Sfx.loop("cine", "engine", true, van.global_position, 0.9)
-	# a low wide on the road as it screams past behind him
-	c.watch(Vector3(s.x - 5.0, 0.7, W.R[2] - 0.6), van, Vector3(0, 1.2, 0), 54)
-	var t_van := 0.0
-	while van.global_position.x > s.x - 12.0 and t_van < 6.0:
-		if not await c.wait(0.03): return
-		t_van += 0.03
+	var follow_engine := func() -> void:
 		var lp = Sfx.loops.get("cine")
 		if lp != null and is_instance_valid(lp) and lp is AudioStreamPlayer3D:
 			lp.global_position = van.global_position
-	Sfx.play("tire_screech", van.global_position, 0.4)
-	# his head turns after it (the grill smell)
-	P.yaw = -PI / 2
-	P.rig.rotation.y = P.yaw
-	c.track(P.rig, Vector3(0.9, 1.75, 1.6), Vector3(0, 1.6, 0), 40)
-	if not await c.wait(1.0): return
-	Sfx.loop("cine", "", false)
-	# the boy back to his mother
+	var t_van := 0.0
+	while van.global_position.x > s.x + 22.0 and t_van < 5.0:
+		if not await c.wait(0.03): return
+		t_van += 0.03
+		follow_engine.call()
+	# screaming past behind the engineer, low on the tarmac, and braking hard
+	c.watch(Vector3(s.x - 4.0, 0.5, van_z + 2.4), van, Vector3(0, 1.1, 0), 50)
+	var screeched := false
+	t_van = 0.0
+	while van.v > 0.05 and t_van < 7.0:
+		if not await c.wait(0.03): return
+		t_van += 0.03
+		follow_engine.call()
+		if not screeched and van.global_position.x < van_stop.x + 14.0:
+			screeched = true
+			Sfx.play("tire_screech", van.global_position, 0.9)
+	Sfx.loop("cine", "engine", true, van.global_position, 0.45)
+	follow_engine.call()
+	# the livery, up close: a slow dolly down its side, badge to name
+	var vp := van.global_position
+	c.move(vp + Vector3(-2.6, 1.25, 3.3), vp + Vector3(-1.4, 1.3, 0.9), vp + Vector3(0.9, 1.35, 3.0), vp + Vector3(1.0, 1.25, 0.9), 3.8, 44, 40)
+	if not await c.wait(3.6): return
+	# the roof sign, glowing
+	c.cut(vp + Vector3(-1.2, 2.6, 2.6), vp + Vector3(0.7, 2.25, 0.0), 36)
+	if not await c.wait(1.6): return
+	# the boy back to his mother (the van idling down the road behind them)
 	var to_mom := mom.global_position + Vector3(0.3, 0, -0.8)
 	P.yaw = 0.0
 	P.auto_move = to_mom
 	c.watch(Vector3(s.x - s.hx - 6.5, 1.6, s.z - 3.0), P, Vector3(0, 1.3, 0), 46)
-	if not await c.wait_until(func(): return _near(P, to_mom, 0.4), 4.0): return
+	if not await c.wait_until(func(): return _near(P, to_mom, 0.4), 5.0): return
 	P.auto_move = null
 	P.yaw = 0.0
 	P.rig.rotation.y = 0.0
 	mom.yaw = PI
 	mom.act("catch")
 	P.cine_action = "hands"
-	c.say("Engineer", "He's safe. Stay here.", 2.4)
-	if not await c.wait(0.9): return
+	kid.carry(P.rig, Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0.66, 0.4)))
+	kid.act("cling")
+	c.move(to_mom + Vector3(2.4, 1.5, 1.4), to_mom + Vector3(0, 1.2, 0.5), to_mom + Vector3(1.8, 1.4, 1.0), to_mom + Vector3(0, 1.15, 0.5), 3.4, 42)
+	c.say("Engineer", "He's safe. Stay here.", 2.6)
+	if not await c.wait(1.2): return
 	kid.carry(mom.rig, Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0.68, 0.38)))
 	kid.act("cling")
 	P.cine_action = ""
 	Sfx.play("story_giggle", kid.global_position, 0.6)
-	if not await c.wait(1.3): return
+	if not await c.wait(2.0): return
+	# ...and the smell of the grill reaches him
+	P.yaw = -PI / 2
+	P.rig.rotation.y = P.yaw
+	c.track(P.rig.head_att, Vector3(0.45, 0.06, 0.5), Vector3(0, 0.08, 0), 32, 4.0)
+	c.say("Engineer", "…Shawaya?", 1.8)
+	if not await c.wait(1.9): return
+	# his eyes find it: the van, the badge, pulling away
+	c.watch(van_stop + Vector3(9.0, 1.35, 1.6), van, Vector3(0, 1.3, 0), 30)
+	van.stop_at = null
+	van.speed = 13.0
+	Sfx.play("horn", van.global_position, 0.8, 1.2)
+	Sfx.loop("cine", "engine", true, van.global_position, 0.9)
+	if not await c.wait(1.8): return
 	# and after the van, flat out
 	var chase := Vector3(s.x - 40.0, 0, W.R[2] - 1.0)
+	W.traffic.clear_along(P.global_position, chase)
 	P.auto_run = true
 	P.auto_move = chase
-	c.say("Engineer", "Hey! Shawayat Al Khaleej! Wait!", 2.6)
-	c.move(P.global_position + Vector3(4.0, 1.4, 1.5), P.global_position + Vector3(-6, 1.2, -2.5), P.global_position + Vector3(-4.0, 1.8, 2.0), P.global_position + Vector3(-20, 1.0, -4.5), 3.6, 50)
-	if not await c.wait(3.0): return
+	c.say("Engineer", "Hey! Shawayat Al Khaleej! Wait!", 3.0)
+	c.move(P.global_position + Vector3(4.0, 1.4, 1.5), P.global_position + Vector3(-6, 1.2, -2.5), P.global_position + Vector3(-4.0, 1.8, 2.0), P.global_position + Vector3(-20, 1.0, -4.5), 4.2, 50)
+	var t_run := 0.0
+	while t_run < 3.4:
+		if not await c.wait(0.05): return
+		t_run += 0.05
+		follow_engine.call()
+	Sfx.loop("cine", "", false)
 	c.fade(true, 1.4)
 	if not await c.wait(1.0): return
 

@@ -1009,6 +1009,60 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
   - **Performance** (GPU `--perf`): day 224 fps, night 218, lobby 173; draw calls 567/251/653. The new code runs only during a cinematic.
   - **Not yet done:** the playable van chase (checkpoints, closeness, completion) and Mission 2's Start.
 
+- **Cinematic Two polish: slower pacing, printed club kits, Shawayat Al Khaleej identity** (requested brief "CINEMATIC TWO POLISH")
+  - **Pacing** (`cine_emergency.gd`): the sequence went from about 66 s to **151 s on screen** (122 s game time; slow motion stretches it). It now has longer holds, smooth camera moves and no rapid cutting:
+    - an office crane, then a push-in on the monitor and then his face;
+    - the radio call ("A child?! Operations, Unit 07 here — I'm on my way!");
+    - a four-shot drive;
+    - the mother framed from the front, the toddler shown from the front while he dangles;
+    - a longer standoff;
+    - a side-on watch that follows the flight;
+    - the impact held at slow motion 0.07;
+    - the bounce, then the catch;
+    - the boy held up at arm's length ("…Nassrawi now?"), then shown in profile;
+    - the AK hero draw, then the defeat with no fade;
+    - the van's long-lens approach, a screeching stop under a street light, a dolly along the livery, the roof sign;
+    - the boy handed back to his mother, the "…Shawaya?" sniff, the van pulling away, the sprint.
+  - **Exact-frame swap:** a loop runs every frame until the toddler's head attachment reaches the ground. On that frame it swaps the kit to Al Nassr, freezes him, squashes him and flashes. The frame number and head height are recorded (`kid.impact`, `kid.kit_frame`) so the test can verify them.
+  - **Kits** (`tools/gen_story_art.py`, `character.gdshader`, `sculpt_characters.py`):
+    - Recreated from the published 2026-27 home shirts.
+    - **Al Ahli:** green scale pattern, white raglan sleeves with green Three Stripes, white collar, crest on the wearer's left, Adidas performance mark on the right, AMAALA sun mark with أمالا / AMAALA.
+    - **Al Nassr:** yellow, navy shoulder stripes, navy collar and cuffs with a gold line, round NASSR / RIYADH 1955 crest, HUMAIN.
+    - The whole shirt is drawn **per pixel** from the sculpted position. The torso print comes from a 2048×1676 atlas, front and back halves split at the side seam. Sleeves, stripes, cuffs and collar are drawn from the kit colours.
+    - Result: crisp edges at any distance, no stretching, nothing tied to triangle size.
+  - **Character shader bug found and fixed (all characters):** the material id was an interpolated varying. Across a triangle, 10.0 could come out as 9.99999, so the exact `==` checks failed on many pixels. Those pixels fell back to the vertex paint, which showed as triangle "teeth" and speckles. It is now `varying flat`.
+  - **Shawayat Al Khaleej:**
+    - The round badge was redrawn from the chain's storefront and menu photos: indigo #2c2385 ring, شواية الخليج arched, "منذ 1990", Gulf map over a kettle grill.
+    - The van is white with large printed-wrap decals: the logo and the name on both sides (3.2 m), the rear doors, the bonnet, plus a lit roof sign on both sides.
+    - The street shop fascia and blade sign use the same identity.
+  - **Licensed-art slots:** `assets/kits/<club>_kit.png` (a full atlas) replaces the recreated print when present.
+  - **References used:**
+    - footyheadlines, Al Ahli 26-27 home: https://www.footyheadlines.com/9592686186/al-ahli-saudi-26-27-home-away-kits-released.html
+    - footyheadlines, Al Nassr 26-27 home: https://www.footyheadlines.com/2026/05/adidas-al-nassr-26-27-home-kit.html
+    - Shwaiat Al-Khalij storefront and menu photos: https://saudiarestaurants.com/شواية-الخليج/ and https://www.ksarestaurantmenus.com/2025/02/shwaiat-alkhalij-menu-KSA.html
+  - **Tests** (GPU, `--story`, **42 passed, 0 failed**):
+    - New `test_kit_turntable`: both kits lit, front, back, side and chest close-up; screenshots inspected.
+    - `test_cine_emergency` checks:
+      - pacing between 120 and 180 s of real frames;
+      - the swap on the exact head-contact frame (frame 14519, head 0.059 m above the ground, Ahli before);
+      - three extra camera angles at the swap;
+      - caught after the bounce and kit kept;
+      - handed to the mother;
+      - AK kill;
+      - four livery decals;
+      - world restored;
+      - a skip mid-cinematic restores cleanly.
+    - `--kitonly` runs the turntable alone.
+    - All 54 cinematic screenshots reviewed.
+  - **Limitations (honest):**
+    - These are not official kit files. The crests, sponsor marks and maker's mark are hand-drawn recreations from photos.
+    - Al Nassr's collar and cuff ornament is simplified to a navy band with a gold line.
+    - The Al Ahli shorts and socks aren't verified against the real kit.
+    - The shorts' side stripe is still vertex paint, so it is softer-edged.
+    - Club and brand marks are trademarks: needs licensing before any release.
+    - The city stays Al Rimal.
+    - The playable chase isn't built yet.
+
 ## Next priorities
 1. Story Mode phase 2b: the playable delivery-van chase after Cinematic Two (checkpoints, closeness feedback, completion), and Mission 2 Start/skip state.
 2. Excavation dressing, continued: the structural site's timber shoring (one post, one beam and one strut as plain boxes) and the steel beams. Proper soldiers, walers and screw props.

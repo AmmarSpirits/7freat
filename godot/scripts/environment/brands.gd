@@ -260,6 +260,26 @@ static func _frame(cx: float, cz: float, dir: Vector3, qs: float) -> Dictionary:
 	var o := Vector3(cx, 0, cz) + dir * 24.5 + bas * Vector3(qs * 12.25, 0, 0)
 	return {"xf": Transform3D(bas, o), "ang": ang, "dir": dir, "cx": cx, "cz": cz}
 
+## a printed / lit panel: a textured quad facing +z of the frame (turned by `face`)
+static func _img(W, F: Dictionary, tex: Texture2D, p: Vector3, size: Vector2, face := 0.0, glow := 0.0) -> MeshInstance3D:
+	var q := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = size
+	q.mesh = qm
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = tex
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	m.alpha_scissor_threshold = 0.5
+	m.roughness = 0.45
+	if glow > 0.0:
+		m.emission_enabled = true
+		m.emission_texture = tex
+		m.emission_energy_multiplier = glow
+	q.material_override = m
+	q.transform = F.xf * Transform3D(Basis(Vector3.UP, face), p)
+	W.add_child(q)
+	return q
+
 static func _bx(B: MeshBatch, F: Dictionary, mat: Material, p: Vector3, size: Vector3, col: Color, extra := Basis.IDENTITY) -> void:
 	B.box(mat, F.xf * p, size, col, F.ang, Vector2.ZERO, extra)
 
@@ -674,12 +694,14 @@ static func shawaya(W, B: MeshBatch, p: Vector3, ry: float) -> void:
 	var bas := Basis(Vector3.UP, ry)
 	var F := {"xf": Transform3D(bas, p), "ang": ry}
 	var y := 0.0
-	var char_col := Color("#2b2522")
-	var flame := Color("#f07a14")
-	_bx(B, F, W.M.plain, Vector3(0, 4.55, 0.15), Vector3(7.4, 1.6, 0.25), char_col)
-	_tx(W, F, "شواية الخليج", Vector3(-1.2, 4.7, 0.29), 0.75, Color("#ffd9a0"), W.font_kufi, 3.8)
-	_tx(W, F, "SHAWAYAT AL KHALEEJ", Vector3(1.9, 4.2, 0.29), 0.26, flame, W.font_ar, 3.4)
-	var neon := _glow(W, flame, 2.0)
+	# the real stores' identity (Shwaiat Al-Khalij): a pale aluminium fascia with the Latin name, the round
+	# indigo badge and the Arabic name, lit at night; artwork from tools/gen_story_art.py
+	var char_col := Color("#2c2385")      # brand indigo (canopy, blade sign)
+	var flame := Color("#f07a14")         # the coals
+	_bx(B, F, W.M.plain, Vector3(0, 4.55, 0.15), Vector3(7.4, 1.6, 0.25), Color("#d9d9de"))
+	var fascia: Texture2D = load("res://assets/story/shawaya_fascia.png")
+	_img(W, F, fascia, Vector3(0, 4.55, 0.282), Vector2(7.3, 7.3 * fascia.get_height() / float(fascia.get_width())), 0.0, 0.45)
+	var neon := _glow(W, Color("#4b44c8"), 2.0)
 	_bx(B, F, neon, Vector3(0, 3.82, 0.29), Vector3(7.4, 0.05, 0.02), Color.WHITE)
 	# rotisserie display case projecting from the shopfront (left) and glass door (right)
 	var cz := 0.42
@@ -700,9 +722,9 @@ static func shawaya(W, B: MeshBatch, p: Vector3, ry: float) -> void:
 	_bx(B, F, W.M.glass, Vector3(2.3, 1.45, 0.14), Vector3(1.3, 2.1, 0.03), Color("#c4dbe8"))
 	# canopy over the shopfront and a projecting blade sign
 	_bx(B, F, W.M.plain, Vector3(3.55, 2.7, 1.0), Vector3(0.12, 1.0, 1.2), char_col)
+	var badge: Texture2D = load("res://assets/story/shawaya_logo.png")
 	for side in [1.0, -1.0]:
-		_tx(W, F, "شواية", Vector3(3.55 + side * 0.07, 2.88, 1.0), 0.32, flame, W.font_kufi, 1.0, side * PI / 2)
-		_tx(W, F, "الخليج", Vector3(3.55 + side * 0.07, 2.52, 1.0), 0.28, Color("#ffd9a0"), W.font_kufi, 1.0, side * PI / 2)
+		_img(W, F, badge, Vector3(3.55 + side * 0.065, 2.7, 1.0), Vector2(0.86, 0.86), side * PI / 2, 0.5)
 
 
 ## Customers at Al Baik on a continuous loop: they wait in the queue between the rails, go in to the

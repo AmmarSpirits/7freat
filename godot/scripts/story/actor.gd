@@ -9,7 +9,15 @@ extends Node3D
 ## Toddler: a child's proportions from the adult skeleton: the rig scaled down, the limbs shortened
 ## (the sculpt already has the big head and round build), and the club kit swappable on the fly.
 
-const KIT_ART := "res://assets/kits/%s_crest.png"   # licensed club art drops in here (shown on the chest)
+## the shirt print for each toddler kit: the recreated 2026-27 home shirts; a licensed official atlas
+## (same layout, see tools/gen_story_art.py) dropped in at assets/kits/<club>_kit.png replaces it
+const KITS := {"toddler_ahli": "res://assets/characters/kits/ahli_2627.png", "toddler_nassr": "res://assets/characters/kits/nassr_2627.png"}
+const KIT_ART := "res://assets/kits/%s_kit.png"
+## the trims (drawn per pixel by the character shader): from the same 2026-27 home shirts
+const KIT_TRIMS := {
+	"toddler_ahli": {"sleeve": "#f7f7f4", "stripe": "#0e7a4a", "collar": "#f7f7f4", "collar_line": "#0b5e3a", "cuff": "#0e7a4a", "cuff_line": "#f7f7f4"},
+	"toddler_nassr": {"sleeve": "#f4cf1f", "stripe": "#14234d", "collar": "#14234d", "collar_line": "#d9b21c", "cuff": "#14234d", "cuff_line": "#d9b21c"},
+}
 
 var rig: HumanRig
 var variant := ""
@@ -25,10 +33,12 @@ var airborne := false
 var head_first := false     # while thrown: the head leads along the flight path
 var hang: Node3D = null     # held up by the collar: hangs `hang_drop` below this node, swinging
 var hang_drop := 0.85
+var frozen := false         # held exactly as it is (the impact frame's head-down pose)
+var squash := 0.0           # 1 = squashed flat on landing, springs back (cartoon)
+var impact := {}            # the cinematic's record of the head-contact frame (tests read it)
 var _t := 0.0
 var child := false
 var _cur := 0.0
-var _crest: Sprite3D = null
 
 static func make(parent: Node, v: String, at: Vector3, face: float, is_child := false) -> StoryActor:
 	var a := StoryActor.new()
@@ -65,32 +75,26 @@ func _make_child() -> void:
 	rig.position.y = -(0.44 + 0.42) * (1.0 - CHILD_LEG) * CHILD_SCALE
 	if rig.foot_lock:
 		rig.foot_lock.active = false
-	_crest_for(variant)
+	_kit_for(variant)
 
 ## swap the toddler's kit (a second sculpt of the same child): mesh, and the crest art if it was dropped in
+var kit_frame := -1         # the process frame the kit last changed on (tests compare it with impact.frame)
 func set_kit(v: String) -> void:
+	kit_frame = Engine.get_process_frames()
 	variant = v
 	rig.variant = v
 	rig.mesh_i.mesh = HumanRig.variant_mesh(v)
-	_crest_for(v)
+	_kit_for(v)
 
-func _crest_for(v: String) -> void:
-	var club := v.trim_prefix("toddler_")
-	var path := KIT_ART % club
-	if _crest:
-		_crest.queue_free()
-		_crest = null
-	if not ResourceLoader.exists(path):
+static var _kit_cache := {}
+func _kit_for(v: String) -> void:
+	if not KITS.has(v):
+		rig.set_kit_texture(null)
 		return
-	var att := BoneAttachment3D.new()
-	att.bone_name = "chest"
-	rig.skel.add_child(att)
-	_crest = Sprite3D.new()
-	_crest.texture = load(path)
-	_crest.pixel_size = 0.07 / maxf(1.0, float(_crest.texture.get_width()))
-	_crest.position = Vector3(0.055, 0.1, 0.125)
-	_crest.shaded = true
-	att.add_child(_crest)
+	if not _kit_cache.has(v):
+		var lic := KIT_ART % v.trim_prefix("toddler_")
+		_kit_cache[v] = load(lic if ResourceLoader.exists(lic) else KITS[v])
+	rig.set_kit_texture(_kit_cache[v], KIT_TRIMS[v])
 
 func walk_to(p: Vector3, spd := 1.3) -> void:
 	target = p
@@ -101,6 +105,7 @@ func act(name: String) -> void:
 
 func carry(node: Node3D, off := Transform3D.IDENTITY) -> void:
 	hang = null
+	frozen = false
 	holder = node
 	hold_off = off
 	airborne = false
@@ -112,6 +117,7 @@ func release() -> void:
 func throw(v: Vector3, sp: Vector3) -> void:
 	holder = null
 	hang = null
+	frozen = false
 	airborne = true
 	vel = v
 	spin = sp
@@ -121,6 +127,14 @@ func arrived() -> bool:
 
 func _process(dt: float) -> void:
 	_t += dt
+	if child and squash > 0.0:
+		squash = maxf(0.0, squash - dt * 6.0)
+		var w := sin(squash * PI * 1.5) * squash
+		rig.scale = Vector3(1.0 + 0.22 * w, 1.0 - 0.3 * w, 1.0 + 0.22 * w) * CHILD_SCALE
+	if frozen:
+		rig.set_locomotion(0.0, 0.0, 1.0, dt)
+		rig.set_action(action, dt)
+		return
 	if hang != null and is_instance_valid(hang):
 		var sw := sin(_t * 5.5) * 0.18
 		global_position = hang.global_position - Vector3(0, hang_drop, 0) * cos(sw) + Vector3(cos(yaw), 0, -sin(yaw)) * sin(sw) * hang_drop

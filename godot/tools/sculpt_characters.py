@@ -945,31 +945,69 @@ class Character:
             self.g_lanyard(strap=pal.get("strap", "#1a5fa8"))
 
     def outfit_kit(self):
-        """a child's football kit: short-sleeved shirt worn loose over shorts, collar and cuff trim,
-        side stripes, shorts with a side stripe, long socks, trainers. Club colours come from the palette
-        (recreated from the published kit colours; no crests or sponsor marks; official art can be
-        dropped in at run time, see scripts/story/kit.gd)."""
+        """a child's football kit, modelled on a real home shirt (palette from the club's kit):
+        - the whole shirt is flag 10 and keeps its rest position (x, y in UV2, z in UV.x): the shader
+          draws it per pixel, the torso print from the kit atlas (pattern, crest, sponsor, maker's
+          mark; tools/gen_story_art.py) and the raglan sleeves, three stripes, collar and cuffs from
+          the kit colours, so every edge is crisp whatever the triangle size
+        - the vertex colours painted here are the fallback without a kit texture
+        - shorts with a side stripe, long socks, trainers"""
         pal = self.p["palette"]
-        body, trim = hexc(pal.get("shirt", "#0b7a3e")), hexc(pal.get("trim", "#ffffff"))
-        accent = hexc(pal.get("accent", pal.get("trim", "#ffffff")))
+        body, sleeve = hexc(pal.get("shirt", "#0b7a3e")), hexc(pal.get("sleeve", pal.get("shirt", "#0b7a3e")))
+        stripe_c = hexc(pal.get("stripes", "#ffffff"))
+        collar_c, collar_line = hexc(pal.get("collar", "#ffffff")), hexc(pal.get("collar_line", pal.get("stripes", "#ffffff")))
+        cuff_c, cuff_line = hexc(pal.get("cuff", pal.get("stripes", "#ffffff"))), hexc(pal.get("cuff_line", pal.get("shirt", "#ffffff")))
+        sleeve_end = 0.2
         # the shirt is worn over the shorts: thicker than their waistband so it always covers it
-        self.g_shirt(pal.get("shirt", "#0b7a3e"), t=0.013, sleeve_end=0.2, tuck=0.86, collar=True, rough=0.55)
+        self.g_shirt(pal.get("shirt", "#0b7a3e"), t=0.013, sleeve_end=sleeve_end, tuck=0.86, collar=True, rough=0.55)
         name, f, _, w = self.layers[-1]
+        sh_l, el_l = J("upperarm.L"), J("forearm.L")
 
         def shirt_paint(P):
             x, y, z = P[:, 0], P[:, 1], P[:, 2]
-            c = np.tile(body, (len(P), 1))
-            collar = y > 1.495
-            c[collar] = trim
+            ax = np.abs(x)
+            n = len(P)
+            c = np.tile(body, (n, 1))
+            flag = np.where(z >= 0.0, 10, 11)
+            # the sleeves: the arm tube, and the raglan panel running up to the collar
+            arm_x = sh_l[0] + (sh_l[1] - y) * (el_l[0] - sh_l[0]) / (sh_l[1] - el_l[1])
+            sleeve_m = np.zeros(n, bool)
+            at = np.zeros(n)
+            ad = el_l - sh_l
+            al = np.linalg.norm(ad)
+            ad = ad / al
             for side in ("L", "R"):
-                at = self.arm_t(P, side)
-                near = np.linalg.norm(P - J("upperarm." + side), axis=1) < 0.3
-                c[near & (at > 0.165) & (at < 0.205)] = trim            # sleeve cuffs
-            stripes = (np.abs(np.abs(x) - 0.158) < 0.011) & (y < 1.42) & (y > 0.88) & (np.abs(z) < 0.08)
-            c[stripes] = accent                                         # side panels
-            hem = (y < 0.885) & (y > 0.862)
-            c[hem] = accent
-            return c, 0.55, 0
+                a = self.arm_t(P, side)
+                on_side = (x > 0) if side == "L" else (x < 0)
+                # the sleeve tube: close to the upper-arm bone and outboard of the ribcage (the arm hangs
+                # right beside the flank, so distance alone would take the jersey's sides too)
+                Q = P * np.array([1.0 if side == "L" else -1.0, 1, 1]) - sh_l
+                along = Q @ ad
+                perp = np.linalg.norm(Q - np.outer(along, ad), axis=1)
+                tube = on_side & (along > -0.02) & (along < sleeve_end + 0.02) & (perp < 0.068) & (ax > 0.168)
+                sleeve_m |= tube
+                at = np.where(on_side, a, at)
+            raglan = (ax - 0.075 > (1.50 - y) * 0.5) & (y > 1.28)
+            sleeve_m |= raglan
+            c[sleeve_m] = sleeve
+            flag[sleeve_m] = 0
+            # three stripes from the collar over the shoulder and down the outside of the sleeve
+            outer = (y > 1.43) | (ax > arm_x + 0.004)
+            for zk in (-0.022, 0.0, 0.022):
+                st = sleeve_m & outer & (np.abs(z - zk) < 0.0068) & (at < sleeve_end - 0.03) & (ax > 0.08)
+                c[st] = stripe_c
+            # cuffs: a band with a fine line through it
+            cuff = sleeve_m & (at > sleeve_end - 0.03)
+            c[cuff] = cuff_c
+            c[cuff & (np.abs(at - (sleeve_end - 0.015)) < 0.0035)] = cuff_line
+            # the collar: its own colour with a line round it
+            collar = y > 1.495
+            c[collar] = collar_c
+            c[collar & (np.abs(y - 1.522) < 0.005)] = collar_line
+            # the whole shirt is drawn per pixel by the shader (mat 10) from the rest position: the
+            # colours above are only the fallback without a kit texture
+            flag[:] = 10
+            return c, 0.55, flag
         self.layers[-1] = (name, f, shirt_paint, w)
         self.g_trousers(pal.get("shorts", "#ffffff"), t=0.008, top=0.92, end=0.27, pockets=False)
         name, f, _, w = self.layers[-1]
@@ -1459,6 +1497,12 @@ def build(ch, out_path, h=0.003):
     hc = np.array([0.0, 1.745, 0.012])
     rel = Vb[src_v] - hc
     out_uv2 = np.stack([np.arctan2(-rel[:, 0], -rel[:, 2]) * 0.12, Vb[src_v][:, 1]], 1).astype(np.float32)
+    # football shirt: its sculpted position (x, y in UV2, z in UV.x), the space its paint and the
+    # shader's joint constants live in (not Vb: un-skinning by blended inverse matrices jitters from
+    # vertex to vertex and would break the print's edges into teeth)
+    kit = fflag[src_f] == 10
+    out_uv2[kit] = V[src_v][kit][:, :2]
+    out_uv[kit, 0] = V[src_v][kit][:, 2]
     out_b = bones[src_v].astype(np.int32)
     out_w = weights[src_v].astype(np.float32)
     # Godot treats clockwise triangles as front faces
@@ -1500,14 +1544,20 @@ CAST = {
     # Story Mode: the toddler in his club's kit (Al Ahli green and white), and the same child in the
     # rival club's kit (Al Nassr yellow and blue) for the swap on the catch. Big head and soft, round build;
     # the game scales the rig down and shortens the limbs (scripts/story/toddler.gd).
+    # Al Ahli 2026-27 home: green scale-print body, white raglan sleeves with green Three Stripes, green
+    # cuffs, white collar (print atlas: assets/characters/kits/ahli_2627.png)
     "toddler_ahli": dict(outfit="kit", skin="#c99068", hair="curly", hair_col="#1c1410", beard="none", head=1.42, jaw=0.82, nose=0.7,
-                         build=0.9, belly=0.9, tris=30000, seed=13.0, lip_col="#b8645c",
-                         palette={"shirt": "#0a7a3c", "trim": "#ffffff", "accent": "#ffffff", "shorts": "#ffffff", "shorts_stripe": "#0a7a3c",
-                                  "socks": "#0a7a3c", "sock_top": "#ffffff"}),
+                         build=0.9, belly=0.9, tris=60000, seed=13.0, lip_col="#b8645c",
+                         palette={"shirt": "#0e7a4a", "sleeve": "#f7f7f4", "stripes": "#0e7a4a", "collar": "#f7f7f4",
+                                  "collar_line": "#0b5e3a", "cuff": "#0e7a4a", "cuff_line": "#f7f7f4",
+                                  "shorts": "#f7f7f4", "shorts_stripe": "#0e7a4a", "socks": "#0e7a4a", "sock_top": "#f7f7f4"}),
+    # Al Nassr 2026-27 home: yellow knit body, navy Three Stripes on the shoulders, navy collar and cuff
+    # bands with gold ornament (simplified to a gold line), navy shorts, yellow socks
     "toddler_nassr": dict(outfit="kit", skin="#c99068", hair="curly", hair_col="#1c1410", beard="none", head=1.42, jaw=0.82, nose=0.7,
-                          build=0.9, belly=0.9, tris=30000, seed=13.0, lip_col="#b8645c",
-                          palette={"shirt": "#f6c90e", "trim": "#1c3f94", "accent": "#1c3f94", "shorts": "#1c3f94", "shorts_stripe": "#f6c90e",
-                                   "socks": "#f6c90e", "sock_top": "#1c3f94"}),
+                          build=0.9, belly=0.9, tris=60000, seed=13.0, lip_col="#b8645c",
+                          palette={"shirt": "#f4cf1f", "sleeve": "#f4cf1f", "stripes": "#14234d", "collar": "#14234d",
+                                   "collar_line": "#d9b21c", "cuff": "#14234d", "cuff_line": "#d9b21c",
+                                   "shorts": "#14234d", "shorts_stripe": "#f4cf1f", "socks": "#f4cf1f", "sock_top": "#14234d"}),
     "citizen_woman": dict(outfit="abaya", female=True, skin="#b98564", beard="none", hair="none", seed=12.0, lip_col="#9a5650",
                           palette={"robe": "#121214", "hijab": "#121214"}),
 }
