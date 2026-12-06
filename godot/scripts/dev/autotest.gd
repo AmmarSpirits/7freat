@@ -1419,8 +1419,41 @@ func test_truck() -> void:
 	P.place_at(Vector3(door.x, 0.2, door.z), 0)
 	await wait(0.3)
 	await tap("interact")
-	await wait(0.7)
+	# the driver's door swings open while getting in, never through the driver, and shuts behind them
+	var door_max := 0.0
+	var door_hit := 0.0
+	var door_shot := false
+	for f in 42:
+		await frames(1)
+		door_max = maxf(door_max, T.door_a)
+		if not P.in_vehicle:
+			# the door's trailing edge must stay clear of the player's body (capsule ~0.3 m)
+			var hinge: Vector3 = T.door.global_position
+			var edge: Vector3 = T.door.to_global(Vector3(0, 0, -T.DOOR_LEN))
+			var pp := Vector2(P.global_position.x, P.global_position.z)
+			var seg := Geometry2D.get_closest_point_to_segment(pp, Vector2(hinge.x, hinge.z), Vector2(edge.x, edge.z))
+			door_hit = maxf(door_hit, 0.28 - pp.distance_to(seg))
+		if T.door_a > 1.0 and not door_shot:
+			door_shot = true
+			var dp: Vector3 = T.world_pt(3.6, 2.6)
+			main.cam.free_cam = [Vector3(dp.x, 1.6, dp.z), T.door.global_position + Vector3(0, 0.9, 0) + (T.global_position - T.door.global_position) * 0.25]
+			await shot("truck_door_open")
+			main.cam.free_cam = null
 	check("Enter truck (E at the door)", P.in_vehicle and T.occupied)
+	check("Driver's door swings open on entering and never through the driver", door_max > 1.0 and door_hit <= 0.0, "max open %.2f rad, worst overlap %.3f m" % [door_max, door_hit])
+	await wait(0.6)
+	check("Driver's door is shut once seated", T.door_a == 0.0, "door %.2f rad" % T.door_a)
+	# look into the cab through the open door: floor, seat, door card and the seated driver
+	T.open_door(1.0)
+	await wait(0.45)
+	var cp: Vector3 = T.world_pt(2.7, 0.35)
+	var ct: Vector3 = T.world_pt(0.5, 1.2)
+	main.cam.free_cam = [Vector3(cp.x, 1.75, cp.z), Vector3(ct.x, 0.95, ct.z)]
+	await frames(2)
+	await shot("truck_door_cabin")
+	main.cam.free_cam = null
+	await wait(1.4)
+	check("Driver's door shuts again after being opened from the seat", T.door_a == 0.0, "door %.2f rad" % T.door_a)
 	await wait(0.3)
 	var seat_d: float = T.body.to_local(P.global_position).distance_to(P.SEAT)
 	check("Driver seated at the wheel while driving", P.visible and P.rig.action == "drive" and seat_d < 0.05, "visible %s, action '%s', %.2f m from seat" % [P.visible, P.rig.action, seat_d])

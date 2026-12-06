@@ -330,7 +330,8 @@ func enter_truck() -> void:
 	P.yaw = atan2(truck.global_position.x - door.x, truck.global_position.z - door.z)
 	P.rig.rotation.y = P.yaw
 	P.rig.play_oneshot("enter_vehicle")
-	Sfx.play("door", truck.global_position + Vector3(0, 1, 0), 0.8)
+	# the door opens as soon as the driver is clear of its swing and shuts (with the slam) once seated
+	truck.open_door(0.55)
 
 func _finish_enter() -> void:
 	_enter_t = -1.0
@@ -352,7 +353,10 @@ func exit_truck() -> void:
 	P.get_node("CollisionShape3D").disabled = false
 	P.place_at(Vector3(p.x, world.ground_height(p.x, p.z) + 0.05, p.z), truck.yaw + PI / 2)
 	P.rig.play_oneshot("exit_vehicle")
-	Sfx.play("door", truck.global_position + Vector3(0, 1, 0), 0.8)
+	if truck.body.to_local(p).x > 1.0:
+		truck.open_door(0.5)      # out through the driver's door; it slams behind you
+	else:
+		Sfx.play("door", truck.global_position + Vector3(0, 1, 0), 0.8)
 	Sfx.engine(false, 0, 0, 0)
 	cam.yaw = truck.yaw + PI
 	Game.changed()
@@ -452,7 +456,13 @@ func _physics_process(dt: float) -> void:
 	Game.S.clock = fmod(float(Game.S.clock) + dt, 1440.0)
 	if _enter_t >= 0:
 		_enter_t += dt
-		player.rig.set_locomotion(0, 0, 0, dt)
+		# step back behind the door's swing (a few tens of cm when stood at the door)
+		var to: Vector3 = truck.door_stand() - player.global_position
+		to.y = 0.0
+		var step := minf(to.length(), 2.5 * dt)
+		if step > 0.001:
+			player.global_position += to.normalized() * step
+		player.rig.set_locomotion(step / maxf(dt, 0.0001), 0, 0, dt)
 		if _enter_t > 0.45:
 			_finish_enter()
 	player.update(dt, cam.yaw, cam.pitch, cam.dir)

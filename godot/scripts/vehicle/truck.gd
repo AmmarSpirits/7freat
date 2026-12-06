@@ -31,6 +31,13 @@ var towing := false
 var parked_at_site := false
 var controls := true
 var body: Node3D
+var door: Node3D          # driver's door hinge (rotates about y; 0 = shut)
+var door_inner: Node3D
+var door_a := 0.0         # how far open, radians
+var _door_hold := 0.0
+var _door_w := 0.0
+const DOOR_OPEN := 1.15
+const DOOR_LEN := 0.62
 var wheels := []
 var cargo: Node3D
 var heads := []
@@ -64,6 +71,8 @@ func _bx(w: float, h: float, d: float, m: Material, x: float, y: float, z: float
 func _build_model() -> void:
 	var parts: Dictionary = TruckModel.new().build(self)
 	body = parts.body
+	door = parts.door
+	door_inner = parts.door_inner
 	wheels = parts.wheels
 	head_mat = parts.head_mat
 	tail_mat = parts.tail_mat
@@ -91,12 +100,14 @@ func _build_model() -> void:
 	# livery: Arabic + English municipal identification on the doors, service text on the bed sides
 	var font: Font = load("res://assets/fonts/IBMPlexSansArabic-Bold.ttf")
 	var kufi: Font = load("res://assets/fonts/ReemKufi.ttf")
+	# the municipal emblem rides on the rear door (the front door is too short for it); the unit number
+	# is on the front door, so on the driver's side it swings with the door
 	for s in [-1, 1]:
-		for spec in [[0.95, 1.0, "أمانة منطقة الرمال", 40, Color.WHITE, kufi], [0.95, 0.88, "AL RIMAL REGION MUNICIPALITY", 15, Color(1, 1, 1, 0.92), font],
+		for spec in [[0.42, 1.0, "أمانة منطقة الرمال", 34, Color.WHITE, kufi], [0.42, 0.88, "AL RIMAL REGION MUNICIPALITY", 13, Color(1, 1, 1, 0.92), font],
 				# bed side: Arabic service name above the band (clear of the rear arch), English in the
 				# band between the cab and the arch
 				[-1.62, 1.27, "صيانة الطرق والحفريات", 26, Color("#0c7447"), font], [-0.7, 1.0, "ROAD MAINTENANCE · 940", 13, Color(1, 1, 1, 0.92), font],
-				[0.6, 1.27, "الوحدة ٠٧", 16, Color("#1d2023"), font], [0.22, 1.27, "UNIT 07", 14, Color("#1d2023"), font]]:
+				[1.33, 1.29, "الوحدة ٠٧", 16, Color("#1d2023"), font], [1.33, 1.21, "UNIT 07", 14, Color("#1d2023"), font]]:
 			var l := Label3D.new()
 			l.font = spec[5]
 			l.text = spec[2]
@@ -107,7 +118,8 @@ func _build_model() -> void:
 			l.alpha_cut = Label3D.ALPHA_CUT_DISCARD
 			l.position = Vector3(s * (TruckModel.W + 0.012), spec[1], spec[0])
 			l.rotation.y = s * PI / 2
-			body.add_child(l)
+			var on_door: bool = s > 0 and spec[0] > TruckModel.DZ0 and spec[0] < TruckModel.DZ1
+			(door_inner if on_door else body).add_child(l)
 	# Saudi plates front and rear (shared plate atlas, the truck's own row), just proud of the mounts
 	var pm := CarModel.plate_mesh(CarModel.TRUCK_PLATE)
 	for pl in [[Vector3(0, 0.64, 3.2075), 0.0], [Vector3(0, 0.75, -3.1375), PI]]:
@@ -163,6 +175,44 @@ func world_pt(lx: float, lz: float) -> Vector3:
 	return Vector3(global_position.x + lx * c + lz * s, 0, global_position.z - lx * s + lz * c)
 
 func door_pos() -> Vector3: return world_pt(1.55, 0.9)
+## where the driver stands to open the door: behind its swing
+func door_stand() -> Vector3: return world_pt(1.45, 0.55)
+
+## open the driver's door and keep it open for `hold` seconds, then it swings shut (with the slam)
+func open_door(hold: float) -> void:
+	_door_hold = maxf(_door_hold, hold)
+
+## how far the door may open without passing through the player standing by it
+func _door_clear() -> float:
+	var P = Game.player
+	if P == null or P.in_vehicle:
+		return DOOR_OPEN
+	var r: Vector3 = body.to_local(P.global_position) - Vector3(TruckModel.W, 0, TruckModel.DZ1)
+	var d := Vector2(r.x, r.z).length()
+	var R := 0.32
+	if d > DOOR_LEN + R or r.x < -0.1:
+		return DOOR_OPEN
+	if d <= R:
+		return 0.0
+	return clampf(atan2(r.x, -r.z) - asin(R / d), 0.0, DOOR_OPEN)
+
+func _update_door(dt: float) -> void:
+	if door == null:
+		return
+	_door_hold -= dt
+	var want := minf(DOOR_OPEN if _door_hold > 0.0 else 0.0, _door_clear())
+	var was := door_a
+	if want >= door_a:
+		door_a = U.damp(door_a, want, 9.0, dt)    # eases open
+		_door_w = 0.0
+	else:
+		_door_w += dt * 9.0                        # swings shut, picking up speed
+		door_a = maxf(want, door_a - _door_w * dt)
+		if door_a <= 0.001 and was > 0.001:
+			door_a = 0.0
+			_door_w = 0.0
+			Sfx.play("door", door.global_position + Vector3(0, 1, 0), 0.8)
+	door.rotation.y = -door_a
 func rear_pos() -> Vector3: return world_pt(0, -3.4)
 func speed_kmh() -> float: return absf(v) * 3.6
 
@@ -232,6 +282,7 @@ func reset_susp_peak() -> void:
 	susp_peak = {"pitch_min": pitch_v, "pitch_max": pitch_v, "roll_min": roll_v, "roll_max": roll_v}
 
 func update(dt: float) -> void:
+	_update_door(dt)
 	crash_cd -= dt
 	var S := Game.S
 	var eng := 1.0 + 0.12 * int(S.upg.engine)

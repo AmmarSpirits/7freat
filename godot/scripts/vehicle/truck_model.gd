@@ -16,6 +16,10 @@ const WR := 0.42         # wheel radius
 const ARCH := 0.53       # wheel-arch radius
 const FZ := 1.95         # front axle z
 const RZ := -1.75        # rear axle z
+const DZ0 := 0.93        # driver's door: rear seam (B-pillar)
+const DZ1 := 1.55        # driver's door: front seam, where the hinge is
+const DGAP := 0.006      # shut line either side of the door
+const DOOR_T := 0.07     # door skin thickness
 
 var mats := {}
 
@@ -234,6 +238,38 @@ static func _flat_poly(B: MeshBatch, mat: Material, poly: PackedVector2Array, z:
 				st.add_vertex(Vector3(poly[k].x, poly[k].y, z))
 	B.add_mesh(st.commit(), mat, Transform3D.IDENTITY, Color.WHITE)
 
+## (z, y) rectangle covering the whole height of the truck between z0 and z1
+static func _zband(z0: float, z1: float) -> PackedVector2Array:
+	return PackedVector2Array([Vector2(z0, -1.0), Vector2(z1, -1.0), Vector2(z1, 3.0), Vector2(z0, 3.0)])
+
+## box at x, y running along z from z0 to z1
+static func _zbox(B: MeshBatch, mat: Material, x: float, y: float, w: float, h: float, z0: float, z1: float) -> void:
+	B.box(mat, Vector3(x, y, (z0 + z1) / 2), Vector3(w, h, z1 - z0), Color.WHITE)
+
+## square bar of thickness t from a to b (both in body space)
+static func _bar(B: MeshBatch, mat: Material, a: Vector3, b: Vector3, t: float) -> void:
+	var d := b - a
+	if d.length() < 0.01:
+		return
+	B.add_mesh(U.box(t, t, d.length() + t), mat, Transform3D(Basis.looking_at(d, Vector3.RIGHT if absf(d.normalized().y) > 0.99 else Vector3.UP), (a + b) / 2), Color.WHITE)
+
+## double-sided quad across x0..x1 along the (z, y) segment a-b
+static func _xquad(B: MeshBatch, mat: Material, a: Vector2, b: Vector2, x0: float, x1: float) -> void:
+	var q := [Vector3(x0, a.y, a.x), Vector3(x1, a.y, a.x), Vector3(x1, b.y, b.x), Vector3(x0, b.y, b.x)]
+	var n: Vector3 = (q[1] - q[0]).cross(q[3] - q[0]).normalized()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for facing in [1.0, -1.0]:
+		for t in [[0, 1, 2], [0, 2, 3]]:
+			var idx: Array = t.duplicate()
+			if facing > 0:      # Godot's front faces wind clockwise as seen along -normal
+				idx.reverse()
+			for k in idx:
+				st.set_normal(n * facing)
+				st.set_uv(Vector2(q[k].x, q[k].y))
+				st.add_vertex(q[k])
+	B.add_mesh(st.commit(), mat, Transform3D.IDENTITY, Color.WHITE)
+
 static func rbox(w: float, h: float, d: float, r: float) -> Mesh:
 	return Furniture.rbox(w, h, d, r)
 
@@ -254,10 +290,40 @@ func build(T: Node3D) -> Dictionary:
 	prof.append(Vector2(-0.12, SILL))
 	for p in arch(FZ, WR, ARCH, SILL):
 		prof.append(p)
-	B.add_mesh(extrude(prof, -W, W, 0.06), P.paint, Transform3D.IDENTITY, white)
-	# --- greenhouse: tinted glass all round, painted roof and pillars
+	# The driver's door (front, +x = the truck's left) is its own panel on a hinge at its front edge, so
+	# the opening is real: the body is split at the door seams into a front piece (hood, fender) and a
+	# rear piece (rear doors, cab back), with only the passenger door's shell in between. The front
+	# cabin is open to the glass above, with its floor, seats and trim built below.
+	var band := _zband(DZ0, DZ1)
+	for piece in Geometry2D.clip_polygons(prof, band):
+		B.add_mesh(extrude(piece, -W, W, 0.06), P.paint, Transform3D.IDENTITY, white)
+	for piece in Geometry2D.intersect_polygons(prof, band):
+		B.add_mesh(extrude(piece, -W, -W + DOOR_T, 0.02), P.paint, Transform3D.IDENTITY, white)
+	var D := MeshBatch.new()      # the door, built in body space and hung from its hinge below
+	var dband := _zband(DZ0 + DGAP, DZ1 - DGAP)
+	for piece in Geometry2D.intersect_polygons(prof, dband):
+		D.add_mesh(extrude(piece, W - DOOR_T, W, 0.02), P.paint, Transform3D.IDENTITY, white)
+	var dmid := (DZ0 + DZ1) / 2
+	D.box(P.interior, Vector3(W - DOOR_T - 0.015, 0.98, dmid), Vector3(0.03, 0.7, DZ1 - DZ0 - 0.06), white)   # door card
+	D.box(P.trim, Vector3(W - DOOR_T - 0.05, 1.12, dmid - 0.04), Vector3(0.06, 0.05, 0.4), white)              # armrest
+	# --- greenhouse: tinted glass all round, painted roof and pillars. Side windows are flat panels so
+	# the driver's door can carry its own window; windscreen and rear glass span the cab.
 	var gh := PackedVector2Array([Vector2(1.96, 1.36), Vector2(1.2, 1.9), Vector2(0.02, 1.92), Vector2(-0.1, 1.36)])
-	B.add_mesh(extrude(gh, -W + 0.08, W - 0.08, 0.05), P.glass, Transform3D.IDENTITY, white)
+	var gx := W - 0.08
+	_xquad(B, P.glass, gh[0], gh[1], -gx, gx)
+	_xquad(B, P.glass, gh[2], gh[3], -gx, gx)
+	_side_poly(B, P.glass, gh, -gx)
+	for piece in Geometry2D.clip_polygons(gh, dband):
+		_side_poly(B, P.glass, piece, gx)
+	for piece in Geometry2D.intersect_polygons(gh, dband):
+		_side_poly(D, P.glass, piece, gx)
+		# window frame round the door glass (inside the pillars and roof while shut, seen when open)
+		for i in piece.size():
+			var a: Vector2 = piece[i]
+			var b: Vector2 = piece[(i + 1) % piece.size()]
+			if a.y > 1.37 or b.y > 1.37:
+				if not (a.y < 1.37 and b.y < 1.37):
+					_bar(D, P.trim, Vector3(gx, a.y, a.x), Vector3(gx, b.y, b.x), 0.03)
 	var roof := PackedVector2Array([Vector2(1.24, 1.88), Vector2(1.16, 1.97), Vector2(0.04, 1.99), Vector2(0.0, 1.9)])
 	B.add_mesh(extrude(roof, -W + 0.06, W - 0.06, 0.04), P.paint, Transform3D.IDENTITY, white)
 	for s in [-1.0, 1.0]:
@@ -270,8 +336,13 @@ func build(T: Node3D) -> Dictionary:
 		B.add_mesh(U.box(0.07, pd.length(), 0.09), P.paint, Transform3D(Basis(Vector3.RIGHT, atan2(pd.z, pd.y)), (a + b) / 2), white)
 		B.box(P.paint, Vector3(x, 1.64, 0.92), Vector3(0.07, 0.56, 0.1), white)
 		B.box(P.paint, Vector3(x, 1.64, -0.06), Vector3(0.07, 0.56, 0.12), white)
-		# window seals
-		B.box(P.trim, Vector3(s * (W - 0.02), 1.385, 0.92), Vector3(0.04, 0.03, 2.1), white)
+		# window seals (on the driver's side, the door carries its own length)
+		if s < 0:
+			B.box(P.trim, Vector3(s * (W - 0.02), 1.385, 0.92), Vector3(0.04, 0.03, 2.1), white)
+		else:
+			_zbox(B, P.trim, W - 0.02, 1.385, 0.04, 0.03, -0.13, DZ0)
+			_zbox(B, P.trim, W - 0.02, 1.385, 0.04, 0.03, DZ1, 1.97)
+			_zbox(D, P.trim, W - 0.02, 1.385, 0.04, 0.03, DZ0 + DGAP, DZ1 - DGAP)
 	# rear window (cab back) slider frame
 	B.box(P.trim, Vector3(0, 1.64, -0.115), Vector3(1.5, 0.04, 0.02), white)
 	B.box(P.trim, Vector3(0, 1.64, -0.112), Vector3(0.03, 0.48, 0.02), white)
@@ -281,15 +352,25 @@ func build(T: Node3D) -> Dictionary:
 		var xo: float = s * (W + 0.002)
 		for z in [1.55, 0.93, -0.08]:
 			B.box(P.trim, Vector3(xo, (SILL + BELT) / 2 + 0.03, z), Vector3(0.004, BELT - SILL - 0.1, 0.012), white)
-		B.box(P.trim, Vector3(xo, 0.62, 0.72), Vector3(0.004, 0.012, 1.7), white)
-		for z in [1.3, 0.42]:
-			B.add_mesh(rbox(0.035, 0.05, 0.2, 0.012), P.trim, Transform3D(Basis.IDENTITY, Vector3(s * (W + 0.02), 1.2, z)), white)
+		# swage line and handles; the front door's handle sits at its trailing edge, away from the hinge
+		var DB: MeshBatch = D if s > 0 else B
+		if s > 0:
+			_zbox(B, P.trim, xo, 0.62, 0.004, 0.012, -0.13, DZ0)
+			_zbox(D, P.trim, xo, 0.62, 0.004, 0.012, DZ0 + DGAP, DZ1 - DGAP)
+		else:
+			B.box(P.trim, Vector3(xo, 0.62, 0.72), Vector3(0.004, 0.012, 1.7), white)
+		DB.add_mesh(rbox(0.035, 0.05, 0.2, 0.012), P.trim, Transform3D(Basis.IDENTITY, Vector3(s * (W + 0.02), 1.2, 1.1)), white)
+		B.add_mesh(rbox(0.035, 0.05, 0.2, 0.012), P.trim, Transform3D(Basis.IDENTITY, Vector3(s * (W + 0.02), 1.2, 0.42)), white)
 		# mirror: arm + housing (body colour) + glass
 		B.box(P.trim, Vector3(s * (W + 0.1), 1.42, 1.78), Vector3(0.2, 0.05, 0.08), white)
 		B.add_mesh(rbox(0.1, 0.26, 0.2, 0.03), P.paint, Transform3D(Basis.IDENTITY, Vector3(s * (W + 0.24), 1.47, 1.74)), white)
 		B.box(P.glass, Vector3(s * (W + 0.24), 1.47, 1.635), Vector3(0.08, 0.22, 0.01), white)
 		# lower cladding and side step
-		B.box(P.trim, Vector3(s * (W + 0.006), SILL + 0.06, 0.65), Vector3(0.02, 0.12, 1.55), white)
+		if s > 0:
+			_zbox(B, P.trim, W + 0.006, SILL + 0.06, 0.02, 0.12, -0.125, DZ0)
+			_zbox(D, P.trim, W + 0.006, SILL + 0.06, 0.02, 0.12, DZ0 + DGAP, 1.425)
+		else:
+			B.box(P.trim, Vector3(s * (W + 0.006), SILL + 0.06, 0.65), Vector3(0.02, 0.12, 1.55), white)
 		B.add_mesh(rbox(0.22, 0.05, 1.5, 0.02), P.steel, Transform3D(Basis.IDENTITY, Vector3(s * (W + 0.12), 0.46, 0.65)), white)
 		# wheel-arch flares (black plastic) front and rear
 		for wz in [FZ, RZ]:
@@ -319,7 +400,13 @@ func build(T: Node3D) -> Dictionary:
 					next.append_array(Geometry2D.clip_polygons(piece, c))
 				pieces = next
 			for piece in pieces:
-				_side_poly(B, strip[0], piece, xo)
+				if s < 0:
+					_side_poly(B, strip[0], piece, xo)
+					continue
+				for bp in Geometry2D.clip_polygons(piece, dband):
+					_side_poly(B, strip[0], bp, xo)
+				for dp in Geometry2D.intersect_polygons(piece, dband):
+					_side_poly(D, strip[0], dp, xo)
 
 	# --- front end: grille, bumper, headlights, fog lights, skid plate
 	B.add_mesh(rbox(1.36, 0.38, 0.08, 0.04), P.trim, Transform3D(Basis.IDENTITY, Vector3(0, 0.98, 3.05)), white)
@@ -393,9 +480,18 @@ func build(T: Node3D) -> Dictionary:
 	tor.ring_segments = 6
 	B.add_mesh(tor, P.trim, Transform3D(Basis(Vector3.RIGHT, PI / 2 - 0.45), Vector3(0.45, 1.33, 1.28)), white)
 	B.add_mesh(U.cyl(0.03, 0.03, 0.3, 8), P.trim, Transform3D(Basis(Vector3.RIGHT, PI / 2 - 0.45), Vector3(0.45, 1.3, 1.4)), white)
-	B.box(P.trim, Vector3(0, 1.25, 1.1), Vector3(0.2, 0.18, 0.6), white)       # centre console
+	B.box(P.trim, Vector3(0, 1.0, 1.1), Vector3(0.2, 0.68, 0.6), white)        # centre console, down to the floor
+	# front cabin shell, seen through the open driver's door: floor mat, sill, footwell, the back of the
+	# rear section and the passenger door's inner trim
+	var cw := 2 * W - 2 * DOOR_T - 0.02
+	B.box(P.rubber, Vector3(0, SILL + 0.05, dmid), Vector3(cw, 0.1, DZ1 - DZ0), white)
+	_zbox(B, P.paint, W - DOOR_T - 0.05, SILL + 0.07, 0.09, 0.14, DZ0, 1.42)
+	B.box(P.interior, Vector3(0, 0.9, DZ1 - 0.02), Vector3(cw, 0.52, 0.03), white)
+	B.box(P.interior, Vector3(0, 1.0, DZ0 + 0.015), Vector3(cw, 0.72, 0.03), white)
+	B.box(P.interior, Vector3(-W + DOOR_T + 0.015, 0.98, dmid), Vector3(0.03, 0.7, DZ1 - DZ0 - 0.06), white)
 	for s in [-1.0, 1.0]:
 		B.add_mesh(rbox(0.5, 0.12, 0.52, 0.05), P.seat, Transform3D(Basis.IDENTITY, Vector3(s * 0.45, 0.98, 0.75)), white)
+		B.box(P.trim, Vector3(s * 0.45, 0.8, 0.78), Vector3(0.36, 0.3, 0.4), white)   # seat base
 		B.add_mesh(rbox(0.5, 0.62, 0.12, 0.05), P.seat, Transform3D(Basis(Vector3.RIGHT, -0.18), Vector3(s * 0.45, 1.33, 0.47)), white)
 		B.add_mesh(rbox(0.26, 0.17, 0.1, 0.04), P.seat, Transform3D(Basis.IDENTITY, Vector3(s * 0.45, 1.75, 0.41)), white)
 	B.add_mesh(rbox(1.8, 0.45, 0.1, 0.05), P.seat, Transform3D(Basis(Vector3.RIGHT, -0.12), Vector3(0, 1.3, 0.02)), white)   # rear bench back
@@ -403,9 +499,18 @@ func build(T: Node3D) -> Dictionary:
 	for pz in [[3.2, 0.0], [-3.13, PI]]:
 		B.add_mesh(U.box(0.52, 0.13, 0.012), P.plate, Transform3D(Basis(Vector3.UP, pz[1]), Vector3(0, 0.64 if pz[0] > 0 else 0.75, pz[0])), white)
 	B.build(body, true, "TruckBody")
+	# the door hangs from a hinge on its front edge; its meshes keep their body-space coordinates
+	var hinge := Node3D.new()
+	hinge.name = "DriverDoor"
+	hinge.position = Vector3(W, 0, DZ1)
+	body.add_child(hinge)
+	var door_inner := Node3D.new()
+	door_inner.position = -hinge.position
+	hinge.add_child(door_inner)
+	D.build(door_inner, true, "TruckDoor")
 
 	# --- run-time materials (headlights, tail/brake, reverse, indicators, beacons)
-	var parts := {"body": body}
+	var parts := {"body": body, "door": hinge, "door_inner": door_inner}
 	var head := U.emissive(Color("#fffbe8"), 0.0)
 	head.albedo_color = Color("#dfe6ea")
 	var tail := U.emissive(Color("#ff2020"), 0.3)

@@ -712,8 +712,41 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
     - Screenshots inspected: `05_noon`, `06_maghrib`, `work_cable` (pill flush with the radio box), all pit shots.
   - **Performance:** driving 240 fps by day, 243 at night, lobby 235 (worst frames 10–16 ms). This is back to the iteration-7 baseline, which confirms iteration 8's lower numbers were the machine's state that day. The sphere sweep is one shape cast a frame.
 
+- **2-hour loop, iteration 10: a real driver's door that opens and slams**
+  - **Problem:** getting in or out of the truck was a teleport with a door sound; the doors were part of one solid extruded cab, so there was nothing to open (deferred twice for that reason).
+  - **Model** (`scripts/vehicle/truck_model.gd`):
+    - The cab/hood profile is split at the driver's door seams (z 0.93 and 1.55): a front piece (hood, fender, arch) and a rear piece (rear doors, cab back), full width. In between there is only the passenger door's 7 cm shell, so the front cabin is open.
+    - The driver's door is its own batch (`TruckDoor`) hung from a hinge node (`DriverDoor`) at its front edge. It carries:
+      - its skin (the body profile clipped to the door, arch notch included);
+      - its piece of the green band and yellow stripe;
+      - its window, with a frame that hides inside the pillars and roof while shut;
+      - its belt seal, swage line, cladding and handle (moved to the trailing edge);
+      - an inner door card and armrest.
+    - The side windows are now flat panels (windscreen and rear glass are cross-cab quads), so the door can take its window with it.
+    - Built behind the opening: floor mat, painted sill, footwell and rear-section panels, passenger door trim, seat bases, and a console down to the floor.
+  - **Livery** (`scripts/vehicle/truck.gd`): the 1.0 m municipal emblem straddled the door seam, which can't work with a moving door. It now sits on the rear door at 85% scale (fits the 1.0 m door). "الوحدة ٠٧ / UNIT 07" is on the front door, as a child of the door on the driver's side, so it swings with it.
+  - **Animation** (`truck.gd`):
+    - `open_door(hold)` eases the door open to 1.15 rad.
+    - After the hold it swings shut, picking up speed, and the door sound plays at the moment it closes. It used to play when you pressed E.
+    - `_door_clear()` limits the angle so the trailing edge never passes through the player standing by it.
+  - **Entering** (`scripts/core/main.gd`): during the 0.45 s get-in, the driver steps back (≤2.5 m/s, walking feet) to a stand point behind the door's swing. The door opens as they clear it and slams once they're seated.
+  - **Exiting:** through the driver's side, the door opens and slams behind you. Through the other sides, the old sound only.
+  - **Bug found while testing:** the new windscreen and rear-glass quads were wound opposite to their normals. The existing visual audit (inside-out meshes) caught it, and it was fixed before commit.
+  - **Tests** (`scripts/dev/autotest.gd`):
+    - New checks:
+      - the door swings open on entering and never through the driver (max 1.14 rad, worst overlap 0.000 m);
+      - it is shut once seated;
+      - opened from the seat, it shuts again.
+    - New shots: `truck_door_open`, `truck_door_cabin` (looking into the cab: floor, sill, seat, wheel, the seated driver).
+    - Full GPU suite: **272 passed, 0 failed**. Full headless: **271/271**. Quick GPU: 210/210.
+    - Checked visually: the shut door at the depot (`05_noon`: seams, emblem on the rear door, unit number on the front) and the driving view (`03_drive`).
+  - **Performance:** driving 233 fps by day, 238 at night, lobby 233. About 10 more draw calls (one door batch per truck: the player's truck and the three parked at HQ).
+  - **Remaining:**
+    - The front seat sits partly behind the B-pillar (cab proportions from the original model), so through the open door you see the seat's front edge and the wheel rather than the whole seat.
+    - The passenger door and rear doors don't open.
+
 ## Next priorities
-1. Truck door: cut a door opening into the cab's extruded side, make the driver's door its own pivoted mesh (with its part of the livery), and swing it on enter and exit.
+1. Truck cab proportions: move the B-pillar back (and the emblem with it) so the front seat sits inside the door opening.
 2. Traffic: right-turn-on-red; cars giving way to the player's truck at junctions.
 3. Remaining AAA stages: facades, characters (receptionist face), road wear, dig VFX, HQ polish.
 4. Camera: reset pitch to a sensible default when a scripted move (ladder, place_at) changes the view a lot.
