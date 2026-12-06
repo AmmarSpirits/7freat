@@ -1071,6 +1071,20 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
     - full headless suite: **329 passed, 0 failed**;
     - GPU `--story`: 42/42, new hold shots inspected;
     - full GPU suite before this change: 330/330.
+- **Performance: an 85 ms stutter at night when driving away from the HQ** (autonomous iteration)
+  - **Found by profiling the real game.** The GPU `--perf` drive had a worst night frame of 79–98 ms, while the day stayed around 10 ms.
+  - The perf test now lists every frame over 20 ms with its breakdown:
+    - script, physics and render CPU/GPU time;
+    - new pipeline compiles;
+    - the truck's position and speed.
+  - **The stutter followed the spot, not the clock.** Starting 50 m further east moved it to an earlier frame, but it still hit at (2, −105), every night pass. Day passes over the same spot never stalled.
+  - **Ruled out:** script, physics and render CPU together were about 12 ms on that frame. Turning off the street-lamp pool, shop lights, traffic or the sun's shadows changed nothing.
+  - **Cause:** (2, −105) is 90 m from the HQ, where `HQ.update` switches the interior lights off and turns on the windows' night glow. It did that with `M.glass.emission_enabled = true`. Changing a StandardMaterial3D feature flag at run time makes Godot build a new shader variant on the spot.
+  - **Fix** (`hq.gd`): the glass is created with emission already on and energy 0, and `update()` only fades the energy. The door glass is duplicated before that, so it is unchanged. A sweep found no other runtime `*_enabled` material toggles in the scripts.
+  - **Result (GPU `--perf`, three runs):** night worst frame **14.2–14.7 ms** (was 79–98); day 9.8–16.7 ms.
+  - **New check:** "Perf: no hitch while driving by day/night (worst frame under 50 ms)". `--perf` now prints pass/fail and exits with the failure count.
+  - Average fps were lower on all runs today (day/night drive ~200–215, lobby ~160–170, against 280/206 this morning). This includes the lobby, which this change doesn't touch, so it is the machine's state, not a regression.
+  - **Not yet verified when committed:** the full GPU suite was still running, and the far-HQ night glow hadn't been checked on screen yet.
 
 ## Next priorities
 1. Story Mode phase 2b: the playable delivery-van chase after Cinematic Two (checkpoints, closeness feedback, completion), and Mission 2 Start/skip state.

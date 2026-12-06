@@ -210,7 +210,10 @@ func _run() -> void:
 		return
 	if "--perf" in OS.get_cmdline_user_args():
 		await perf_test()
-		get_tree().quit(0)
+		print("==== AUTOTEST: %d passed, %d failed ====" % [passed, failed])
+		for f in fails:
+			print("  FAILED: ", f)
+		get_tree().quit(failed)
 		return
 	T = main.truck
 	M = main.missions
@@ -2623,6 +2626,14 @@ func test_mission(type: String, use_active := false) -> void:
 	await wait(0.3)
 
 # ------------------------------------------------------------------ performance (real time, no --fixed-fps)
+## pipelines compiled so far (all kinds): a frame that compiles new ones on the spot stutters
+func _pipeline_compiles() -> int:
+	var n := 0
+	for m in [Performance.PIPELINE_COMPILATIONS_CANVAS, Performance.PIPELINE_COMPILATIONS_MESH, Performance.PIPELINE_COMPILATIONS_SURFACE,
+			Performance.PIPELINE_COMPILATIONS_DRAW, Performance.PIPELINE_COMPILATIONS_SPECIALIZATION]:
+		n += int(Performance.get_monitor(m))
+	return n
+
 func perf_test() -> void:
 	T = main.truck
 	HumanRig.foot_lock_disabled = "--nolock" in OS.get_cmdline_user_args()
@@ -2642,13 +2653,30 @@ func perf_test() -> void:
 		var frames_n := 0
 		var worst := 0.0
 		var last := Time.get_ticks_usec()
+		var spikes := []
+		var pc_last := _pipeline_compiles()
+		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 		while Time.get_ticks_msec() < t_end:
 			await get_tree().process_frame
 			var now := Time.get_ticks_usec()
-			worst = maxf(worst, (now - last) / 1000.0)
+			var ft := (now - last) / 1000.0
+			worst = maxf(worst, ft)
+			var pc := _pipeline_compiles()
+			if ft > 20.0:
+				var vr := get_viewport().get_viewport_rid()
+				spikes.append("frame %d: %.1f ms (script %.1f ms, physics %.1f ms, render cpu %.1f / gpu %.1f ms, new pipelines %s, objects %d, truck at %s, %.1f m/s)" % [frames_n, ft,
+					Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
+					RenderingServer.viewport_get_measured_render_time_cpu(vr), RenderingServer.viewport_get_measured_render_time_gpu(vr),
+					str(pc - pc_last), Performance.get_monitor(Performance.OBJECT_COUNT), str(T.global_position.round()), T.v])
+			pc_last = pc
 			last = now
 			frames_n += 1
 		Input.action_release("move_forward")
+		if not spikes.is_empty():
+			print("[PERF] %s: frames over 20 ms: %s" % [phase[0], ", ".join(spikes)])
+		# a single long frame is a visible hitch (e.g. a material feature switched at run time compiling a
+		# new shader: the HQ glass glow cost ~85 ms when driving away from the HQ at night)
+		check("Perf: no hitch while driving by %s (worst frame under 50 ms)" % phase[0], worst < 50.0, "worst %.1f ms; %s" % [worst, ", ".join(spikes)])
 		print("[PERF] %s: %.1f fps average over 8 s while driving, worst frame %.1f ms, draw calls %d, primitives %d" % [phase[0], frames_n / 8.0, worst,
 			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)])
 	# on foot inside the headquarters (lobby looking over the atrium, all staff animating)

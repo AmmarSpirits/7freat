@@ -282,11 +282,15 @@ func _materials() -> void:
 	g.metallic = 0.4
 	g.roughness = 0.04
 	g.specular = 0.9
-	g.emission = Color("#ffd9a0")      # far-away night glow, switched on in update()
+	g.emission = Color("#ffd9a0")      # far-away night glow, faded in by update()
 	M.glass = g
 	var gd := g.duplicate()
 	gd.albedo_color = Color(0.7, 0.85, 0.9, 0.36)
 	M.glass_door = gd
+	# emission is compiled in from the start and only its energy changes: switching emission_enabled at
+	# run time builds a new shader on the spot (an ~85 ms hitch when driving away from the HQ at night)
+	g.emission_enabled = true
+	g.emission_energy_multiplier = 0.0
 	var mirror := StandardMaterial3D.new()
 	mirror.albedo_color = Color("#d9e2e6")
 	mirror.metallic = 1.0
@@ -1251,7 +1255,6 @@ func update(dt: float, player_pos: Vector3, truck_pos: Vector3, minute: float) -
 	if absf(glow - _glow) > 0.02 or (glow == 0.0) != (_glow == 0.0):
 		_glow = glow
 		var gm: StandardMaterial3D = M.glass
-		gm.emission_enabled = glow > 0.0
 		gm.emission_energy_multiplier = 0.9 * glow
 	if near != lights_on:
 		lights_on = near
