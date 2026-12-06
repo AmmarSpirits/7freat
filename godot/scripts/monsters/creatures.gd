@@ -17,7 +17,7 @@ func _ready() -> void:
 		l.light_color = Color("#ff3020")
 		l.omni_range = 16
 		l.omni_attenuation = 1.6
-		l.light_energy = 0
+		U.light_e(l, 0)
 		add_child(l)
 		flare_lights.append(l)
 
@@ -587,10 +587,10 @@ func _update_flares(dt: float) -> void:
 			Game.fx.burst("flare", f.p + Vector3(0, 0.1, 0), 1)
 		var L: OmniLight3D = flare_lights[i]
 		L.position = f.p + Vector3(0, 0.4, 0)
-		L.light_energy = 2.2 + randf() * 0.8 if f.t > 0 else 0.0
+		U.light_e(L, 2.2 + randf() * 0.8 if f.t > 0 else 0.0)
 		i += 1
 	for j in range(flares.size(), 2):
-		flare_lights[j].light_energy = 0
+		U.light_e(flare_lights[j], 0)
 	var keep := []
 	for f in flares:
 		if f.t < -2:

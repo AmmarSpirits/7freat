@@ -74,7 +74,7 @@ func _ready() -> void:
 	flash_light = OmniLight3D.new()
 	flash_light.light_color = Color("#ffc070")
 	flash_light.omni_range = 9.0
-	flash_light.light_energy = 0.0
+	U.light_e(flash_light, 0.0)
 	flash_light.shadow_enabled = false
 	add_child(flash_light)
 	var tmat := _additive(null, Color(1.0, 0.78, 0.42), 9.0)
@@ -451,7 +451,7 @@ func _muzzle_flash() -> void:
 	flash.scale = Vector3.ONE * randf_range(0.8, 1.25)
 	flash.visible = true
 	flash_light.global_position = m.global_position
-	flash_light.light_energy = 3.5
+	U.light_e(flash_light, 3.5)
 	_flash_t = 0.045
 
 func _tracer(a: Vector3, b: Vector3) -> void:
@@ -513,7 +513,7 @@ func _update_fx(dt: float) -> void:
 	_flash_t -= dt
 	if _flash_t <= 0.0:
 		flash.visible = false
-		flash_light.light_energy = 0.0
+		U.light_e(flash_light, 0.0)
 	for t in tracers:
 		if t.t > 0.0:
 			t.t -= dt

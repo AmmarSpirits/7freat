@@ -187,7 +187,7 @@ func _build_arena() -> void:
 			sl.light_color = Color("#fff0d0")
 			sl.spot_range = 40
 			sl.spot_angle = 50
-			sl.light_energy = 0.0
+			U.light_e(sl, 0.0)
 			sl.shadow_enabled = false
 			arena.add_child(sl)
 			sl.global_position = p + Vector3(-sx * 0.4, 7.9, -sz * 0.4)
@@ -289,7 +289,7 @@ func _build_body() -> void:
 	core_light = OmniLight3D.new()
 	core_light.light_color = Color("#ff5a20")
 	core_light.omni_range = 5.0
-	core_light.light_energy = 0.0
+	U.light_e(core_light, 0.0)
 	core_light.position = Vector3(0, 0.8, -0.2)
 	body.add_child(core_light)
 	# cat's-eye eyes on the front slope of the middle segment + the mouth crack under them
@@ -305,7 +305,7 @@ func _build_body() -> void:
 		var gl := OmniLight3D.new()
 		gl.light_color = Color("#fff0b0")
 		gl.omni_range = 2.5
-		gl.light_energy = 1.2
+		U.light_e(gl, 1.2)
 		gl.position = Vector3(0, 0.1, 0.25)
 		e.add_child(gl)
 		eyes.append({"node": e, "mat": eye_m, "light": gl})
@@ -526,7 +526,7 @@ func update(dt: float) -> void:
 	_update_holes(dt)
 	var night: float = Game.sky.night if Game.sky else 0.0
 	for sl in arena.get_meta("lights"):
-		sl.light_energy = 2.2 * clampf(night * 1.5, 0, 1)
+		U.light_e(sl, 2.2 * clampf(night * 1.5, 0, 1))
 	(arena.get_meta("lampm") as StandardMaterial3D).emission_energy_multiplier = 3.5 * clampf(night * 1.5, 0, 1)
 	match state:
 		"dormant":
@@ -1163,7 +1163,7 @@ func _run_death(dt: float) -> void:
 			Game.fx.burst("asphalt", pos + Vector3(randf_range(-4, 4), 0.5, randf_range(-1.5, 1.5)).rotated(Vector3.UP, yaw), 3)
 		Game.fx.burst("dust", pos + Vector3(0, 0.5, 0), 40)
 		core.visible = false
-		core_light.light_energy = 0.0
+		U.light_e(core_light, 0.0)
 		lip.get_parent().visible = false
 		_set_state("dead")
 		_reward()
@@ -1268,7 +1268,7 @@ func _animate(dt: float) -> void:
 		front.rotation.x = 0.0
 		(s.stud as MeshInstance3D).material_override.emission_energy_multiplier = 1.5 + 2.0 * maxf(0.0, sin(tt * 3.0 - i * 0.8))
 	core.position.y = 0.12 + 0.35 * open_k
-	core_light.light_energy = 3.0 * open_k + rage * 0.6
+	U.light_e(core_light, 3.0 * open_k + rage * 0.6)
 	(core.material_override as StandardMaterial3D).emission_energy_multiplier = 3.0 + 3.0 * open_k * (0.7 + 0.3 * sin(tt * 10.0))
 	# mouth and eyes
 	var jaw := 0.15 + 0.1 * sin(tt * 1.3)
@@ -1281,4 +1281,4 @@ func _animate(dt: float) -> void:
 		var em: StandardMaterial3D = e.mat
 		em.emission = Color("#fff6c0").lerp(Color("#ff3a12"), rage)
 		em.emission_energy_multiplier = (1.0 if opening else 5.0) * (1.0 + 0.4 * rage)
-		e.light.light_energy = 0.3 if opening else 1.2
+		U.light_e(e.light, 0.3 if opening else 1.2)

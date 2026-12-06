@@ -72,7 +72,7 @@ func _ready() -> void:
 	spot.spot_range = 34
 	spot.spot_angle = 26
 	spot.spot_attenuation = 1.1
-	spot.light_energy = 0
+	U.light_e(spot, 0)
 	spot.shadow_enabled = true
 	spot.light_volumetric_fog_energy = 2.0
 	add_child(spot)
@@ -141,7 +141,7 @@ func update(dt: float, cam_yaw: float, cam_pitch: float, cam_dir: Vector3) -> vo
 		hp = minf(100, hp + dt * 1.2)
 	if in_vehicle:
 		visible = false
-		spot.light_energy = 0
+		U.light_e(spot, 0)
 		return
 	visible = true
 	# ---- ladder climb tween ----
@@ -273,7 +273,7 @@ func _update_light(cam_dir: Vector3, _pitch: float) -> void:
 	var e := 3.2 if on else 0.0
 	if on and flicker > 0 and randf() < flicker * 0.5:
 		e *= 0.05
-	spot.light_energy = e
+	U.light_e(spot, e)
 	if rig.helmet_lamp:
 		var hm: StandardMaterial3D = rig.helmet_lamp.material_override
 		hm.emission_energy_multiplier = 4.0 if on else 0.0

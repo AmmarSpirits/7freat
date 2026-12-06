@@ -1,6 +1,13 @@
 class_name U
 ## Small math / formatting helpers shared by every system (port of G.U from the web version).
 
+## Set a light's brightness and hide it at zero. Godot keeps a visible light in the clustered light lists,
+## and renders its shadow map every frame, even when its energy is 0: dark headlamps, work lights and
+## street-lamp pools by day were costing shadow passes for nothing.
+static func light_e(l: Light3D, e: float) -> void:
+	l.light_energy = e
+	l.visible = e > 0.0
+
 static func clampf2(v: float, a: float, b: float) -> float:
 	return a if v < a else (b if v > b else v)
 

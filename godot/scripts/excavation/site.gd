@@ -203,7 +203,7 @@ func open_pit(d := -1.0, floor_k := "dirt") -> void:
 	lamp.spot_range = 22
 	lamp.spot_angle = 50
 	lamp.spot_attenuation = 0.8
-	lamp.light_energy = 0
+	U.light_e(lamp, 0)
 	lamp.shadow_enabled = true
 	lamp.position = Vector3(0, 2.25, 0)
 	tri.add_child(lamp)

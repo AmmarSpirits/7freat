@@ -581,12 +581,48 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
     - The car-following search is 16×16 distance checks a frame (negligible).
   - **Remaining traffic work:** cars still pivot on the junction centre when they turn (no curved path), and there is no right-turn-on-red.
 
+- **2-hour loop, iteration 5: HQ lobby GPU cost and idle lights**
+  - **Profiling** (new `--perf --lobbydiag` mode in `scripts/dev/autotest.gd`): measures GPU time in the lobby with each suspect switched off in turn.
+    - The 1.8M primitives were not the cost. Removing all character shadows took 520k primitives off and saved 0.03 ms; removing all HQ batch shadows took 650k off and saved 0.1 ms. Sun-shadow cascades over the HQ and nearby city are about 1.06M of the 1.5M; at this scale they are cheap.
+    - The real costs (High preset, lobby GPU 4.5 ms): the HQ glass 1.0 ms, the 15 HQ ceiling lights 0.65 ms, MSAA 0.8 ms, SSIL 0.3 ms, glow 0.2 ms.
+  - **Glass** (`scripts/environment/hq.gd`, `_materials`):
+    - The HQ glass was drawn double-sided. Every pane is a thin box, so from inside the lobby each pane blended twice across most of the screen.
+    - It is now back-face culled, with opacity raised from 0.24 to 0.42 (the compounded value of two layers, 1 − 0.76²); the glass door goes from 0.2 to 0.36.
+    - Before/after shots of the HQ front, entrance, lobby, gallery, offices and night front match: the mean colour of the glass areas differs by less than 0.5/255.
+    - Turning off shadow receiving on the glass would have saved another 0.3 ms. Tried and rejected: indoor panes then catch sun through the roof and turn milky.
+  - **Idle lights** (`U.light_e()` in `scripts/core/util.gd`, used in weapon, sky_cycle, site, missions, creatures, speed_bump_boss, player, truck):
+    - 18 lights sat visible at zero energy by day: street-lamp pools, the player's headlamp, the truck headlights and beacon, creature flares, the muzzle flash, and the mission work light. Three were shadow-casting spotlights that rendered a shadow map every frame.
+    - Setting brightness through `U.light_e()` now hides a light at zero energy.
+    - The mission work light is never switched on anywhere in the code; it now stays hidden.
+  - **Results** (GPU exe, `--perf`):
+
+    | | Before | After |
+    |---|---|---|
+    | Lobby | 205 fps, 1.8M primitives | 234 fps, 1.5M primitives |
+    | Lobby GPU, High | 4.49 ms | 3.77 ms |
+    | Lobby GPU, Medium | 3.49 ms | 2.84 ms |
+    | Lobby GPU, Low | 1.92 ms | 1.55 ms |
+    | Driving by day | 237 fps, 1.15M primitives | 248 fps, 1.06M primitives |
+    | Driving at night | 249 fps | 251 fps |
+    | Street GPU, High | 2.31 ms | 2.28 ms |
+
+  - **Tests:**
+    - New check: no visible light sits at zero energy (runs in the full suite at 18:00).
+    - Full GPU suite: **257 passed, 0 failed**. Full headless: **257/257**. `--hqonly` 29/29 (run three times for the glass comparison).
+    - Night shots (`07_night`, `hq_n01..03`) match the previous iteration (mean colour identical to 0.1/255).
+    - The dark block on the right of `07_night` is the unlit depot shed wall at night; it is identical in iteration 4's shot.
+    - Combat suite (`--combat`): **70 passed, 0 failed** in the last 3 runs.
+      - Two earlier runs with this change failed "Unbolt the damaged pipe section"; one run of the previous commit passed.
+      - Cause: a random crawler knocked the player off the torque target mid-hold, and the test harness had no recovery for torque (timing) targets.
+      - The creature AI reads the headlamp's energy, not its visibility, so the light change doesn't alter its behaviour.
+      - `do_target` now fights the crawler off, steps back on and retries, as it already did for held targets. It recovered in 2 of the 3 runs.
+  - **Remaining lobby cost:** ceiling lights (0.5–0.65 ms) and MSAA 2× (0.8 ms) are deliberate quality choices; left as they are.
+
 ## Next priorities
-1. Lobby primitives (1.8M, more than the street): find what the HQ interior draws from inside and cull it.
-2. Seated driver visible in the truck cab; door animation on enter and exit.
-3. Traffic: curved turning paths through junctions (cars pivot on the centre point today).
-4. UI leftovers: KO screen and dialogue/tutorial prompts in the new style; check the interaction prompt and notifications at 1024×768.
-5. Remaining AAA stages: facades, characters (receptionist face), road wear, dig VFX, HQ polish.
+1. Seated driver visible in the truck cab; door animation on enter and exit.
+2. Traffic: curved turning paths through junctions (cars pivot on the centre point today).
+3. UI leftovers: KO screen and dialogue/tutorial prompts in the new style; check the interaction prompt and notifications at 1024×768.
+4. Remaining AAA stages: facades, characters (receptionist face), road wear, dig VFX, HQ polish.
 
 ## Known issues
 - Shaded areas take a strong blue tint from sky ambient (city-wide lighting choice).

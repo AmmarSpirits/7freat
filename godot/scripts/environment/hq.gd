@@ -272,17 +272,20 @@ func _materials() -> void:
 	M.ceramic = vc.call(0.12)
 	M.stone_top = vc.call(0.3)
 	M.cladding = W._tex_mat("stone", "stone_n", 0.85, true)
+	# Every pane is a thin box, so back-face culling still shows one face from either side. Drawn double-sided
+	# (as before) each pane blended twice over the full screen from inside the lobby; one face at the
+	# compounded opacity (1 - (1 - 0.24)^2 = 0.42) looks the same for half the fill. (Panes must keep
+	# receiving shadows: without them indoor glass catches sun through the roof and turns milky.)
 	var g := StandardMaterial3D.new()
 	g.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	g.albedo_color = Color(0.62, 0.78, 0.84, 0.24)
+	g.albedo_color = Color(0.62, 0.78, 0.84, 0.42)
 	g.metallic = 0.4
 	g.roughness = 0.04
 	g.specular = 0.9
-	g.cull_mode = BaseMaterial3D.CULL_DISABLED
 	g.emission = Color("#ffd9a0")      # far-away night glow, switched on in update()
 	M.glass = g
 	var gd := g.duplicate()
-	gd.albedo_color = Color(0.7, 0.85, 0.9, 0.2)
+	gd.albedo_color = Color(0.7, 0.85, 0.9, 0.36)
 	M.glass_door = gd
 	var mirror := StandardMaterial3D.new()
 	mirror.albedo_color = Color("#d9e2e6")

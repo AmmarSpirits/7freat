@@ -73,7 +73,7 @@ func _build_model() -> void:
 	beacon_light = OmniLight3D.new()
 	beacon_light.light_color = Color("#ffa21a")
 	beacon_light.omni_range = 9
-	beacon_light.light_energy = 0
+	U.light_e(beacon_light, 0)
 	beacon_light.position = Vector3(0, 2.3, 0.6)
 	body.add_child(beacon_light)
 	for s in [-1, 1]:
@@ -82,7 +82,7 @@ func _build_model() -> void:
 		sp.spot_range = 60
 		sp.spot_angle = 30
 		sp.spot_attenuation = 1.0
-		sp.light_energy = 0
+		U.light_e(sp, 0)
 		sp.shadow_enabled = s < 0
 		sp.position = Vector3(s * 0.72, 1.08, 3.15)
 		sp.rotation = Vector3(-0.08, PI, 0)
@@ -344,7 +344,7 @@ func update(dt: float) -> void:
 	var on := lights or night > 0.4
 	var e := (3.2 if int(S.upg.lights) > 0 else 2.1) if on else 0.0
 	for h in heads:
-		h.light_energy = e
+		U.light_e(h, e)
 		h.spot_range = 90.0 if int(S.upg.lights) > 0 else 60.0
 	head_mat.emission_energy_multiplier = 3.0 if on else 0.0
 	tail_mat.emission_energy_multiplier = 4.0 if (brk > 0 and v > 0.2) else (1.5 if on else 0.2)
@@ -373,7 +373,7 @@ func update(dt: float) -> void:
 		beacon_mats[i].emission_energy_multiplier = 5.0 if lit else 0.0
 		beacon_mats[i].albedo_color = Color("#ffa21a") if lit else Color("#553300")
 		any = any or lit
-	beacon_light.light_energy = (1.6 if any else 0.0) * (0.4 + night)
+	U.light_e(beacon_light, (1.6 if any else 0.0) * (0.4 + night))
 	# engine
 	var spd := absf(v)
 	var gear := mini(4, int(spd / 6))

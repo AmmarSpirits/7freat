@@ -88,7 +88,7 @@ func setup(parent: Node3D) -> void:
 		l.light_color = Color("#ffd9a0")
 		l.omni_range = 16
 		l.omni_attenuation = 1.3
-		l.light_energy = 0
+		U.light_e(l, 0)
 		l.shadow_enabled = false
 		parent.add_child(l)
 		lamp_lights.append(l)
@@ -143,7 +143,7 @@ func update(minute: float, focus: Vector3, dread: float, dt: float) -> float:
 			for i in lamp_lights.size():
 				lamp_lights[i].global_position = pts[i] if i < pts.size() else Vector3(0, -50, 0)
 		for l in lamp_lights:
-			l.light_energy = (1.7 if on else 0.0) * (1.0 - dread * 0.8)
+			U.light_e(l, (1.7 if on else 0.0) * (1.0 - dread * 0.8))
 	return night
 
 # ------------------------------------------------------------------ graphics quality

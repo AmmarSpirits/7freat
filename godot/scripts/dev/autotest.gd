@@ -230,6 +230,7 @@ func _run() -> void:
 	await CB.test_rifle_motion()
 	await test_traffic_cars()
 	await test_traffic_signals()
+	test_idle_lights()
 	await test_truck()
 	await test_aramco()
 	await test_daynight()
@@ -1075,6 +1076,20 @@ func test_traffic_cars() -> void:
 
 ## Traffic lights: crossing directions are never released together, the lamps show the shared timing,
 ## and cars stop at the line on red, queue behind each other without giving up (U-turning), then go on green.
+## Lights at zero energy must be hidden: a visible dark light still sits in the clustered light lists and,
+## for shadowed spots (headlamp, truck headlight), renders its shadow map every frame.
+func test_idle_lights() -> void:
+	var dark := []
+	var shadowed := 0
+	for l in get_tree().root.find_children("*", "Light3D", true, false):
+		if l is DirectionalLight3D or not l.is_visible_in_tree():
+			continue
+		if l.light_energy <= 0.0:
+			dark.append(str(l.get_parent().name))
+		if l.shadow_enabled:
+			shadowed += 1
+	check("No visible light sits at zero energy (clock %d:%02d)" % [int(Game.S.clock) / 60, int(Game.S.clock) % 60], dark.is_empty(), "dark: %s, shadowed lights visible: %d" % [str(dark), shadowed])
+
 func test_traffic_signals() -> void:
 	log_("--- traffic signals")
 	var tr = main.world.traffic
@@ -1549,13 +1564,25 @@ func do_target(t: Dictionary) -> bool:
 	var done0: int = t.done
 	var step0: int = m.i
 	if t.timing:
-		Input.action_press(act)
-		var k := 0
-		while M.meter < 0.73 and k < 300:
-			await frames(1)
-			k += 1
-		Input.action_release(act)
-		await frames(3)
+		# torque targets: hold until the meter reaches the window, release. A crawler can knock the player off
+		# the target mid-hold (the release then lands out of range); fight it off, step back on and retry.
+		for attempt in 3:
+			Input.action_press(act)
+			var k := 0
+			while M.meter < 0.73 and k < 300:
+				await frames(1)
+				k += 1
+			Input.action_release(act)
+			await frames(3)
+			if t.done > done0 or m.i != step0 or M.active != m:
+				break
+			if Vector2(P.global_position.x - t.x, P.global_position.z - t.z).length() <= float(t.r) * 0.9:
+				break
+			log_("  knocked off '%s' during the torque hold: stepping back on" % t.label)
+			await handle_threats()
+			P.set_tool(tool)
+			P.place_at(Vector3(t.x, y + 0.08, t.z) + off, P.yaw)
+			await wait(0.25)
 	else:
 		var tm: float = float(t.time.get(tool, 3.0)) if t.time is Dictionary else float(t.time)
 		Input.action_press(act)
@@ -1824,33 +1851,54 @@ func perf_test() -> void:
 		P.place_at(Vector3(-140 + 28, 0.2, -105), PI / 2)
 		main.cam.yaw = PI / 2
 		await feature_costs(vp, "street")
-		return
+	if "--lobbydiag" in OS.get_cmdline_user_args():
+		P.place_at(H.wp(0.5, HQ.F0 + 0.05, 9.8), PI)
+		main.cam.yaw = 0.0
+		var rigs := get_tree().root.find_children("Body", "MeshInstance3D", true, false)
+		var sun: DirectionalLight3D = get_tree().root.find_children("*", "DirectionalLight3D", true, false)[0]
+		await get_tree().create_timer(0.5).timeout
+		print("[DIAG] lobby primitives %d, draw calls %d" % [Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
+		sun.shadow_enabled = false
 		await get_tree().create_timer(0.3).timeout
-		var base := Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
-		var cands: Array = []
-		for n in main.world.get_children():
-			cands.append(n)
-		for n in H.get_children():
-			cands.append(n)
-		for n in cands:
-			if not (n is Node3D) or not n.visible:
-				continue
-			n.visible = false
-			await get_tree().process_frame
-			await get_tree().process_frame
-			var d: float = base - Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
-			n.visible = true
-			await get_tree().process_frame
-			if d > 20000:
-				print("[DIAG] %s (%s, %d children): %d primitives" % [n.name, n.get_class(), n.get_child_count(), d])
-		for mode in ["no_char_shadow", "no_chars"]:
-			for r in rigs:
-				if mode == "no_char_shadow":
-					r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				else:
-					r.visible = false
-			await get_tree().create_timer(1.0).timeout
-			print("[DIAG] %s: draw calls %d, primitives %d, fps %.0f" % [mode, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), Engine.get_frames_per_second()])
+		print("[DIAG] lobby without sun shadow: primitives %d, draw calls %d" % [Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
+		sun.shadow_enabled = true
+		var vpr2 := get_viewport().get_viewport_rid()
+		var cam_p := get_viewport().get_camera_3d().global_position
+		var far_rigs := rigs.filter(func(r): return r.global_position.distance_to(cam_p) > 15.0)
+		var hq_meshes := H.get_children().filter(func(n): return n is MeshInstance3D and n.cast_shadow != 0)
+		var all_lights := get_tree().root.find_children("*", "Light3D", true, false).filter(func(l): return not (l is DirectionalLight3D) and l.visible)
+		for l in all_lights:
+			if not H.lights.has(l):
+				print("[DIAG] light %s parent %s/%s energy %.2f shadow %s range %.1f dist %.0f" % [l.get_class(), l.get_parent().get_parent().name if l.get_parent().get_parent() else "", l.get_parent().name, l.light_energy, l.shadow_enabled, l.omni_range if l is OmniLight3D else l.spot_range, l.global_position.distance_to(cam_p)])
+		var probes := get_tree().root.find_children("*", "ReflectionProbe", true, false)
+		var glassy := H.find_children("*", "MeshInstance3D", true, false).filter(func(m): return m.visible and m.material_override == null and m.mesh and m.mesh.get_surface_count() > 0 and m.mesh.surface_get_material(0) is BaseMaterial3D and m.mesh.surface_get_material(0).transparency != 0)
+		var env: Environment = get_tree().root.find_children("*", "WorldEnvironment", true, false)[0].environment
+		var env_ssil := env.ssil_enabled
+		var env_ssr := env.ssr_enabled
+		var msaa0 := get_viewport().msaa_3d
+		print("[DIAG] env ssao %s ssil %s ssr %s sdfgi %s glow %s volfog %s, msaa %d, scaling %d %.2f" % [env.ssao_enabled, env.ssil_enabled, env.ssr_enabled, env.sdfgi_enabled, env.glow_enabled, env.volumetric_fog_enabled, msaa0, get_viewport().scaling_3d_mode, get_viewport().scaling_3d_scale])
+		for m in glassy:
+			print("[DIAG] transparent mesh %s aabb %s" % [m.name, m.get_aabb().size])
+		var exps := {
+			"baseline": [func(): pass, func(): pass],
+			"far rigs (>15m) no shadow (%d of %d)" % [far_rigs.size(), rigs.size()]: [func(): for r in far_rigs: r.cast_shadow = 0, func(): for r in far_rigs: r.cast_shadow = 1],
+			"all rigs no shadow": [func(): for r in rigs: r.cast_shadow = 0, func(): for r in rigs: r.cast_shadow = 1],
+			"HQ batches no shadow": [func(): for m in hq_meshes: m.cast_shadow = 0, func(): for m in hq_meshes: m.cast_shadow = 1],
+			"HQ lights off (%d)" % H.lights.size(): [func(): for l in H.lights: l.visible = false, func(): for l in H.lights: l.visible = true],
+			"all omni/spot hidden (%d)" % all_lights.size(): [func(): for l in all_lights: l.visible = false, func(): for l in all_lights: l.visible = true],
+			"probes hidden (%d)" % probes.size(): [func(): for pr in probes: pr.visible = false, func(): for pr in probes: pr.visible = true],
+			"transparent HQ meshes hidden (%d)" % glassy.size(): [func(): for m in glassy: m.visible = false, func(): for m in glassy: m.visible = true],
+			"ssao off": [func(): env.ssao_enabled = false, func(): env.ssao_enabled = true],
+			"ssil off": [func(): env.ssil_enabled = false, func(): env.ssil_enabled = env_ssil],
+			"sdfgi/ssr off": [func(): env.ssr_enabled = false, func(): env.ssr_enabled = env_ssr],
+			"glow off": [func(): env.glow_enabled = false, func(): env.glow_enabled = true],
+			"msaa off": [func(): get_viewport().msaa_3d = Viewport.MSAA_DISABLED, func(): get_viewport().msaa_3d = msaa0],
+		}
+		for k in exps:
+			exps[k][0].call()
+			var g: float = await _gpu_avg(vpr2)
+			print("[DIAG] %-40s gpu %.2f ms, primitives %d, draw calls %d" % [k, g, Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
+			exps[k][1].call()
 
 
 func _gpu_avg(vp: RID) -> float:

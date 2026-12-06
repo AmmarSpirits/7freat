@@ -25,7 +25,7 @@ func _ready() -> void:
 	work_light.light_color = Color("#fff2d8")
 	work_light.spot_range = 26
 	work_light.spot_angle = 43
-	work_light.light_energy = 0
+	U.light_e(work_light, 0)
 	work_light.shadow_enabled = true
 	add_child(work_light)
 
@@ -167,8 +167,7 @@ func _cleanup(m: Dictionary, patched: bool) -> void:
 		s.close(patched)
 	Sfx.loop("site", "", false)
 	Sfx.loop("tool", "", false)
-	work_light.light_energy = 0
-
+	U.light_e(work_light, 0)
 func event(type: String, d: Dictionary) -> void:
 	var m = active
 	if m == null:
@@ -515,7 +514,7 @@ func _site_behaviour(m: Dictionary, dt: float) -> void:
 	s.work_light_on = s.group != null
 	var night: float = Game.sky.night
 	if s.group != null and s.lamp != null and is_instance_valid(s.lamp):
-		s.lamp.light_energy = 2.4 * (1.0 - m.dread * 0.6 * (1.0 if randf() < 0.08 else 0.4)) if night > 0.3 else 0.0
+		U.light_e(s.lamp, 2.4 * (1.0 - m.dread * 0.6 * (1.0 if randf() < 0.08 else 0.4)) if night > 0.3 else 0.0)
 		if s.lamp_head:
 			var lm = s.lamp_head.material_override
 			if lm is StandardMaterial3D:
