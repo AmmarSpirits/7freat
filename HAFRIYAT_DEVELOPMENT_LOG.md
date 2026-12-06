@@ -1085,6 +1085,10 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
   - **New check:** "Perf: no hitch while driving by day/night (worst frame under 50 ms)". `--perf` now prints pass/fail and exits with the failure count.
   - Average fps were lower on all runs today (day/night drive ~200–215, lobby ~160–170, against 280/206 this morning). This includes the lobby, which this change doesn't touch, so it is the machine's state, not a regression.
   - **Not yet verified when committed:** the full GPU suite was still running, and the far-HQ night glow hadn't been checked on screen yet.
+  - **Follow-up checks:**
+    - **The night glow works.** A new `perf_hq_far_night` screenshot in `--perf` shows the HQ from 120 m at 22:00: interior lights off, windows glowing warm. The day exterior glass shows no glow.
+    - **Full GPU suite: 329 passed, 1 failed.** The failure is not from this fix. It is the night-intro lane check: 2.31 m off at (−36.2, −74.9), no car within 91 m. That is identical to an earlier full headless run. It only happens in the full suite, never in `--story` runs, so something an earlier test leaves behind is the likely cause.
+    - The lane check now records anything the truck collides with on the way, to find it. Still being investigated.
 
 ## Next priorities
 1. Story Mode phase 2b: the playable delivery-van chase after Cinematic Two (checkpoints, closeness feedback, completion), and Mission 2 Start/skip state.

@@ -647,6 +647,7 @@ func test_story() -> void:
 	var lane_err := 0.0
 	var lane_n := 0
 	var lane_where := ""
+	var lane_hits := []
 	var titled := false
 	var t_cine := 0.0
 	while Game.cinematic != null and t_cine < 200.0:
@@ -663,6 +664,13 @@ func test_story() -> void:
 		t_cine += 1.0 / 60.0
 		if T.auto != null and T.v > 3.0:
 			lane_n += 1
+			# what the truck runs into on the way (a lane error with no car near is usually a static obstacle)
+			for ci in T.get_slide_collision_count():
+				var co = T.get_slide_collision(ci).get_collider()
+				if co != null and absf(T.get_slide_collision(ci).get_normal().y) < 0.7:
+					var cn := "%s (%s) at %s" % [co.name, co.get_class(), str((co as Node3D).global_position.round()) if co is Node3D else "?"]
+					if not lane_hits.has(cn):
+						lane_hits.append(cn)
 			var a: Vector3 = T.auto.a
 			var b: Vector3 = T.auto.b
 			var ld := Vector3(b.x - a.x, 0, b.z - a.z).normalized()
@@ -675,7 +683,7 @@ func test_story() -> void:
 					near = minf(near, tc.node.position.distance_to(T.global_position))
 				lane_where = "at %s, %.1f m/s, yaw %.2f, nearest car %.1f m" % [T.global_position, T.v, T.yaw, near]
 	check("Story: the intro plays through to the end", Game.cinematic == null and t_cine < 200.0, "%d shots, %.0f s" % [n, t_cine])
-	check("Story: the autopilot keeps the truck in its lane", lane_err < 0.6 and lane_n > 600, "worst %.2f m off the lane centre over %d frames %s" % [lane_err, lane_n, lane_where])
+	check("Story: the autopilot keeps the truck in its lane", lane_err < 0.6 and lane_n > 600, "worst %.2f m off the lane centre over %d frames %s; hit: %s" % [lane_err, lane_n, lane_where, ", ".join(lane_hits) if not lane_hits.is_empty() else "nothing"])
 	check("Story: the title card shows", titled)
 	await frames(2)
 	var mm = M.active
@@ -2679,6 +2687,14 @@ func perf_test() -> void:
 		check("Perf: no hitch while driving by %s (worst frame under 50 ms)" % phase[0], worst < 50.0, "worst %.1f ms; %s" % [worst, ", ".join(spikes)])
 		print("[PERF] %s: %.1f fps average over 8 s while driving, worst frame %.1f ms, draw calls %d, primitives %d" % [phase[0], frames_n / 8.0, worst,
 			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)])
+	# the HQ from 120 m at night: its interior lights are off at that range and the windows glow instead
+	var Hq: HQ = main.world.hq
+	Game.S.clock = 22 * 60
+	T.place(Vector3(Hq.ox + 60, 0, Hq.oz + 105), PI)
+	Game.cam.free_cam = [Vector3(Hq.ox + 15, 18, Hq.oz + 120), Vector3(Hq.ox, 6, Hq.oz)]
+	await get_tree().create_timer(1.0).timeout
+	await shot("perf_hq_far_night")
+	Game.cam.free_cam = null
 	# on foot inside the headquarters (lobby looking over the atrium, all staff animating)
 	main.exit_truck()
 	await get_tree().create_timer(0.5).timeout
