@@ -17,7 +17,13 @@ var _ads := 0.0
 var title_mode := true
 var _title_a := 0.0
 
+var _probe := PhysicsShapeQueryParameters3D.new()
+
 func _ready() -> void:
+	var sph := SphereShape3D.new()
+	sph.radius = 0.3
+	_probe.shape = sph
+	_probe.collision_mask = 1
 	cam = Camera3D.new()
 	cam.fov = 62
 	cam.near = 0.08
@@ -87,12 +93,21 @@ func update(dt: float) -> void:
 	var want := target + Vector3(sin(yaw) * cp * _dist, sin(pitch) * _dist, cos(yaw) * cp * _dist)
 	# pull in when a wall is in the way
 	var space := get_world_3d().direct_space_state
-	var q := PhysicsRayQueryParameters3D.create(target, want, 1)
-	q.exclude = exclude
-	var hit := space.intersect_ray(q)
-	if hit:
-		var hp: Vector3 = hit.position
-		want = target + (hp - target) * 0.9
+	# swept sphere, not a ray: a pillar just beside the line of sight still sits inside the near view
+	# and would fill half the screen (the depot canopy posts did); the sphere keeps that much clearance
+	_probe.transform = Transform3D(Basis(), target)
+	_probe.motion = want - target
+	_probe.exclude = exclude
+	var frac: PackedFloat32Array = space.cast_motion(_probe)
+	var f: float = frac[0]
+	if frac[1] <= 0.0:
+		# the sphere starts touching something (shoulder against a wall): fall back to the line of sight
+		var q := PhysicsRayQueryParameters3D.create(target, want, 1)
+		q.exclude = exclude
+		var hit := space.intersect_ray(q)
+		f = (target.distance_to(hit.position) / maxf(0.001, target.distance_to(want))) * 0.9 if hit else 1.0
+	if f < 1.0:
+		want = target + (want - target) * f
 		if (want - target).length() < 0.6:
 			want = target + (want - target).normalized() * 0.6
 	var gy: float = Game.world.ground_height(want.x, want.z)

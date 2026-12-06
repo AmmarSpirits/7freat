@@ -696,11 +696,27 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
   - **Performance:** this session's `--perf` runs measured 188–197 fps driving by day, 193–200 at night and 202–211 in the lobby, about 15% below iteration 7. The previous commit, measured the same way at the same time via `git stash`, gave 189 / 196 / 213 fps, so the drop is the machine's state today, not this change. The traffic update adds 256 sin/cos pairs and 16 Bézier evaluations a frame.
   - **Decided against this iteration:** truck door animation. The doors are part of the cab's extruded profile, and a separate door panel would swing open over solid body, with no opening behind it. Doing it properly means cutting the cab side and re-applying the door livery.
 
+- **2-hour loop, iteration 9: camera no longer filled by posts beside it; carry line as a pill**
+  - **Problem found:** reviewed the latest full-run screenshots. In the depot shots (`05_noon`, `06_maghrib`), a green canopy post filled half the frame.
+    - **Cause:** the third-person camera's wall check was a single ray from the shoulder to the camera. A post just beside that line never hits it, but at 0.1–0.3 m from the lens it fills the view.
+  - **Fix** (`scripts/player/camera_rig.gd`):
+    - The check is now a swept sphere (radius 0.3 m, `cast_motion`), so the camera stops short of anything within that clearance of its path.
+    - If the sphere starts out already touching something (shoulder against a wall or ladder), it falls back to the old ray, so the camera never collapses onto the player.
+    - Re-shot: the post now sits in the background.
+    - Pit shots were checked with a temporary log of pitch, distance and sweep fraction: the ladder/pit views are framed as before (sweep unobstructed at pitch about 0). The top-down pit views seen in one run came from camera pitch left by earlier test steps, not from this change.
+  - **Carried-materials line** (`scripts/ui/hud.gd`): it was loose text in a fixed 320 px box above the vitals strip, so its right edge didn't line up with the radio box above it (visible in `work_cable`). It is now a glass pill sized to its text, in the same cluster as the strip. The radio box offset is computed from the cluster's real height instead of the fixed `-96 - 22`.
+  - **Tests:**
+    - Full GPU suite: **269 passed, 0 failed** (twice).
+    - Full headless: **268/268**.
+    - `--displaytest` (5 resolutions, Arabic and English): **53/53**; checked the HUD at 1024×768 (Arabic) and 1920×820 (English).
+    - Screenshots inspected: `05_noon`, `06_maghrib`, `work_cable` (pill flush with the radio box), all pit shots.
+  - **Performance:** driving 240 fps by day, 243 at night, lobby 235 (worst frames 10–16 ms). This is back to the iteration-7 baseline, which confirms iteration 8's lower numbers were the machine's state that day. The sphere sweep is one shape cast a frame.
+
 ## Next priorities
 1. Truck door: cut a door opening into the cab's extruded side, make the driver's door its own pivoted mesh (with its part of the livery), and swing it on enter and exit.
 2. Traffic: right-turn-on-red; cars giving way to the player's truck at junctions.
 3. Remaining AAA stages: facades, characters (receptionist face), road wear, dig VFX, HQ polish.
-4. Re-measure performance against today's baseline when the machine is back to its earlier state.
+4. Camera: reset pitch to a sensible default when a scripted move (ladder, place_at) changes the view a lot.
 
 ## Known issues
 - Shaded areas take a strong blue tint from sky ambient (city-wide lighting choice).

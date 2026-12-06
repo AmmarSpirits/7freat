@@ -32,6 +32,7 @@ var vit_hp_n: Label
 var vit_hp_l: Label
 const HP_COL := Color("#ff5a4f")
 var carry_l: RichTextLabel
+var carry_pill: PanelContainer
 var radio_box: PanelContainer
 var radio_from: Label
 var radio_text: Label
@@ -221,10 +222,12 @@ func _build() -> void:
 	vit_panel = UIKit.glass(UIKit.vb(rows, 4), UIKit.R, 10)
 	vit_panel.custom_minimum_size = Vector2(290, 0)
 	vit_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	# what you carry: a glass pill that hugs its text, flush with the strip below (was a loose 320 px line)
 	carry_l = UIKit.rich("", UIKit.SMALL, UIKit.INK)
 	carry_l.autowrap_mode = TextServer.AUTOWRAP_OFF
-	carry_l.custom_minimum_size = Vector2(320, 0)
-	vit_box = UIKit.vb([carry_l, vit_panel], 6)
+	carry_pill = UIKit.glass(carry_l, UIKit.R, 8)
+	carry_pill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	vit_box = UIKit.vb([carry_pill, vit_panel], 6)
 	hud_layer.add_child(vit_box)
 	UIKit.place(vit_box, "start", "bottom", 24, 24)
 	# radio / speech (bottom, reading-start side, above the vitals)
@@ -746,6 +749,7 @@ func update(dt: float) -> void:
 				parts.append("[color=#%s]■[/color] %s %d" % [Items.MATS[k].color.to_html(false), Items.mat_name(k), int(S.carry[k])])
 		carry_l.text = "" if parts.is_empty() else "   ".join(parts) + "   [color=%s]%d/%d[/color]" % [UIKit.hx(UIKit.MUTED), Items.count(S.carry), Items.pack_cap()]
 		carry_l.visible = not parts.is_empty() and not P.in_vehicle
+		carry_pill.visible = carry_l.visible
 	_render_belt()
 	speedo.visible = P.in_vehicle
 	if P.in_vehicle:
@@ -802,8 +806,8 @@ func update(dt: float) -> void:
 		if radio_t > 2.5 + shown.length() / 22.0:
 			radio_cur = null
 			radio_box.visible = false
-	# the radio sits above the vitals; lift it when the carry line is showing
-	radio_box.offset_top = -96 - (22 if carry_l.visible else 0)
+	# the radio sits just above the vitals cluster (strip + carry pill), whatever its height
+	radio_box.offset_top = -(24.0 + vit_box.get_combined_minimum_size().y + 10.0)
 	radio_box.offset_bottom = radio_box.offset_top
 	_update_nav(dt)
 
