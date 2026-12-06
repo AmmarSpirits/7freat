@@ -342,8 +342,10 @@ func clear_toasts() -> void:
 		toasts.remove_child(c)
 		c.queue_free()
 
-func radio(from: String, text: String) -> void:
-	radio_q.append({"from": from, "text": text})   # translated when shown, so a language switch applies to the queue
+## text: English (translated when shown, so a language switch applies to the queue), or a Callable that
+## returns the finished line, for lines with parameters that are themselves translated
+func radio(from: String, text) -> void:
+	radio_q.append({"from": from, "text": text})
 
 ## Someone in front of you speaks: shown at once (interrupts the radio), with a speech icon.
 func say(from: String, text: String) -> void:
@@ -792,7 +794,7 @@ func update(dt: float) -> void:
 		radio_box.visible = true
 		radio_from.add_theme_color_override("font_color", UIKit.SAND if radio_cur.get("talk", false) else UIKit.GREEN_L)
 		radio_t += dt
-		var shown := I18n.t(radio_cur.text)
+		var shown: String = radio_cur.text.call() if radio_cur.text is Callable else I18n.t(radio_cur.text)
 		radio_from.text = I18n.t(radio_cur.from) + (" · " + I18n.t("CH 7") if radio_cur.from == "Dispatch" else "")
 		radio_chars = minf(shown.length(), radio_chars + dt * 55)
 		radio_text.text = shown

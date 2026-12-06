@@ -304,6 +304,18 @@ func test_dialogue_ui() -> void:
 	h.rebuild()
 	await wait(0.3)
 	check("Speech box follows a language switch mid-message", ar_ok and h.radio_box.visible and h.radio_text.text == line, "'%s'" % h.radio_text.text)
+	# a radio line built from translated parts (the work-order-accepted call) is rebuilt in the new language
+	I18n.set_lang("ar")
+	h.rebuild()
+	h.radio_q.clear()
+	h.radio_cur = null
+	h.radio("Dispatch", func() -> String: return I18n.t("{a} of {b}", {"a": I18n.place("Olaya St"), "b": I18n.t("Al Rimal")}))
+	await wait(0.4)
+	var ar_line: String = h.radio_text.text
+	I18n.set_lang("en")
+	h.rebuild()
+	await wait(0.3)
+	check("Radio line with translated parts follows a language switch", ar_line.contains("الرمال") and h.radio_text.text == "Olaya St of Al Rimal", "'%s' -> '%s'" % [ar_line, h.radio_text.text])
 	I18n.set_lang("ar")
 	h.rebuild()
 
@@ -1249,13 +1261,10 @@ func test_traffic_signals() -> void:
 	var a: Dictionary = all[0]
 	var b: Dictionary = all[1]
 	for c in [a, b]:
-		c.ni = 1
-		c.nk = 2
-		c.dir = Vector2i(1, 0)
 		c.v = c.speed
 		c.wait = 0.0
-	a.t = 0.25
-	b.t = 0.05
+	tr.place_car(a, 1, 2, Vector2i(1, 0), 0.25)
+	tr.place_car(b, 1, 2, Vector2i(1, 0), 0.05)
 	tr.cars = [a, b]
 	tr.sig_t = 0.0
 	var turned := false
@@ -1272,12 +1281,15 @@ func test_traffic_signals() -> void:
 			turned = true
 	check("Queued cars go on green and clear the junction", not turned and a.ni >= 2 and (b.ni >= 2 or b.t > 0.75), "a ni %d t %.2f, b ni %d t %.2f" % [a.ni, a.t, b.ni, b.t])
 	# park the pair at the line again for a screenshot of the queue at the signal
-	a.ni = 1; a.nk = 2; a.dir = Vector2i(1, 0); a.t = 0.6; a.v = 0.0
-	b.ni = 1; b.nk = 2; b.dir = Vector2i(1, 0); b.t = 0.45; b.v = 0.0
+	tr.place_car(a, 1, 2, Vector2i(1, 0), 0.6)
+	a.v = 0.0
+	tr.place_car(b, 1, 2, Vector2i(1, 0), 0.45)
+	b.v = 0.0
 	tr.sig_t = 2.0
 	for f in 4 * 60:
 		tr.update(1.0 / 60.0, [], 0.0, 0.0)
 	tr.cars = all
+	await test_traffic_turns()
 	if not P.in_vehicle:
 		var r2: float = W.R[2]
 		P.place_at(Vector3(r2 - 34.0, 0.2, r2 + 10.5), 0)
@@ -1291,6 +1303,113 @@ func test_traffic_signals() -> void:
 		aim_cam_at(Vector3(r2 + 7.6, 3.6, r2 + 7.6))
 		await frames(3)
 		await shot("cm08_signal_heads")
+
+## Cars turn along a curve through the junction (no lane jump, no heading snap), slow for the turn,
+## and end on the new road's lane; a stuck car swings round onto the opposite lane instead of jumping.
+func test_traffic_turns() -> void:
+	log_("--- traffic turns")
+	var tr = main.world.traffic
+	var W = main.world
+	var all: Array = tr.cars
+	var c: Dictionary = all[2]
+	tr.cars = [c]
+	var green_ns := 0.0
+	for k in 56:   # a moment when junction (2,2) lets east-west traffic through
+		if W.signal_state(W.signal_at(2, 2), false, k * 0.5) == W.SIG_GREEN_ST:
+			green_ns = k * 0.5
+			break
+	var shot_taken := false
+	for case in [["right", Vector2i(0, 1)], ["left", Vector2i(0, -1)]]:
+		tr.place_car(c, 1, 2, Vector2i(1, 0), 0.55)
+		c.nxt = case[1]
+		c.v = c.speed
+		c.wait = 0.0
+		tr.sig_t = green_ns
+		tr.update(1.0 / 60.0, [], 0.0, 0.0)   # node now at the placed spot: measure from here
+		var max_jump := 0.0
+		var max_turn := 0.0
+		var max_v_in := 0.0
+		var p_prev: Vector3 = c.node.position
+		var y_prev: float = c.node.rotation.y
+		var turned := false
+		for f in 12 * 60:
+			tr.update(1.0 / 60.0, [], 0.0, 0.0)
+			var pn: Vector3 = c.node.position
+			max_jump = maxf(max_jump, pn.distance_to(p_prev) - c.v / 60.0)
+			max_turn = maxf(max_turn, absf(U.ang_diff(y_prev, c.node.rotation.y)))
+			if c.turn != null:
+				max_v_in = maxf(max_v_in, c.v)
+				# mid-way round the left turn: a screenshot of the car on its curve
+				if case[0] == "left" and c.turn.u > 0.4 and not P.in_vehicle and not shot_taken:
+					shot_taken = true
+					var J := Vector2(W.R[2], W.R[2])
+					P.place_at(Vector3(J.x - 20.0, 0.2, J.y + 16.0), 0)
+					await frames(1)
+					aim_cam_at(Vector3(J.x, 1.0, J.y))
+					c.v = 0.0     # hold it there while the frame renders
+					var keep: float = c.speed
+					c.speed = 0.0
+					await frames(3)
+					await shot("cm09_left_turn")
+					c.speed = keep
+					pn = c.node.position   # the loop's p_prev = pn below: measure on from where the pause left it
+			p_prev = pn
+			y_prev = c.node.rotation.y
+			if c.dir == case[1] and c.ni == 2:
+				turned = true
+				if c.t > 0.3:
+					break
+		var r: float = tr._turn_radius(Vector2i(1, 0), case[1])
+		var vt: float = minf(c.speed, sqrt(tr.A_LAT * r))
+		var want: Vector2 = tr._lane_pt(c.ni, c.nk, c.dir, c.t)
+		var lane_err := Vector2(c.node.position.x, c.node.position.z).distance_to(want)
+		check("Traffic %s turn follows a curve (no jump, no heading snap)" % case[0], turned and max_jump < 0.05 and max_turn < 0.12,
+			"max extra step %.3f m, max heading step %.3f rad" % [max_jump, max_turn])
+		check("Traffic slows for the %s turn and ends on the new lane" % case[0], max_v_in <= vt + 0.15 and lane_err < 0.05,
+			"v in turn %.1f (limit %.1f), off lane %.3f m" % [max_v_in, vt, lane_err])
+	# stuck: an obstacle in front for 5 s -> a U-turn path onto the opposite lane, no teleport
+	# (on a road whose next junction has no signal: waiting at a red light never counts as stuck)
+	tr.place_car(c, 0, 0, Vector2i(1, 0), 0.3)
+	c.v = 0.0
+	c.wait = 0.0
+	var obst := Vector3(W.R[0] + W.P * 0.3 + 8.0, 0, W.R[0] + 3.5)
+	tr.update(1.0 / 60.0, [], 0.0, 0.0)
+	var jump := 0.0
+	var p0: Vector3 = c.node.position
+	var back := false
+	for f in 12 * 60:
+		tr.update(1.0 / 60.0, [{"x": obst.x, "z": obst.z, "ahead": 11.0, "w": 2.6}], 0.0, 0.0)
+		jump = maxf(jump, c.node.position.distance_to(p0) - c.v / 60.0)
+		p0 = c.node.position
+		if c.dir == Vector2i(-1, 0) and c.turn == null:
+			back = true
+			break
+	check("Stuck car swings round onto the opposite lane (no jump)", back and jump < 0.05, "back %s, max extra step %.3f m" % [back, jump])
+	tr.cars = all
+	# soak: all 16 cars for 90 s of traffic time; nobody gridlocks (longest stop not at a red light)
+	var n := all.size()
+	var still: Array = []
+	var dist: Array = []
+	still.resize(n)
+	dist.resize(n)
+	still.fill(0.0)
+	dist.fill(0.0)
+	var worst := 0.0
+	for f in 90 * 30:
+		var ps: Array = []
+		for c2 in all:
+			ps.append(c2.node.position)
+		tr.update(1.0 / 30.0, [], 0.0, 0.0)
+		for i in n:
+			var c2: Dictionary = all[i]
+			dist[i] += c2.node.position.distance_to(ps[i])
+			still[i] = (still[i] + 1.0 / 30.0) if c2.v < 0.3 and not c2.queued else 0.0
+			worst = maxf(worst, still[i])
+	var movers := 0
+	for i in n:
+		if dist[i] > 150.0:
+			movers += 1
+	check("Traffic soak: no gridlock over 90 s (all cars keep moving)", movers == all.size() and worst < 12.0, "%d of %d drove 150 m+, longest unexplained stop %.1f s" % [movers, all.size(), worst])
 
 func test_truck() -> void:
 	log_("--- truck")

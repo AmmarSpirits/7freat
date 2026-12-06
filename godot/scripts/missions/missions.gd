@@ -36,7 +36,7 @@ func toast(t: String, k := "info", d := 3.0) -> void:
 	if Game.hud:
 		Game.hud.toast(t, k, d)
 
-func radio(who: String, t: String) -> void:
+func radio(who: String, t) -> void:   # t: English text, or a Callable that builds the line (see hud.radio)
 	if Game.hud:
 		Game.hud.radio(who, t)
 
@@ -120,8 +120,10 @@ func accept(r: Dictionary) -> void:
 	T.setup.call(m)
 	m.steps = T.steps.call(m)
 	enter_step(m)
-	var title: String = I18n.t(r.title) if I18n.lang == "ar" else String(r.title).to_lower()
-	radio("Dispatch", I18n.t("Unit 07, work order {no} is yours: {title} on {street}. Route is on your map.", {"no": r.no, "title": title, "street": I18n.place(r.site.street)}))
+	# built when shown, so the job title and street follow a language switch too
+	radio("Dispatch", func() -> String:
+		var title: String = I18n.t(r.title) if I18n.lang == "ar" else String(r.title).to_lower()
+		return I18n.t("Unit 07, work order {no} is yours: {title} on {street}. Route is on your map.", {"no": r.no, "title": title, "street": I18n.place(r.site.street)}))
 	refresh()
 
 func enter_step(m: Dictionary) -> void:

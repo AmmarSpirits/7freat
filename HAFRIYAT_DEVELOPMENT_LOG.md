@@ -668,11 +668,39 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
   - **Performance:** driving 232–241 fps by day over two runs (248 in iteration 5; run-to-run spread is about ±8 fps), so the animated driver costs about 0.15 ms. Night 238–242 fps, lobby 232–235 fps.
   - **Not done:** door animation. The cab doors are merged into the truck's batched body mesh; animating them means splitting them into their own pivoted meshes.
 
+- **2-hour loop, iteration 8: traffic turns on curves; radio lines rebuilt per language**
+  - **Problem found:** at every junction a car jumped from its lane to the new lane in one frame (up to about 7 m for a left turn), then swung its heading round. A stuck car's U-turn was the same jump onto the opposite lane.
+  - **Turns** (`scripts/environment/traffic.gd`):
+    - Each car now knows where it goes next (`nxt`, picked when it starts a road).
+    - It follows a cubic Bézier from its lane 7 m before the junction centre to the new lane 7 m after it, with quarter-circle handles (0.5523 r): right turns radius 3.5 m, left turns 10.5 m.
+    - Heading is the curve's tangent, so it is smooth by construction.
+    - Cars brake for the turn ahead to √(4 m/s² · r) (about 3.7 m/s right, 6.5 m/s left) and hold that speed through it. Straight on is unchanged.
+    - Signals only apply before the junction, so a car part-way round has already committed.
+  - **Stuck cars:**
+    - A car stuck for 5 s now swings round onto the opposite lane on a short U-turn path instead of jumping.
+    - During that swing, only obstacles within 4.5 m block it, so the obstacle it was stuck behind doesn't, but a player standing close still does.
+    - A car boxed in part-way round any turn for 5 s finishes the turn at once (the old jump, kept only as a last resort).
+  - **Gridlock fix (found while testing):** two cars turning through one junction could each see the other as "the car ahead" and wait for ever. One quick run lost the depot-gate drive and 40 later checks; three of four runs dropped to 8–9 of 16 cars rolling. Now only cars heading within 60° of our direction count as the car ahead; crossing traffic is the signals' job.
+  - `place_car()` replaces direct field writes (the signal test uses it).
+  - **Radio lines with translated parameters** (`HUD.radio`, `Missions.accept`):
+    - A radio message can be a Callable that builds the line when shown.
+    - The work-order-accepted call ("work order {no} is yours: {title} on {street}") is built that way, so after a language switch its job title and street change too. This closes iteration 6's remaining edge.
+  - **Tests** (`scripts/dev/autotest.gd`):
+    - New `test_traffic_turns`:
+      - right and left turns follow a curve (worst extra step 0.003 / 0.006 m, worst heading step 0.018 / 0.011 rad per frame);
+      - the car slows for the turn (3.7 / 6.5 m/s at the limits) and ends exactly on the new lane (0.000 m off);
+      - a stuck car swings onto the opposite lane (worst extra step 0.012 m);
+      - 90 s soak with all 16 cars: all drove 150 m+, longest stop not at a red light 0.1–0.9 s.
+    - New check: radio line with translated parts follows a language switch. Shot `cm09_left_turn` (a sedan part-way round a left turn).
+    - Full GPU suite: **269 passed, 0 failed** (twice). Full headless: **268/268** (twice). Quick headless: 206/206 over 4 runs after the gridlock fix. `--combat` 70/70. `--uionly` 13/13.
+  - **Performance:** this session's `--perf` runs measured 188–197 fps driving by day, 193–200 at night and 202–211 in the lobby, about 15% below iteration 7. The previous commit, measured the same way at the same time via `git stash`, gave 189 / 196 / 213 fps, so the drop is the machine's state today, not this change. The traffic update adds 256 sin/cos pairs and 16 Bézier evaluations a frame.
+  - **Decided against this iteration:** truck door animation. The doors are part of the cab's extruded profile, and a separate door panel would swing open over solid body, with no opening behind it. Doing it properly means cutting the cab side and re-applying the door livery.
+
 ## Next priorities
-1. Truck doors: split the driver's door out of the batched body mesh and swing it on enter and exit.
-2. Traffic: curved turning paths through junctions (cars pivot on the centre point today).
-3. UI: the work-order-accepted radio line is translated up front (see iteration 6).
-4. Remaining AAA stages: facades, characters (receptionist face), road wear, dig VFX, HQ polish.
+1. Truck door: cut a door opening into the cab's extruded side, make the driver's door its own pivoted mesh (with its part of the livery), and swing it on enter and exit.
+2. Traffic: right-turn-on-red; cars giving way to the player's truck at junctions.
+3. Remaining AAA stages: facades, characters (receptionist face), road wear, dig VFX, HQ polish.
+4. Re-measure performance against today's baseline when the machine is back to its earlier state.
 
 ## Known issues
 - Shaded areas take a strong blue tint from sky ambient (city-wide lighting choice).
