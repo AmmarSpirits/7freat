@@ -143,14 +143,32 @@ func open_pit(d := -1.0, floor_k := "dirt") -> void:
 	set_floor_kind(floor_k)
 	# broken asphalt rim / spoil heaps
 	if kind == "road":
-		var rim := U.mat(Color("#3c3d41"), 0.9)
-		for i in 26:
+		var rim := U.mat(Color.WHITE, 0.9)
+		rim.vertex_color_use_as_albedo = true      # each shard its own tone of weathered asphalt
+		rim.vertex_color_is_srgb = true
+		# the pieces lie on the road right at the pit edge, where the camera rises over the rim to look
+		# into small excavations from ~2 m up: dissolve them (dithered, stays opaque) when they come within ~2 m
+		# of the lens instead of letting a shard fill the bottom of the screen
+		rim.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
+		rim.distance_fade_min_distance = 1.2
+		rim.distance_fade_max_distance = 2.6
+		# broken asphalt from the saw cut: small, thin shards lying flat on the road (they used to be up
+		# to 0.8 m slabs tilted on edge, which from above read as plates standing up); the ladder side
+		# is kept clear where you step in and out
+		var lpos := Vector2(x - hx, z) if axis == "x" else Vector2(x, z - hz)
+		var RB := MeshBatch.new()     # one draw call for the whole rim
+		var tones := [Color("#3c3d41"), Color("#45464a"), Color("#323336"), Color("#4d4b47")]
+		for i in 40:
 			var side := i % 4
 			var t := randf() * 2 - 1
-			var px := x + t * hx if side < 2 else x + (-1 if side == 2 else 1) * (hx + 0.15)
-			var pz := z + (-1 if side == 0 else 1) * (hz + 0.15) if side < 2 else z + t * hz
-			var c := U.mesh_node(U.box(randf_range(0.3, 0.8), 0.08, randf_range(0.25, 0.5)), rim, Vector3(px, 0.05, pz), group)
-			c.rotation = Vector3(randf_range(-0.15, 0.15), randf_range(0, 3), randf_range(-0.15, 0.15))
+			var off := randf_range(0.08, 0.35)
+			var px := x + t * hx if side < 2 else x + (-1 if side == 2 else 1) * (hx + off)
+			var pz := z + (-1 if side == 0 else 1) * (hz + off) if side < 2 else z + t * hz
+			if Vector2(px, pz).distance_to(lpos) < 1.3:
+				continue
+			var b := Basis.from_euler(Vector3(randf_range(-0.05, 0.05), randf_range(0, TAU), randf_range(-0.05, 0.05)))
+			RB.add_mesh(U.box(randf_range(0.18, 0.45), 0.06, randf_range(0.15, 0.35)), rim, Transform3D(b, Vector3(px, 0.035, pz)), tones[i % tones.size()])
+		RB.build(group, false, "AsphaltRim")
 	else:
 		var spoil: StandardMaterial3D = world.M.dirt.duplicate()
 		spoil.vertex_color_use_as_albedo = false

@@ -2094,6 +2094,21 @@ func test_mission(type: String) -> void:
 					var cam_d: float = main.cam.cam.global_position.distance_to(P.global_position + Vector3(0, 1.4, 0))
 					check("Camera tilt settles after the ladder, with room behind the player (%s)" % type, absf(main.cam.pitch - 0.5) < 0.03 and cam_d > 1.2, "pitch %.2f, camera %.2f m from the head, recentre took %d extra frames" % [main.cam.pitch, cam_d, kk])
 					await shot("pit_" + type)
+					var rimn = s.group.find_child("AsphaltRim*", true, false) if s.group else null
+					if rimn != null:
+						# flat shards only, none on the ladder side, dissolving near the lens
+						var arr: PackedVector3Array = rimn.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+						var lp := Vector2(L.pos.x, L.pos.y)
+						var max_y := -9.0
+						var near_l := 99.0
+						for v in arr:
+							var w: Vector3 = rimn.global_transform * v
+							max_y = maxf(max_y, w.y - s.surface)
+							near_l = minf(near_l, Vector2(w.x, w.z).distance_to(lp))
+						var rm: BaseMaterial3D = rimn.mesh.surface_get_material(0) if rimn.mesh.surface_get_material(0) else rimn.material_override
+						check("Asphalt rim: flat shards, ladder side clear, fades near the camera (%s)" % type,
+							max_y < 0.12 and near_l > 0.8 and rm != null and rm.distance_fade_mode != BaseMaterial3D.DISTANCE_FADE_DISABLED,
+							"top %.2f m above the road, nearest %.2f m from the ladder" % [max_y, near_l])
 					break
 		var ok := true
 		for t in tl:

@@ -816,8 +816,22 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
     - Shots checked: all six `pit_*`. The small pits are now seen from above the rim with the player at the ladder; the larger ones framed with room.
   - **Performance:** driving 192 fps by day and night, lobby 210. Within today's range (machine noise about ±5% today); the pit lift isn't exercised by the perf route.
 
+- **2-hour loop, iteration 15: asphalt rim at the excavations**
+  - **Problem:** after iteration 14 lifts the camera over the rim of small pits, the broken-asphalt pieces round road excavations filled the bottom of the frame. They were 26 separate boxes up to 0.8 m long, tilted up to ±0.15 rad, and some lay on the ladder side where you step in and out. The camera sits only about 2 m above the road there, so even a 0.45 m piece 1 m from the lens looked like a slab standing on edge. A temporary probe that hid the rim confirmed these were the pieces.
+  - **Fix** (`scripts/excavation/site.gd`):
+    - Smaller, flatter shards: 40 pieces of 0.18–0.45 × 0.06 × 0.15–0.35 m, tilt ±0.05 rad, 8–35 cm off the cut edge.
+    - None within 1.3 m of the ladder.
+    - Four weathered asphalt tones as sRGB vertex colours. The first try left out `vertex_color_is_srgb` and the shards came out pale grey; caught in the screenshots.
+    - The rim is one `MeshBatch` (one draw call instead of 26) with no shadow casting.
+    - The material dissolves pieces within 1.2–2.6 m of the camera (pixel-dither distance fade, stays in the opaque pass). From the usual 4 m view and from inside larger pits the rim still reads.
+  - **Tests** (`scripts/dev/autotest.gd`):
+    - New check per road excavation (collapse, noise, pipe, cable) that reads the batch's vertices: highest point 0.06 m above the road, nearest shard 1.33–1.53 m from the ladder, distance fade on.
+    - Full GPU suite: **287 passed, 0 failed**. Full headless: **286/286**. Headless counts can be one lower: the empty-work-order check only runs when reports are waiting.
+    - Shots compared before and after: `pit_collapse`, `pit_noise` (rim no longer in the frame), `work_collapse`, `pit_pipe`, `pit_cable` (small shards still visible along the edge).
+  - **Performance:** about 20 fewer draw calls by day (1198 → 1177; one rim batch per open road site instead of 26 nodes). Driving 225 fps by day, 233 at night; lobby 233. Every scene, the lobby control included, is up about 10–15% on yesterday, so that is machine variance, not this change.
+
 ## Next priorities
-1. Excavation rim: the broken-asphalt slabs at the pit edge are large and sit right in front of the lifted camera in small pits. Scale them to the pit size or keep them off the ladder side.
+1. Excavation dressing: the collapse pit's concrete slab and debris are plain boxes and polyhedra. Give them chipped edges and rebar, matching the art direction.
 2. Traffic: right-turn-on-red; other traffic as multi-point obstacles too (car vs car at junctions).
 3. Remaining AAA stages: facades, characters (receptionist face), road wear, dig VFX, HQ polish.
 4. Passenger door: same hinge treatment (the cab is already hollow), for a passenger NPC later.
