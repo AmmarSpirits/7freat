@@ -1748,6 +1748,17 @@ func test_rtl_final() -> void:
 		main.hud.render_panel()
 		await frames(3)
 		await shot("23_" + tb + "_ar")
+	# the empty work-order tab offers the way forward: a button to the reports
+	if Game.missions.active == null and not Game.missions.pending.is_empty():
+		main.hud.tab = "order"
+		main.hud.render_panel()
+		await frames(2)
+		var go: Button = main.hud.sheet.find_child("EmptyAction", true, false)
+		var found := go != null    # pressing it re-renders the panel and frees the button
+		if found:
+			go.pressed.emit()
+			await frames(2)
+		check("Empty work-order tab: button takes you to the reports", found and main.hud.tab == "reports", "button %s, tab %s" % [found, main.hud.tab])
 	main.hud.tab = "reports"
 	main.hud.close()
 	if not Game.missions.pending.is_empty():

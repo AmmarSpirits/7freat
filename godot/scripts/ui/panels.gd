@@ -37,6 +37,29 @@ static func _scroll(c: Control) -> ScrollContainer:
 	s.add_child(c)
 	return s
 
+## empty state for a tab: centred in the panel, a clear title, one line of help and (when there is an
+## obvious next step) the button that takes you there. Replaces a lone card stuck in the top corner.
+static func _empty(title: String, text: String, action := "", cb := Callable(), params := {}, kind := "") -> Control:
+	var box := UIKit.vb([], 10)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	var t := UIKit.lbl(title, UIKit.HEAD, UIKit.INK, true)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(t)
+	var p := UIKit.para(text, 14, UIKit.MUTED)
+	p.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	p.custom_minimum_size.x = 380
+	box.add_child(p)
+	if action != "":
+		var b := UIKit.btn(action, cb, kind, false, params)
+		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		b.name = "EmptyAction"
+		box.add_child(b)
+	var c := CenterContainer.new()
+	c.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	c.add_child(box)
+	return c
+
 static func _cols(a: Control, b: Control, ra := 1.0, rb := 1.0) -> HBoxContainer:
 	a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -197,8 +220,7 @@ static func dispatch(h) -> Control:
 	var body: Control
 	if h.tab == "reports":
 		if M.pending.is_empty():
-			body = _top(UIKit.card([UIKit.lbl("No reports right now", UIKit.HEAD, UIKit.INK, true),
-				UIKit.para("New citizen reports arrive every minute or so.", 14, UIKit.MUTED)]))
+			body = _empty("No reports right now", "New citizen reports arrive every minute or so.", "Open the city map", func(): h.open("map"), {}, "sand")
 		else:
 			# the selected report, or the first one, is always open: no empty half-screen
 			var cur: Dictionary = h.sel if h.sel != null and M.pending.has(h.sel) else M.pending[0]
@@ -208,8 +230,10 @@ static func dispatch(h) -> Control:
 			body = _cols(_scroll(list), _scroll(report_card(h, cur)), 0.85, 1.15)
 	elif h.tab == "order":
 		if m == null:
-			body = _top(UIKit.card([UIKit.lbl("No active work order", UIKit.HEAD, UIKit.INK, true),
-				UIKit.para("Accept a report from the Reports tab.", 14, UIKit.MUTED)]))
+			body = _empty("No active work order", "Accept a report from the Reports tab.",
+				"Go to reports ({n})" if not M.pending.is_empty() else "", func():
+					h.tab = "reports"
+					h.render_panel(), {"n": M.pending.size()})
 		else:
 			var steps := UIKit.vb([], 10)
 			steps.add_child(_step(1, I18n.t("Reach the report location"), "done" if m.arrived else "now"))

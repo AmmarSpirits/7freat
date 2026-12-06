@@ -761,6 +761,23 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
       - `--drivershots` side, front, three-quarter and exit (crew-cab proportions, quarter window and door frame at the A-pillar).
   - **Performance:** driving 227–228 fps by day, 231–233 at night, lobby 231–232. The previous commit measured right after via `git stash` gave 228 / 234 / 234, so the visible cabin costs nothing measurable. Today's numbers are about 2% under yesterday's for both builds.
 
+- **2-hour loop, iteration 12: toasts clear of the boss bar; real empty states in tabbed panels**
+  - **Problems found** by reviewing every UI screenshot of the last full run (title, loading, depot tabs, map, pause, dispatch tabs, KO, result, boss intro and fight):
+    1. **Boss fight (`boss_slam`):** a toast ("سقطت في الحفرية. استخدم السلّم!") drew right over the boss's name. Toasts sit at the top centre (y 20) and the boss name is drawn just above the bar (y 64).
+    2. **Empty tabs (`23_order_ar`):** the empty work-order tab was one small card in the top corner of a 1180×780 panel. Sizing the panel to its content would make tabbed panels jump in height between tabs, so the fix is the empty state, not the frame.
+  - **Fix 1** (`scripts/ui/combat_hud.gd`, `scripts/ui/hud.gd`): `CombatHud.top_reserved()` returns the bottom of the boss block (name, bar, phase title; it follows the letterbox offset). The HUD moves the toast column below it while a bar is up and back to y 20 after.
+  - **Fix 2** (`scripts/ui/panels.gd`): new `_empty(title, text, action, cb)`: the title, one line of help and, when there is an obvious next step, its button, centred in the tab.
+    - "No active work order" offers "Go to reports (n)" (primary) when reports are waiting.
+    - "No reports right now" offers "Open the city map" (secondary).
+    - New strings in `scripts/core/i18n.gd`.
+  - **Tests:**
+    - New combat check: a toast during the fight sits below the boss block (toast top 122 px, block ends 112 px). New shot `boss_toast`.
+    - New check: the empty work-order tab's button takes you to the reports.
+      - **Bug found in my own test:** checking `go != null` after pressing failed. Pressing re-renders the panel and frees the button, and a freed object compares equal to null in Godot 4. Fixed by recording whether it was found first.
+    - Full GPU suite: **274 passed, 0 failed**. Full headless: **273/273**. `--combat` **71/71**. `--displaytest` **53/53**.
+    - Shots checked: `23_order_ar` (centred empty state with its button), `boss_toast` (name, bar, phase title, then the toast).
+  - **Performance:** today's runs measured 184–194 fps driving by day, 202–204 at night and 215–219 in the lobby. The previous commit measured in the same session via `git stash` gave 188 / 197 / 208, so the lower numbers are the machine today; the change is UI-only.
+
 ## Next priorities
 1. Camera: reset pitch to a sensible default when a scripted move (ladder, place_at) changes the view a lot.
 2. Traffic: right-turn-on-red; cars giving way to the player's truck at junctions.

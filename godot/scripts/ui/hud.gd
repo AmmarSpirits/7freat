@@ -806,6 +806,11 @@ func update(dt: float) -> void:
 		if radio_t > 2.5 + shown.length() / 22.0:
 			radio_cur = null
 			radio_box.visible = false
+	# toasts drop below the boss bar while one is up (they used to cover the boss's name)
+	var ch = Game.combat_hud
+	var top_res: float = ch.top_reserved() if ch and ch.has_method("top_reserved") else 0.0
+	toasts.offset_top = maxf(20.0, top_res + 10.0)
+	toasts.offset_bottom = toasts.offset_top
 	# the radio sits just above the vitals cluster (strip + carry pill), whatever its height
 	radio_box.offset_top = -(24.0 + vit_box.get_combined_minimum_size().y + 10.0)
 	radio_box.offset_bottom = radio_box.offset_top

@@ -33,6 +33,14 @@ func show_boss(ar: String, en: String) -> void:
 	boss_frac = 1.0
 	_trail = 1.0
 
+## bottom edge of the boss bar block (name, bar, phase title) in this control's coordinates, 0 when
+## no bar is up; the HUD moves its top-centre toasts below it so they never cover the boss name
+func top_reserved() -> float:
+	if _bar_a <= 0.0:
+		return 0.0
+	var y0 := 64.0 + letterbox * size.y * 0.12
+	return y0 + (48.0 if boss_phase_name != "" else 16.0)
+
 func hide_boss() -> void:
 	boss_frac = -1.0
 

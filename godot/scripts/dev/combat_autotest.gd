@@ -618,6 +618,16 @@ func fight_boss(m: Dictionary) -> bool:
 		await at.frames(1)
 		k += 1
 	at.check("Intro ends: boss bar with the Arabic name, music, controls back", B.state == "fight" and Game.combat_hud.boss_frac > 0.99 and Game.combat_hud.boss_name_ar == "مطب الحارة" and P.controls and (Sfx.music_p[0].playing or Sfx.music_p[1].playing))
+	# a toast during the fight sits below the boss bar (name, bar, phase title), not over the name
+	await at.wait(0.6)
+	Game.hud.toast("You fell into the excavation. Use the ladder!", "warn")
+	await at.frames(3)
+	var tp: Control = Game.hud.toasts.get_child(Game.hud.toasts.get_child_count() - 1)
+	var bar_bottom: float = Game.combat_hud.top_reserved()
+	# both are full-screen canvas items on the same layer setup: compare in screen space
+	var t_top: float = tp.get_global_rect().position.y - Game.combat_hud.get_global_rect().position.y
+	at.check("Toast during a boss fight sits below the boss bar", bar_bottom > 0.0 and t_top >= bar_bottom, "toast top %.0f, bar block ends %.0f" % [t_top, bar_bottom])
+	await at.shot("boss_toast")
 	var step_i: int = m.i
 	var phases := {}
 	var atk := {}

@@ -58,6 +58,7 @@ const EXTRA := {
 	"Route": "المسار", "Places": "الأماكن", "All places": "كل الأماكن", "Restock, tools and upgrades": "تزوّد وعدة وتطويرات",
 	"No reports right now": "لا توجد بلاغات حالياً", "New citizen reports arrive every minute or so.": "تصل بلاغات المواطنين الجديدة كل دقيقة تقريباً.",
 	"Accept a report from the Reports tab.": "اقبل بلاغاً من تبويب البلاغات.",
+	"Go to reports ({n})": "إلى البلاغات ({n})", "Open the city map": "افتح خريطة المدينة",
 	"Click a report marker to read it, or click any road to set a GPS waypoint.": "انقر على علامة بلاغ لقراءته، أو انقر على أي طريق لتحديد نقطة وجهة.",
 	"L1 road collapse & strange noises": "المستوى 1 · انهيار الطرق والأصوات الغريبة", "L2 water pipes & electrical": "المستوى 2 · أنابيب المياه والكهرباء",
 	"L3 unstable excavations": "المستوى 3 · الحفريات غير المستقرة", "L4 the night-watchman case": "المستوى 4 · قضية الحارس الليلي",
