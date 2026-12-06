@@ -1062,6 +1062,15 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
     - Club and brand marks are trademarks: needs licensing before any release.
     - The city stays Al Rimal.
     - The playable chase isn't built yet.
+- **Night-intro autopilot gives way to crossing traffic; the "new shirt" hold reframed**
+  - The intro's lane check failed now and then (0.72 m and 2.31 m off the lane). The cinematic driver doesn't wait for the signals, and it only slowed for cars ahead in its own lane. A car crossing a junction could clip it from the side.
+  - `truck.gd` `_autopilot` now predicts each nearby car's position over the next 2 s and gives way if it would meet the truck's path.
+  - Cinematic Two, "…Nassrawi now?": the boy is now held up in front of the engineer facing outward, filmed with a push-in from the front, then a three-quarter angle. The old over-the-shoulder shot was blocked by his head, and the old profile shot showed the boy floating beside him.
+  - **Tests:**
+    - headless `--story` three times: 42/42 each, worst lane offset 0.00 m;
+    - full headless suite: **329 passed, 0 failed**;
+    - GPU `--story`: 42/42, new hold shots inspected;
+    - full GPU suite before this change: 330/330.
 
 ## Next priorities
 1. Story Mode phase 2b: the playable delivery-van chase after Cinematic Two (checkpoints, closeness feedback, completion), and Mission 2 Start/skip state.

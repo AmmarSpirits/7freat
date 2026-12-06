@@ -252,6 +252,17 @@ func _autopilot(_dt: float) -> Vector3:
 			var ahead := rel.dot(fwd)
 			if ahead > 2.0 and ahead < 18.0 and absf(rel.dot(Vector3(fwd.z, 0, -fwd.x))) < 2.4:
 				tv = minf(tv, maxf(0.0, (ahead - 8.0) * 0.9))
+			# crossing traffic (the cinematic driver does not wait for the signals): if a car ahead of us
+			# will be where we will be within the next two seconds, give way rather than be clipped side-on
+			elif ahead > 1.0 and ahead < 26.0:
+				var oy: float = c.node.rotation.y
+				var cdir := Vector3(sin(oy), 0, cos(oy))
+				for t in [0.5, 1.0, 1.5, 2.0]:
+					var cf: Vector3 = rel + cdir * float(c.v) * t
+					var me: Vector3 = fwd * absf(v) * t
+					if Vector2(cf.x - me.x, cf.z - me.z).length() < 4.0:
+						tv = minf(tv, maxf(0.0, (ahead - 7.0) * 0.6))
+						break
 	var thr := clampf((tv - v) * 0.6, 0.0, 1.0)
 	var brk := clampf((v - tv) * 0.5, 0.0, 1.0) if v > tv + 0.25 else 0.0
 	if tv <= 0.0 and absf(v) < 0.3:

@@ -356,17 +356,17 @@ static func run(c: Cinematic) -> void:
 	c.slowmo(1.0, 3.0)
 	c.cut(catch_at + Vector3(1.0, 0.35, -1.3), catch_at + Vector3(-0.1, 0.05, 0), 38)
 	if not await c.wait(1.6): return
-	# he holds him up at arm's length: the new shirt, crest and sponsor, over the engineer's shoulder
-	P.cine_action = "hands"
-	kid.carry(P.rig, Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0.78, 0.52)))
+	# he turns him round and holds him up in front of him: the new shirt, crest and sponsor, with
+	# the engineer's puzzled face just behind (a slow push-in from the front)
+	kid.carry(P.rig, Transform3D(Basis.IDENTITY, Vector3(0, 0.8, 0.45)))
 	kid.act("flail")
-	c.move(P.rig.global_transform * Vector3(0.42, 1.62, -0.55), P.rig.global_transform * Vector3(0, 1.08, 0.52),
-		P.rig.global_transform * Vector3(0.3, 1.5, -0.3), P.rig.global_transform * Vector3(0, 1.1, 0.52), 3.0, 36, 32)
+	c.move(P.rig.global_transform * Vector3(0.3, 1.2, 2.3), P.rig.global_transform * Vector3(0, 1.15, 0.4),
+		P.rig.global_transform * Vector3(0.18, 1.2, 1.55), P.rig.global_transform * Vector3(0, 1.2, 0.4), 3.0, 38, 34)
 	Sfx.play("story_giggle", kid.global_position, 0.7)
 	c.say("Engineer", "…Nassrawi now?", 2.8)
 	if not await c.wait(3.0): return
-	# the two of them in profile: the boy, delighted, held up in his new shirt
-	c.track(P.rig, Vector3(1.7, 1.2, 0.55), Vector3(0, 1.1, 0.4), 34)
+	# a three-quarter angle: the boy, delighted, the engineer looking down at the shirt
+	c.track(P.rig, Vector3(1.25, 1.0, 1.35), Vector3(0, 1.15, 0.4), 36)
 	Sfx.play("story_giggle", kid.global_position, 0.75, 1.1)
 	if not await c.wait(2.2): return
 
