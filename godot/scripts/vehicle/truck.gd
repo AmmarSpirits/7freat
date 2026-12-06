@@ -37,7 +37,7 @@ var door_a := 0.0         # how far open, radians
 var _door_hold := 0.0
 var _door_w := 0.0
 const DOOR_OPEN := 1.15
-const DOOR_LEN := 0.62
+const DOOR_LEN := TruckModel.DZ1 - TruckModel.DZ0
 var wheels := []
 var cargo: Node3D
 var heads := []
@@ -100,14 +100,14 @@ func _build_model() -> void:
 	# livery: Arabic + English municipal identification on the doors, service text on the bed sides
 	var font: Font = load("res://assets/fonts/IBMPlexSansArabic-Bold.ttf")
 	var kufi: Font = load("res://assets/fonts/ReemKufi.ttf")
-	# the municipal emblem rides on the rear door (the front door is too short for it); the unit number
-	# is on the front door, so on the driver's side it swings with the door
+	# the municipal emblem is on the front doors (on the driver's side it swings with the door), the
+	# unit number on the rear doors
 	for s in [-1, 1]:
-		for spec in [[0.42, 1.0, "أمانة منطقة الرمال", 34, Color.WHITE, kufi], [0.42, 0.88, "AL RIMAL REGION MUNICIPALITY", 13, Color(1, 1, 1, 0.92), font],
+		for spec in [[1.07, 1.0, "أمانة منطقة الرمال", 34, Color.WHITE, kufi], [1.07, 0.88, "AL RIMAL REGION MUNICIPALITY", 13, Color(1, 1, 1, 0.92), font],
 				# bed side: Arabic service name above the band (clear of the rear arch), English in the
 				# band between the cab and the arch
 				[-1.62, 1.27, "صيانة الطرق والحفريات", 26, Color("#0c7447"), font], [-0.7, 1.0, "ROAD MAINTENANCE · 940", 13, Color(1, 1, 1, 0.92), font],
-				[1.33, 1.29, "الوحدة ٠٧", 16, Color("#1d2023"), font], [1.33, 1.21, "UNIT 07", 14, Color("#1d2023"), font]]:
+				[0.3, 1.29, "الوحدة ٠٧", 16, Color("#1d2023"), font], [0.3, 1.21, "UNIT 07", 14, Color("#1d2023"), font]]:
 			var l := Label3D.new()
 			l.font = spec[5]
 			l.text = spec[2]
@@ -176,7 +176,7 @@ func world_pt(lx: float, lz: float) -> Vector3:
 
 func door_pos() -> Vector3: return world_pt(1.55, 0.9)
 ## where the driver stands to open the door: behind its swing
-func door_stand() -> Vector3: return world_pt(1.45, 0.55)
+func door_stand() -> Vector3: return world_pt(1.5, 0.12)
 
 ## open the driver's door and keep it open for `hold` seconds, then it swings shut (with the slam)
 func open_door(hold: float) -> void:
@@ -239,12 +239,12 @@ func exit_spot() -> Vector3:
 	var q := PhysicsShapeQueryParameters3D.new()
 	q.shape = sph
 	q.collision_mask = 1 | 4 | 16
-	for c in [[1.9, 0.9], [-1.9, 0.9], [0, -3.9], [0, 4.3]]:
+	for c in [[1.9, 0.3], [-1.9, 0.9], [0, -3.9], [0, 4.3]]:   # driver's side: clear of the door's swing
 		var p := world_pt(c[0], c[1])
 		q.transform = Transform3D(Basis.IDENTITY, Vector3(p.x, Game.world.ground_height(p.x, p.z) + 0.9, p.z))
 		if space.intersect_shape(q, 1).is_empty() and Game.world.site_at(p.x, p.z, 0.3) == null:
 			return p
-	return world_pt(1.9, 0.9)
+	return world_pt(1.9, 0.3)
 
 # ------------------------------------------------------------------ update
 ## Body on springs: the terrain sets the rest attitude, measured longitudinal acceleration pitches the

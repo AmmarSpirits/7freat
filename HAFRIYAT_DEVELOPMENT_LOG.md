@@ -745,11 +745,27 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
     - The front seat sits partly behind the B-pillar (cab proportions from the original model), so through the open door you see the seat's front edge and the wheel rather than the whole seat.
     - The passenger door and rear doors don't open.
 
+- **2-hour loop, iteration 11: hollow crew cab, B-pillar behind the front seat**
+  - **Problem** (left from iteration 10): the B-pillar sat at z 0.93, ahead of most of the front seat (cushion 0.49–1.01), so the open door showed only the seat's front edge. Moving the seam alone wasn't enough: behind it the cab was a solid block up to the beltline that already swallowed the seat backs, and from outside the windows showed a white slab at belt height instead of a cabin.
+  - **Model** (`scripts/vehicle/truck_model.gd`):
+    - The cab is now hollow. The hood and front fenders are one full-width piece ahead of the front door seam. Behind it, the cab is two 7 cm side shells (passenger side full length, driver's side behind the door) and a painted back wall.
+    - Inside, along the whole cab: floor mat, trim on the back wall and every side panel, the door sill, a rear bench cushion and base, alongside the existing seats, dash, wheel and console.
+    - B-pillar moved to z 0.58 (constant `DZ0`), so the front door is 0.97 m and the rear door 0.66 m. B-pillar, seams, handles (at each door's trailing edge), seals and livery split all follow the constant.
+  - **Livery** (`scripts/vehicle/truck.gd`): the municipal emblem is back on the front doors (85% scale, fits the 0.97 m door) and swings with the driver's door. "الوحدة ٠٧ / UNIT 07" is on the rear doors.
+  - **Door swing:** the longer door sweeps further, so the get-in stand point moved to local (1.5, 0.12) and the driver's-side exit spot to (1.9, 0.3). Both are clear of the swing (1.51 m and 1.53 m from the hinge against a 1.29 m sweep including the player). `DOOR_LEN` is derived from the model's seams.
+  - **Tests:**
+    - Full GPU suite: **272 passed, 0 failed**. Full headless: **271/271**. Quick GPU: 210/210; the door opens to 1.10 rad with zero overlap with the driver.
+    - Shots checked:
+      - `truck_door_open` (emblem on the open door);
+      - `truck_door_cabin` (driver's legs on the cushion, wheel, rear bench through the glass);
+      - `--drivershots` side, front, three-quarter and exit (crew-cab proportions, quarter window and door frame at the A-pillar).
+  - **Performance:** driving 227–228 fps by day, 231–233 at night, lobby 231–232. The previous commit measured right after via `git stash` gave 228 / 234 / 234, so the visible cabin costs nothing measurable. Today's numbers are about 2% under yesterday's for both builds.
+
 ## Next priorities
-1. Truck cab proportions: move the B-pillar back (and the emblem with it) so the front seat sits inside the door opening.
+1. Camera: reset pitch to a sensible default when a scripted move (ladder, place_at) changes the view a lot.
 2. Traffic: right-turn-on-red; cars giving way to the player's truck at junctions.
 3. Remaining AAA stages: facades, characters (receptionist face), road wear, dig VFX, HQ polish.
-4. Camera: reset pitch to a sensible default when a scripted move (ladder, place_at) changes the view a lot.
+4. Passenger door: same hinge treatment (the cab is already hollow), for a passenger NPC later.
 
 ## Known issues
 - Shaded areas take a strong blue tint from sky ambient (city-wide lighting choice).

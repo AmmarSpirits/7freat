@@ -16,7 +16,8 @@ const WR := 0.42         # wheel radius
 const ARCH := 0.53       # wheel-arch radius
 const FZ := 1.95         # front axle z
 const RZ := -1.75        # rear axle z
-const DZ0 := 0.93        # driver's door: rear seam (B-pillar)
+const DZ0 := 0.58        # driver's door: rear seam (B-pillar), behind the front seat cushion
+const CZ := -0.12        # back of the cab
 const DZ1 := 1.55        # driver's door: front seam, where the hinge is
 const DGAP := 0.006      # shut line either side of the door
 const DOOR_T := 0.07     # door skin thickness
@@ -290,15 +291,18 @@ func build(T: Node3D) -> Dictionary:
 	prof.append(Vector2(-0.12, SILL))
 	for p in arch(FZ, WR, ARCH, SILL):
 		prof.append(p)
-	# The driver's door (front, +x = the truck's left) is its own panel on a hinge at its front edge, so
-	# the opening is real: the body is split at the door seams into a front piece (hood, fender) and a
-	# rear piece (rear doors, cab back), with only the passenger door's shell in between. The front
-	# cabin is open to the glass above, with its floor, seats and trim built below.
-	var band := _zband(DZ0, DZ1)
-	for piece in Geometry2D.clip_polygons(prof, band):
+	# The cab is hollow: the hood and front fenders are one full-width piece ahead of the front door
+	# seam; behind it the cab is two side shells (doors' thickness) and a back wall, with the cabin
+	# (floor, seats, trim) built inside and open to the glass above. The driver's door (front, +x =
+	# the truck's left) is its own panel on a hinge at its front edge, so the opening is real.
+	var cab := _zband(CZ - 0.01, DZ1)
+	for piece in Geometry2D.clip_polygons(prof, cab):
 		B.add_mesh(extrude(piece, -W, W, 0.06), P.paint, Transform3D.IDENTITY, white)
-	for piece in Geometry2D.intersect_polygons(prof, band):
+	for piece in Geometry2D.intersect_polygons(prof, cab):
 		B.add_mesh(extrude(piece, -W, -W + DOOR_T, 0.02), P.paint, Transform3D.IDENTITY, white)
+	for piece in Geometry2D.intersect_polygons(prof, _zband(CZ - 0.01, DZ0)):
+		B.add_mesh(extrude(piece, W - DOOR_T, W, 0.02), P.paint, Transform3D.IDENTITY, white)
+	B.box(P.paint, Vector3(0, (SILL + BELT) / 2, CZ + 0.035), Vector3(2 * W - 2 * DOOR_T, BELT - SILL, 0.07), white)   # cab back wall
 	var D := MeshBatch.new()      # the door, built in body space and hung from its hinge below
 	var dband := _zband(DZ0 + DGAP, DZ1 - DGAP)
 	for piece in Geometry2D.intersect_polygons(prof, dband):
@@ -334,7 +338,7 @@ func build(T: Node3D) -> Dictionary:
 		var pd := b - a
 		# rotate the box's +y onto the pillar direction (rotation about x maps y to (0, cos, sin))
 		B.add_mesh(U.box(0.07, pd.length(), 0.09), P.paint, Transform3D(Basis(Vector3.RIGHT, atan2(pd.z, pd.y)), (a + b) / 2), white)
-		B.box(P.paint, Vector3(x, 1.64, 0.92), Vector3(0.07, 0.56, 0.1), white)
+		B.box(P.paint, Vector3(x, 1.64, DZ0 - 0.01), Vector3(0.07, 0.56, 0.1), white)
 		B.box(P.paint, Vector3(x, 1.64, -0.06), Vector3(0.07, 0.56, 0.12), white)
 		# window seals (on the driver's side, the door carries its own length)
 		if s < 0:
@@ -350,7 +354,7 @@ func build(T: Node3D) -> Dictionary:
 	# --- door seams, handles, mirrors, cladding, side steps
 	for s in [-1.0, 1.0]:
 		var xo: float = s * (W + 0.002)
-		for z in [1.55, 0.93, -0.08]:
+		for z in [DZ1, DZ0, -0.08]:
 			B.box(P.trim, Vector3(xo, (SILL + BELT) / 2 + 0.03, z), Vector3(0.004, BELT - SILL - 0.1, 0.012), white)
 		# swage line and handles; the front door's handle sits at its trailing edge, away from the hinge
 		var DB: MeshBatch = D if s > 0 else B
@@ -359,8 +363,8 @@ func build(T: Node3D) -> Dictionary:
 			_zbox(D, P.trim, xo, 0.62, 0.004, 0.012, DZ0 + DGAP, DZ1 - DGAP)
 		else:
 			B.box(P.trim, Vector3(xo, 0.62, 0.72), Vector3(0.004, 0.012, 1.7), white)
-		DB.add_mesh(rbox(0.035, 0.05, 0.2, 0.012), P.trim, Transform3D(Basis.IDENTITY, Vector3(s * (W + 0.02), 1.2, 1.1)), white)
-		B.add_mesh(rbox(0.035, 0.05, 0.2, 0.012), P.trim, Transform3D(Basis.IDENTITY, Vector3(s * (W + 0.02), 1.2, 0.42)), white)
+		DB.add_mesh(rbox(0.035, 0.05, 0.2, 0.012), P.trim, Transform3D(Basis.IDENTITY, Vector3(s * (W + 0.02), 1.2, DZ0 + 0.16)), white)
+		B.add_mesh(rbox(0.035, 0.05, 0.2, 0.012), P.trim, Transform3D(Basis.IDENTITY, Vector3(s * (W + 0.02), 1.2, 0.06)), white)
 		# mirror: arm + housing (body colour) + glass
 		B.box(P.trim, Vector3(s * (W + 0.1), 1.42, 1.78), Vector3(0.2, 0.05, 0.08), white)
 		B.add_mesh(rbox(0.1, 0.26, 0.2, 0.03), P.paint, Transform3D(Basis.IDENTITY, Vector3(s * (W + 0.24), 1.47, 1.74)), white)
@@ -481,14 +485,18 @@ func build(T: Node3D) -> Dictionary:
 	B.add_mesh(tor, P.trim, Transform3D(Basis(Vector3.RIGHT, PI / 2 - 0.45), Vector3(0.45, 1.33, 1.28)), white)
 	B.add_mesh(U.cyl(0.03, 0.03, 0.3, 8), P.trim, Transform3D(Basis(Vector3.RIGHT, PI / 2 - 0.45), Vector3(0.45, 1.3, 1.4)), white)
 	B.box(P.trim, Vector3(0, 1.0, 1.1), Vector3(0.2, 0.68, 0.6), white)        # centre console, down to the floor
-	# front cabin shell, seen through the open driver's door: floor mat, sill, footwell, the back of the
-	# rear section and the passenger door's inner trim
+	# cabin shell, seen through the glass and the open driver's door: floor mat, door sill, footwell,
+	# trim on the back wall and on every side panel, rear bench
 	var cw := 2 * W - 2 * DOOR_T - 0.02
-	B.box(P.rubber, Vector3(0, SILL + 0.05, dmid), Vector3(cw, 0.1, DZ1 - DZ0), white)
+	var cmid := (CZ + 0.07 + DZ1) / 2
+	B.box(P.rubber, Vector3(0, SILL + 0.05, cmid), Vector3(cw, 0.1, DZ1 - CZ - 0.07), white)
 	_zbox(B, P.paint, W - DOOR_T - 0.05, SILL + 0.07, 0.09, 0.14, DZ0, 1.42)
 	B.box(P.interior, Vector3(0, 0.9, DZ1 - 0.02), Vector3(cw, 0.52, 0.03), white)
-	B.box(P.interior, Vector3(0, 1.0, DZ0 + 0.015), Vector3(cw, 0.72, 0.03), white)
-	B.box(P.interior, Vector3(-W + DOOR_T + 0.015, 0.98, dmid), Vector3(0.03, 0.7, DZ1 - DZ0 - 0.06), white)
+	B.box(P.interior, Vector3(0, 1.0, CZ + 0.085), Vector3(cw, 0.72, 0.03), white)
+	B.box(P.interior, Vector3(-W + DOOR_T + 0.015, 0.98, cmid), Vector3(0.03, 0.7, DZ1 - CZ - 0.13), white)
+	_zbox(B, P.interior, W - DOOR_T - 0.015, 0.98, 0.03, 0.7, CZ + 0.1, DZ0 - 0.03)
+	B.add_mesh(rbox(1.8, 0.12, 0.32, 0.05), P.seat, Transform3D(Basis.IDENTITY, Vector3(0, 0.98, 0.2)), white)   # rear bench
+	B.box(P.trim, Vector3(0, 0.8, 0.18), Vector3(1.7, 0.3, 0.26), white)
 	for s in [-1.0, 1.0]:
 		B.add_mesh(rbox(0.5, 0.12, 0.52, 0.05), P.seat, Transform3D(Basis.IDENTITY, Vector3(s * 0.45, 0.98, 0.75)), white)
 		B.box(P.trim, Vector3(s * 0.45, 0.8, 0.78), Vector3(0.36, 0.3, 0.4), white)   # seat base
