@@ -27,6 +27,10 @@ var tr_box: PanelContainer
 var track_bar: ProgressBar
 var vit_hp: ProgressBar
 var vit_st: ProgressBar
+var vit_panel: PanelContainer
+var vit_hp_n: Label
+var vit_hp_l: Label
+const HP_COL := Color("#ff5a4f")
 var carry_l: RichTextLabel
 var radio_box: PanelContainer
 var radio_from: Label
@@ -200,12 +204,27 @@ func _build() -> void:
 	keys_l.offset_left = -450
 	keys_l.offset_right = 450
 	# vitals (bottom, reading-start side): two thin bars, visible only when not full
-	vit_hp = UIKit.bar(100, Color("#ff5a4f"), 220, 6)
-	vit_st = UIKit.bar(100, Color("#f0c44c"), 220, 4)
+	# each bar is labelled and health carries its number, on a glass strip so the bars read over sand and sky
+	vit_hp = UIKit.bar(100, HP_COL, 170, 6)
+	vit_st = UIKit.bar(100, Color("#f0c44c"), 170, 4)
+	vit_hp_n = UIKit.raw("100", UIKit.TINY, UIKit.INK, true)
+	vit_hp_n.text_direction = Control.TEXT_DIRECTION_LTR
+	vit_hp_n.custom_minimum_size = Vector2(26, 0)
+	vit_hp_l = UIKit.lbl("Health", UIKit.TINY, UIKit.MUTED)
+	var rows := []
+	for r in [[vit_hp_l, vit_hp, vit_hp_n], [UIKit.lbl("Stamina", UIKit.TINY, UIKit.MUTED), vit_st, Control.new()]]:
+		r[0].custom_minimum_size = Vector2(58, 0)
+		r[1].size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		r[1].size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		r[2].custom_minimum_size = Vector2(26, 0)
+		rows.append(UIKit.hb(r, 10))
+	vit_panel = UIKit.glass(UIKit.vb(rows, 4), UIKit.R, 10)
+	vit_panel.custom_minimum_size = Vector2(290, 0)
+	vit_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	carry_l = UIKit.rich("", UIKit.SMALL, UIKit.INK)
 	carry_l.autowrap_mode = TextServer.AUTOWRAP_OFF
 	carry_l.custom_minimum_size = Vector2(320, 0)
-	vit_box = UIKit.vb([carry_l, vit_hp, vit_st], 6)
+	vit_box = UIKit.vb([carry_l, vit_panel], 6)
 	hud_layer.add_child(vit_box)
 	UIKit.place(vit_box, "start", "bottom", 24, 24)
 	# radio / speech (bottom, reading-start side, above the vitals)
@@ -698,8 +717,14 @@ func update(dt: float) -> void:
 	_vit_a = move_toward(_vit_a, 1.0 if _vit_hold > 0.0 else 0.0, dt * 3.0)
 	vit_hp.value = P.hp
 	vit_st.value = P.st
-	vit_hp.modulate.a = _vit_a
-	vit_st.modulate.a = _vit_a
+	vit_hp_n.text = str(ceili(P.hp))
+	# low health: number and label turn red and the bar pulses
+	var hp_low: bool = P.hp < 30.0
+	var pulse := 0.65 + 0.35 * sin(Time.get_ticks_msec() / 160.0) if hp_low else 1.0
+	vit_hp.modulate.a = pulse
+	vit_hp_n.add_theme_color_override("font_color", HP_COL if hp_low else UIKit.INK)
+	vit_hp_l.add_theme_color_override("font_color", HP_COL if hp_low else UIKit.MUTED)
+	vit_panel.modulate.a = _vit_a
 	_tool_name_t = maxf(0.0, _tool_name_t - dt)
 	tool_name_l.modulate.a = clampf(_tool_name_t / 0.4, 0.0, 1.0)
 	hurt_v = maxf(0, hurt_v - dt * 1.4)

@@ -400,7 +400,7 @@ func _build_animations() -> void:
 		[0.3, {"upperarm.R": Vector3(-0.2, 0, 1.3), "forearm.R": Vector3(-1.1, 0, -0.3), "head": Vector3(0, 0.1, 0)}],
 		[0.6, {"upperarm.R": Vector3(-0.2, 0, 1.25), "forearm.R": Vector3(-1.4, 0, 0.3), "head": Vector3(0, 0.1, 0)}],
 	], 0.6)
-	A.drive = _clip([[0.0, {"thigh.L": Vector3(-1.5, 0, 0.1), "shin.L": Vector3(1.5, 0, 0), "thigh.R": Vector3(-1.5, 0, -0.1), "shin.R": Vector3(1.5, 0, 0), "upperarm.L": Vector3(-0.9, 0, 0.1), "upperarm.R": Vector3(-0.9, 0, 0.1), "forearm.L": Vector3(-0.6, 0, 0), "forearm.R": Vector3(-0.6, 0, 0), "hipsY": -0.45}], [1.0, {"thigh.L": Vector3(-1.5, 0, 0.1), "shin.L": Vector3(1.5, 0, 0), "thigh.R": Vector3(-1.5, 0, -0.1), "shin.R": Vector3(1.5, 0, 0), "upperarm.L": Vector3(-0.9, 0, 0.1), "upperarm.R": Vector3(-0.9, 0, 0.1), "forearm.L": Vector3(-0.6, 0, 0), "forearm.R": Vector3(-0.6, 0, 0), "hipsY": -0.45}]], 1.0)
+	A.drive = _clip([[0.0, {"thigh.L": Vector3(-1.5, 0, 0.1), "shin.L": Vector3(1.5, 0, 0), "thigh.R": Vector3(-1.5, 0, -0.1), "shin.R": Vector3(1.5, 0, 0), "upperarm.L": Vector3(-1.2, 0, -0.2), "upperarm.R": Vector3(-1.2, 0, -0.2), "forearm.L": Vector3(-0.25, 0, 0), "forearm.R": Vector3(-0.25, 0, 0), "hipsY": -0.45}], [1.0, {"thigh.L": Vector3(-1.5, 0, 0.1), "shin.L": Vector3(1.5, 0, 0), "thigh.R": Vector3(-1.5, 0, -0.1), "shin.R": Vector3(1.5, 0, 0), "upperarm.L": Vector3(-1.2, 0, -0.2), "upperarm.R": Vector3(-1.2, 0, -0.2), "forearm.L": Vector3(-0.25, 0, 0), "forearm.R": Vector3(-0.25, 0, 0), "hipsY": -0.45}]], 1.0)
 	# one-shots
 	A.enter_vehicle = _clip([
 		[0.0, {}],

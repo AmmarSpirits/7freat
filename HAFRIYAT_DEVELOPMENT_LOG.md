@@ -644,10 +644,34 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
     - Checked by eye: the KO sheet in Arabic and English at 2560×1369 and 1024×768, the toasts, and the speech and radio boxes in both languages at 2560×1369 and 1024×768.
   - **Performance:** not re-measured. UI-only change; a toast measures one string when it is created.
 
+- **2-hour loop, iteration 7: labelled vitals, seated driver**
+  - **Vitals strip** (`HUD._build` / `update`):
+    - Before: two bare coloured bars in the bottom corner, with no label or number, and low contrast over sand.
+    - Now: a glass strip with "Health" (bar plus number) and "Stamina" rows, using the existing Arabic strings الصحة and الطاقة.
+    - Below 30 health, the label and number turn red and the bar pulses. The strip still shows only while you're hurt or tired, and fades out when both are full.
+  - **Seated driver** (`Player._sit` / `_unseat`, `SEAT`):
+    - Before: the engineer was hidden while driving, so the truck drove itself, and the body stayed where you got in.
+    - Now the body rides at the driver's seat (left-hand drive, truck +x side), following the cab's pitch and roll, in the rig's "drive" pose. That pose existed but was never used.
+    - The held tool is hidden; Weapon already hides the rifle. The driver casts no shadow while seated (all but invisible under the roof); each part's original shadow setting is restored on exit.
+    - On exit the rig's pitch and roll are reset, so the engineer stands upright.
+    - Drive pose arms (`human_rig.gd`) retuned so the hands sit on the wheel rim, measured in truck space: hands at x 0.45 ± 0.11 (wheel radius 0.19), y 1.37, z 1.18. Before, they were 0.27 to the side and 0.14 short.
+    - Systems that read the player's position while driving already use the truck's position or are guarded by `in_vehicle`.
+    - Side-effect: `missions.gd`'s site-proximity check (`P.global_position`) now sees the driver at the truck rather than at the spot where you got in.
+  - **Tests:**
+    - New checks:
+      - driver seated at the wheel (visible, "drive" action, 0.00 m from the seat);
+      - upright after exit (rig pitch and roll 0);
+      - vitals strip shows while hurt with the live health number (`--uionly`).
+    - New `--drivershots` mode: side, windscreen, three-quarter, chase and exit views, plus bone positions in truck space.
+    - Full GPU suite: **263 passed, 0 failed**. Full headless: **262/262**. `--uionly` 12/12. `--displaytest` 53/53. `--combat` 70/70.
+    - Checked by eye: driver through the windscreen and side window (face lit, hands on the wheel, helmet just under the roof liner); exit pose; vitals in Arabic (64 health) and English (low, red).
+  - **Performance:** driving 232–241 fps by day over two runs (248 in iteration 5; run-to-run spread is about ±8 fps), so the animated driver costs about 0.15 ms. Night 238–242 fps, lobby 232–235 fps.
+  - **Not done:** door animation. The cab doors are merged into the truck's batched body mesh; animating them means splitting them into their own pivoted meshes.
+
 ## Next priorities
-1. Seated driver visible in the truck cab; door animation on enter and exit.
+1. Truck doors: split the driver's door out of the batched body mesh and swing it on enter and exit.
 2. Traffic: curved turning paths through junctions (cars pivot on the centre point today).
-3. UI: the bottom-corner health/stamina bars have no labels or icons; the work-order-accepted radio line is translated up front (see iteration 6).
+3. UI: the work-order-accepted radio line is translated up front (see iteration 6).
 4. Remaining AAA stages: facades, characters (receptionist face), road wear, dig VFX, HQ polish.
 
 ## Known issues

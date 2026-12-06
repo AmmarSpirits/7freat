@@ -157,6 +157,10 @@ func _run() -> void:
 		await truck_model_shots()
 		get_tree().quit(0)
 		return
+	if "--drivershots" in OS.get_cmdline_user_args():
+		await driver_shots()
+		get_tree().quit(0)
+		return
 	if "--truckshots" in OS.get_cmdline_user_args():
 		await truck_shots()
 		get_tree().quit(0)
@@ -272,6 +276,8 @@ func test_dialogue_ui() -> void:
 		I18n.set_lang(lang)
 		h.rebuild()
 		await wait(0.2)
+		P.hp = 64.0 if lang == "ar" else 15.0   # vitals strip on screen; English pass shows the low-health state
+		P.st = 55.0
 		h.say("Receptionist", "Good morning, Engineer! Your first assignment is waiting on your office computer upstairs.")
 		h.ctx_prompt("Talk to {n}", "")
 		h.toast("Work order returned to the queue. Reputation −5.", "warn", 4.0)
@@ -281,6 +287,10 @@ func test_dialogue_ui() -> void:
 		h.radio("Dispatch", "Unit 07... did you just park IN the excavation? Tow truck fee is coming out of your pay. SAR 250.")
 		await wait(5.5)
 		await shot("26_radio_" + lang)
+	# health regenerates meanwhile: compare with the live value
+	check("Vitals strip shows while hurt, with the health number", h.vit_panel.modulate.a > 0.9 and h.vit_hp_n.text == str(ceili(P.hp)) and P.hp < 30.0, "alpha %.2f, '%s' hp %.1f" % [h.vit_panel.modulate.a, h.vit_hp_n.text, P.hp])
+	P.hp = 100.0
+	P.st = 100.0
 	# a message queued in Arabic, then the language switched (pause menu rebuilds the HUD) mid-message
 	I18n.set_lang("ar")
 	h.rebuild()
@@ -960,6 +970,46 @@ func truck_model_shots() -> void:
 	main.cam.free_cam = null
 
 ## GPU filmstrip of the suspension: side view of a hard stop, then a rear view of a left turn.
+## The engineer seated at the wheel: views through the driver's window, the windscreen and from behind,
+## plus where the hands and head end up relative to the wheel and the roof (truck body space).
+func driver_shots() -> void:
+	T = main.truck
+	Game.S.clock = 12 * 60
+	var door := T.door_pos()
+	P.place_at(Vector3(door.x, 0.2, door.z), 0)
+	await wait(0.3)
+	main.enter_truck()
+	await wait(1.2)
+	T.place(Vector3(-102.0, 0.02, -190.0), 0.0)
+	await clear_traffic(Vector3(-102, 0, -190), 60.0)
+	await wait(1.0)
+	var sk: Skeleton3D = P.rig.skel
+	var b: Node3D = T.body
+	for bn in ["hand.L", "hand.R", "head", "hips", "foot.L"]:
+		var i: int = P.rig.bone_idx.get(bn, -1)
+		if i >= 0:
+			var gp: Vector3 = sk.global_transform * sk.get_bone_global_pose(i).origin
+			log_("  %s in truck space: %s" % [bn, str(b.to_local(gp))])
+	var c := T.global_position
+	var bb := T.global_transform.basis
+	var views := [["drv_side", bb.x * 3.2 + Vector3(0, 1.55, 0) + bb.z * 0.8, Vector3(0, 1.4, 0) + bb.z * 0.8 + bb.x * 0.45],
+		["drv_front", bb.z * 5.0 + Vector3(0, 1.9, 0) + bb.x * 0.6, Vector3(0, 1.45, 0) + bb.z * 0.8 + bb.x * 0.45],
+		["drv_three_q", bb.z * 4.0 + bb.x * 4.0 + Vector3(0, 2.2, 0), Vector3(0, 1.3, 0) + bb.z * 0.6]]
+	for v in views:
+		main.cam.free_cam = [c + v[1], c + v[2]]
+		await wait(0.4)
+		await shot(v[0])
+	main.cam.free_cam = null
+	Input.action_press("move_forward")
+	await wait(2.0)
+	await shot("drv_chase")
+	Input.action_release("move_forward")
+	await wait(1.0)
+	main.exit_truck()
+	await wait(1.0)
+	log_("  after exit: rig rotation %s, held visible %s" % [str(P.rig.rotation), str(P.rig.held.visible if P.rig.held else null)])
+	await shot("drv_exit")
+
 func truck_shots() -> void:
 	T = main.truck
 	Game.S.clock = 12 * 60
@@ -1252,7 +1302,9 @@ func test_truck() -> void:
 	await tap("interact")
 	await wait(0.7)
 	check("Enter truck (E at the door)", P.in_vehicle and T.occupied)
-	check("Player hidden while driving", not P.visible)
+	await wait(0.3)
+	var seat_d: float = T.body.to_local(P.global_position).distance_to(P.SEAT)
+	check("Driver seated at the wheel while driving", P.visible and P.rig.action == "drive" and seat_d < 0.05, "visible %s, action '%s', %.2f m from seat" % [P.visible, P.rig.action, seat_d])
 	# drive test on the open road (Al-Takhassusi St, southbound): the HQ wall faces the depot gate
 	T.place(Vector3(-102.0, 0.02, -168.0), 0.0)
 	log_("  cleared %d traffic cars from the test road" % await clear_traffic(Vector3(-102, 0, -140), 70.0))
@@ -1329,6 +1381,8 @@ func test_truck() -> void:
 	check("Truck cannot drive through buildings", T.global_position.z > db.z, "z=%.1f vs building %.1f" % [T.global_position.z, db.z])
 	await wait(1.0)
 	main.exit_truck()
+	await wait(0.2)
+	check("Out of the truck: upright and standing", absf(P.rig.rotation.x) < 0.001 and absf(P.rig.rotation.z) < 0.001 and not P.in_vehicle, "rig rotation %s" % str(P.rig.rotation))
 	main.park_at_depot()
 	release_all()
 	# tailgate storage

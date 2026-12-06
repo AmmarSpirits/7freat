@@ -135,14 +135,57 @@ func start_climb(from: Vector3, to: Vector3, dur: float, face: float) -> void:
 	using = false
 	$CollisionShape3D.disabled = true
 
+## Driving: the engineer sits in the driver's seat (left-hand drive, truck +x side) in the rig's "drive"
+## pose, following the cab's pitch and roll. The held tool is hidden (it would cut through the seat;
+## Weapon already hides the rifle in the vehicle). Collision stays off; the body simply rides at the seat.
+const SEAT := Vector3(0.45, 0.47, 0.66)
+var _seated := false
+var _shadow_casters: Array = []
+
+func _sit(dt: float) -> void:
+	var T = Game.truck
+	if T == null or T.body == null:
+		visible = false
+		return
+	visible = true
+	if not _seated:
+		# under the cab roof the driver's shadow is all but invisible; skip the shadow passes while seated
+		_shadow_casters = []
+		for g in rig.find_children("*", "GeometryInstance3D", true, false):
+			if g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+				_shadow_casters.append([g, g.cast_shadow])
+				g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_seated = true
+	var b: Node3D = T.body
+	global_position = b.to_global(SEAT)
+	velocity = Vector3.ZERO
+	rig.global_basis = b.global_basis.orthonormalized()
+	rig.set_locomotion(0.0, 0.0, 0.0, dt)
+	rig.set_action("drive", dt)
+	rig.aim_mod.aim = 0.0
+	if rig.held:
+		rig.held.visible = false
+
+func _unseat() -> void:
+	_seated = false
+	rig.rotation = Vector3(0.0, yaw, 0.0)
+	for e in _shadow_casters:
+		if is_instance_valid(e[0]):
+			e[0].cast_shadow = e[1]
+	_shadow_casters = []
+	if rig.held:
+		rig.held.visible = true
+
 func update(dt: float, cam_yaw: float, cam_pitch: float, cam_dir: Vector3) -> void:
 	last_hurt += dt
 	if hp < 100 and last_hurt > 6 and not dead:
 		hp = minf(100, hp + dt * 1.2)
 	if in_vehicle:
-		visible = false
 		U.light_e(spot, 0)
+		_sit(dt)
 		return
+	if _seated:
+		_unseat()
 	visible = true
 	# ---- ladder climb tween ----
 	if climbing != null:
