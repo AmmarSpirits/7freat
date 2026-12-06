@@ -8,30 +8,242 @@ static func _g(parent: Node3D, pos: Vector3, ry := 0.0) -> Node3D:
 	parent.add_child(g)
 	return g
 
+static var _rocks := []   # a few shared irregular stone meshes (built once)
+static var _mound: ArrayMesh
+
+## an irregular, flat-shaded stone: a low sphere whose vertices are pushed in and out by noise
+static func _rock_mesh(seed_i: int, smooth := false) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7919 * (seed_i + 1)
+	var sph := SphereMesh.new()
+	sph.radius = 1.0
+	sph.height = 2.0
+	sph.radial_segments = 9
+	sph.rings = 5
+	var a: Array = sph.get_mesh_arrays()
+	var vs: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	# the same jitter for coincident vertices (the seam), so the stone stays closed
+	var off := {}
+	var squash := Vector3(rng.randf_range(0.9, 1.15), rng.randf_range(0.55, 0.8), rng.randf_range(0.8, 1.05))
+	for i in vs.size():
+		var key := Vector3i(roundi(vs[i].x * 1000), roundi(vs[i].y * 1000), roundi(vs[i].z * 1000))
+		if not off.has(key):
+			off[key] = rng.randf_range(0.72, 1.12)
+		var v: Vector3 = vs[i] * off[key] * squash
+		v.y = maxf(v.y, -0.35)       # a flat underside so it sits on the ground
+		vs[i] = v
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for t in range(0, ix.size(), 3):
+		var p0 := vs[ix[t]]
+		var p1 := vs[ix[t + 1]]
+		var p2 := vs[ix[t + 2]]
+		var n := (p2 - p0).cross(p1 - p0)
+		if n.length_squared() < 1e-10:
+			continue
+		n = n.normalized()
+		if n.dot(p0 + p1 + p2) < 0.0:     # the stone is centred on the origin: face normals point outward
+			n = -n
+		for pv in [p0, p1, p2]:
+			st.set_normal(pv.normalized() if smooth else n)
+			st.set_uv(Vector2(pv.x + pv.y * 0.5, pv.z + pv.y * 0.5) * 0.5)
+			st.add_vertex(pv)
+	return st.commit()
+
 static func debris(s, x: float, z: float, size: float) -> Node3D:
+	if _rocks.is_empty():
+		for i in 5:
+			_rocks.append(_rock_mesh(i))
 	var g := _g(s.group, Vector3(x, s.floor_y, z))
-	var mats := [U.mat(Color("#5e4733"), 0.95), U.mat(Color("#3c3d41"), 0.9), U.mat(Color("#8a8478"), 0.9)]
-	for i in 9:
-		var r := randf_range(0.18, 0.42) * size
-		var rock := SphereMesh.new()
-		rock.radius = r
-		rock.height = r * 1.4
-		rock.radial_segments = 6
-		rock.rings = 3
-		var mi := U.mesh_node(rock, mats[i % 3], Vector3(randf_range(-0.5, 0.5) * size, r * 0.6, randf_range(-0.5, 0.5) * size), g)
-		mi.rotation = Vector3(randf_range(0, 3), randf_range(0, 3), 0)
-	var dm: StandardMaterial3D = s.world.M.dirt.duplicate()
-	dm.vertex_color_use_as_albedo = false
-	U.mesh_node(U.cyl(0.05, 0.75 * size, 0.6 * size, 10), dm, Vector3(0, 0.3 * size, 0), g)
+	var mats := [U.mat(Color("#5e4733"), 0.95), U.mat(Color("#3c3d41"), 0.9), U.mat(Color("#8a8478"), 0.9), U.mat(Color("#6f5a44"), 0.95)]
+	if _mound == null:
+		_mound = _rock_mesh(11, true)
+	# a low, smooth mound of washed-in soil (the pit floor's own material, so it blends into the
+	# floor) with stones and broken asphalt bedded into it
+	# sunk so only the low cap shows: it meets the floor at a shallow slope instead of a lit lip
+	var mound := U.mesh_node(_mound, s.floor_mat, Vector3(0, -0.22 * size, 0), g)
+	mound.scale = Vector3(0.95, 0.6, 0.9) * size
+	mound.rotation.y = randf() * TAU
+	for i in 10:
+		var r := randf_range(0.07, 0.2) * size if i > 2 else randf_range(0.2, 0.3) * size
+		var ang := randf() * TAU
+		var rad := randf_range(0.0, 0.55) * size
+		var px := cos(ang) * rad
+		var pz := sin(ang) * rad
+		# rest on the mound's slope (higher near the middle)
+		var py := maxf(0.0, 0.3 * size * (1.0 - rad / (0.7 * size))) + r * 0.25
+		var mi := U.mesh_node(_rocks[i % _rocks.size()], mats[i % mats.size()], Vector3(px, py, pz), g)
+		mi.scale = Vector3.ONE * r
+		mi.rotation = Vector3(randf_range(-0.4, 0.4), randf() * TAU, randf_range(-0.4, 0.4))
 	return g
 
+## The loose road slab in a collapse: a jagged chunk of the old road (asphalt wearing course on a
+## concrete base, chamfered edges, rusty rebar stubs at the fractures), built as fragments along
+## its cracks so breaking it up can push the pieces apart (break_slab).
 static func slab(s, x: float, z: float) -> Node3D:
 	var g := _g(s.group, Vector3(x, s.floor_y, z))
 	var cm: StandardMaterial3D = s.world.M.concrete.duplicate()
 	cm.vertex_color_use_as_albedo = false
-	var m := U.mesh_node(U.box(1.2, 0.35, 0.9), cm, Vector3(0, 0.2, 0), g)
-	m.rotation = Vector3(0.15, 0.4, 0.1)
+	cm.albedo_color = Color("#b9b2a5")      # weathered base concrete, not fresh white
+	cm.uv1_scale = Vector3(2.5, 2.5, 1)     # mesh UVs are metres; the texture covers ~40 cm
+	var am := StandardMaterial3D.new()
+	am.albedo_texture = U.tex("asphalt")
+	am.normal_enabled = true
+	am.normal_texture = U.tex("asphalt_n")
+	am.uv1_scale = Vector3(1.5, 1.5, 1)
+	am.albedo_color = Color("#d4d2cc")      # matches the street it broke out of
+	am.roughness = 0.92
+	var rm := U.mat(Color("#6b3b22"), 0.7, 0.5)
+	var body := Node3D.new()
+	body.name = "SlabBody"
+	body.position = Vector3(0, 0.14, 0)     # tilted, one corner bedded into the soil
+	body.rotation = Vector3(0.15, 0.4, 0.1)
+	g.add_child(body)
+	# jagged outline round a 1.2 x 0.9 m rectangle
+	var outline := []
+	var n := 22
+	for i in n:
+		var t := float(i) / n * TAU
+		var c := Vector2(cos(t), sin(t))
+		# rectangle radius in this direction, then a bite of jitter
+		var k := minf(0.6 / maxf(0.001, absf(c.x)), 0.45 / maxf(0.001, absf(c.y)))
+		outline.append(c * k * randf_range(0.82, 1.0))
+	var ctr := Vector2(randf_range(-0.08, 0.08), randf_range(-0.06, 0.06))
+	# four fragments, split at crack lines from a point near the middle
+	var cuts := [0, 5 + randi() % 2, 11, 16 + randi() % 2, n]
+	var frags := []
+	for f in 4:
+		var poly := [ctr]
+		for i in range(cuts[f], cuts[f + 1] + 1):
+			poly.append(outline[i % n])
+		var fn := Node3D.new()
+		fn.name = "Frag%d" % f
+		body.add_child(fn)
+		var mi := MeshInstance3D.new()
+		mi.mesh = _slab_frag_mesh(poly, cm, am)
+		fn.add_child(mi)
+		# rebar stubs sticking out of the outer fracture, plus one across the crack
+		var mid_i: int = (int(cuts[f]) + int(cuts[f + 1])) / 2
+		for j in [cuts[f] + 1, mid_i]:
+			var e: Vector2 = outline[j % n]
+			_rebar(fn, rm, Vector3(e.x, -0.03, e.y), Vector3(e.x, 0, e.y).normalized(), randf_range(0.12, 0.24))
+		var cdir: Vector2 = (outline[cuts[f] % n] - ctr)
+		var perp := Vector2(-cdir.y, cdir.x).normalized()
+		var cm2: Vector2 = ctr + cdir * 0.5
+		_rebar(fn, rm, Vector3(cm2.x, -0.05, cm2.y), Vector3(perp.x, 0, perp.y), 0.09)
+		var mid: Vector2 = (ctr + outline[mid_i % n]) * 0.5
+		frags.append({"node": fn, "dir": Vector3(mid.x - ctr.x, 0, mid.y - ctr.y).normalized(),
+			"spin": Vector3(randf_range(-0.25, 0.25), randf_range(-0.3, 0.3), randf_range(-0.25, 0.25))})
+	g.set_meta("frags", frags)
 	return g
+
+## Progress k (0..1) of breaking the slab: the fragments separate along the cracks, tip and settle,
+## and are broken small near the end.
+static func break_slab(slab_g: Node3D, k: float) -> void:
+	if slab_g == null or not is_instance_valid(slab_g) or not slab_g.has_meta("frags"):
+		return
+	var e := k * k * (3.0 - 2.0 * k)
+	var shrink := 1.0 - maxf(0.0, (k - 0.65) / 0.35) * 0.7
+	for f in slab_g.get_meta("frags"):
+		var fn: Node3D = f.node
+		fn.position = f.dir * (0.03 + 0.22 * e) + Vector3(0, -0.1 * e, 0)
+		fn.rotation = f.spin * e
+		fn.scale = Vector3.ONE * shrink
+
+const SLAB_T := 0.3       # total thickness
+const SLAB_ASPH := 0.06   # asphalt wearing course on top
+const SLAB_CH := 0.035    # top-edge chamfer
+
+static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, out_n: Vector3, uvs: Array) -> void:
+	# Godot front faces wind clockwise seen from outside: (b-a)x(c-a) points inward
+	var fn := (b - a).cross(c - a)
+	if fn.length_squared() < 1e-12:
+		return
+	if fn.dot(out_n) > 0.0:
+		var tmp := b
+		b = c
+		c = tmp
+		var tu = uvs[1]
+		uvs[1] = uvs[2]
+		uvs[2] = tu
+	var n := -(b - a).cross(c - a).normalized()
+	var pts := [a, b, c]
+	for i in 3:
+		st.set_normal(n)
+		st.set_uv(uvs[i])
+		st.add_vertex(pts[i])
+
+## one closed fragment: polygon (star-shaped about poly[0]) extruded SLAB_T thick, the top inset by
+## the chamfer, the top course asphalt and the rest concrete
+static func _slab_frag_mesh(poly: Array, cm: Material, am: Material) -> ArrayMesh:
+	var c0: Vector2 = poly[0]
+	var cnt := poly.size()
+	var yb := -SLAB_T * 0.5
+	var ya := SLAB_T * 0.5 - SLAB_ASPH     # asphalt/concrete boundary
+	var yt := SLAB_T * 0.5
+	var inset := []
+	for p in poly:
+		var d: Vector2 = p - c0
+		inset.append(p - d.normalized() * SLAB_CH if d.length() > SLAB_CH * 2 else p)
+	var top := SurfaceTool.new()
+	top.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var side := SurfaceTool.new()
+	side.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var cen := Vector3(c0.x, 0, c0.y)
+	for i in range(1, cnt - 1):
+		var a: Vector2 = inset[0]
+		var b: Vector2 = inset[i]
+		var c: Vector2 = inset[i + 1]
+		_tri(top, Vector3(a.x, yt, a.y), Vector3(b.x, yt, b.y), Vector3(c.x, yt, c.y), Vector3.UP, [a, b, c])
+		var a2: Vector2 = poly[0]
+		var b2: Vector2 = poly[i]
+		var c2: Vector2 = poly[i + 1]
+		_tri(side, Vector3(a2.x, yb, a2.y), Vector3(b2.x, yb, b2.y), Vector3(c2.x, yb, c2.y), Vector3.DOWN, [a2, b2, c2])
+	# walls all round (including the two crack faces back to the centre point)
+	for i in cnt:
+		var j := (i + 1) % cnt
+		var p: Vector2 = poly[i]
+		var q: Vector2 = poly[j]
+		var pi_: Vector2 = inset[i]
+		var qi: Vector2 = inset[j]
+		var mid := Vector3((p.x + q.x) * 0.5, 0, (p.y + q.y) * 0.5)
+		var ed := Vector3(q.x - p.x, 0, q.y - p.y)
+		var on := Vector3(ed.z, 0, -ed.x).normalized()
+		if on.dot(mid - cen) < 0.0 and (i != 0 and j != 0):
+			on = -on
+		elif i == 0 or j == 0:
+			# crack faces: outward is away from the polygon's other vertices
+			var other: Vector2 = poly[2] if i == 0 and j == 1 else poly[cnt - 2]
+			if on.dot(Vector3(other.x, 0, other.y) - mid) > 0.0:
+				on = -on
+		var L := ed.length()
+		var uva := [Vector2(0, yb), Vector2(L, yb), Vector2(L, ya)]
+		_tri(side, Vector3(p.x, yb, p.y), Vector3(q.x, yb, q.y), Vector3(q.x, ya, q.y), on, uva)
+		_tri(side, Vector3(p.x, yb, p.y), Vector3(q.x, ya, q.y), Vector3(p.x, ya, p.y), on, [Vector2(0, yb), Vector2(L, ya), Vector2(0, ya)])
+		# asphalt course with the chamfer up to the inset top edge
+		var ych := yt - SLAB_CH
+		_tri(top, Vector3(p.x, ya, p.y), Vector3(q.x, ya, q.y), Vector3(q.x, ych, q.y), on, [Vector2(0, ya), Vector2(L, ya), Vector2(L, ych)])
+		_tri(top, Vector3(p.x, ya, p.y), Vector3(q.x, ych, q.y), Vector3(p.x, ych, p.y), on, [Vector2(0, ya), Vector2(L, ych), Vector2(0, ych)])
+		var chn := (on + Vector3.UP).normalized()
+		_tri(top, Vector3(p.x, ych, p.y), Vector3(q.x, ych, q.y), Vector3(qi.x, yt, qi.y), chn, [Vector2(0, ych), Vector2(L, ych), Vector2(L, yt)])
+		_tri(top, Vector3(p.x, ych, p.y), Vector3(qi.x, yt, qi.y), Vector3(pi_.x, yt, pi_.y), chn, [Vector2(0, ych), Vector2(L, yt), Vector2(0, yt)])
+	var m := top.commit()
+	m.surface_set_material(0, am)
+	side.commit(m)
+	m.surface_set_material(1, cm)
+	return m
+
+## a bent reinforcing bar stub leaving a fracture face: a straight run then a kink
+static func _rebar(parent: Node3D, mat: Material, at: Vector3, dir: Vector3, ln: float) -> void:
+	var r := 0.011
+	var b1 := U.mesh_node(U.cyl(r, r, ln * 0.6, 5), mat, Vector3.ZERO, parent)
+	b1.position = at + dir * (ln * 0.3 - 0.04)
+	b1.basis = Basis(Quaternion(Vector3.UP, dir))
+	var kink := (dir + Vector3(0, randf_range(-0.6, -0.2), 0) + dir.cross(Vector3.UP) * randf_range(-0.4, 0.4)).normalized()
+	var b2 := U.mesh_node(U.cyl(r, r, ln * 0.45, 5), mat, Vector3.ZERO, parent)
+	b2.position = at + dir * (ln * 0.6 - 0.04) + kink * ln * 0.22
+	b2.basis = Basis(Quaternion(Vector3.UP, kink))
 
 static func pipe(s, broken: bool) -> Node3D:
 	var g := _g(s.group, Vector3.ZERO)

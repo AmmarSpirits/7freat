@@ -466,6 +466,50 @@ func display_test() -> void:
 	f.close()
 	main.hud.close()
 
+## The collapse's broken road slab: closed, outward-facing fragments with an asphalt top, rebar, and
+## breaking it pushes the fragments apart (close-up shots before and mid-break)
+func test_slab(m: Dictionary) -> void:
+	var slab: Node3D = m.p.slab
+	var frags: Array = slab.get_meta("frags", [])
+	var closed := 0
+	var vol := 0.0
+	var bars := 0
+	for f in frags:
+		var fn: Node3D = f.node
+		for ch in fn.get_children():
+			if ch is MeshInstance3D and ch.mesh is ArrayMesh and ch.mesh.get_surface_count() == 2:
+				# signed volume by the divergence theorem over both surfaces; Godot's clockwise front faces
+				# make a closed outward-facing solid come out negative
+				var v := 0.0
+				for si in 2:
+					var vs: PackedVector3Array = ch.mesh.surface_get_arrays(si)[Mesh.ARRAY_VERTEX]
+					for t in range(0, vs.size(), 3):
+						v += vs[t].dot(vs[t + 1].cross(vs[t + 2])) / 6.0
+				if v < -0.01:
+					closed += 1
+				vol += -v
+			elif ch is MeshInstance3D:
+				bars += 1
+	check("Collapse slab: four closed, outward-facing fragments with rebar", frags.size() == 4 and closed == 4 and bars >= 8,
+		"%d fragments, %d closed, %.2f m³, %d bar segments" % [frags.size(), closed, vol, bars])
+	var c: Vector3 = slab.global_position
+	var P: Player = Game.player
+	var pp0 := P.global_position
+	P.place_at(Vector3(c.x + 2.5, c.y + 0.1, c.z + 2.5), 0)
+	main.cam.free_cam = [c + Vector3(1.3, 1.25, 1.1), c + Vector3(0, 0.2, 0)]
+	await wait(0.3)
+	await shot("slab_close")
+	var p0: Vector3 = frags[0].node.global_position
+	SiteProps.break_slab(slab, 0.6)
+	await frames(2)
+	await shot("slab_breaking")
+	var moved: float = frags[0].node.global_position.distance_to(p0)
+	SiteProps.break_slab(slab, 0.0)
+	main.cam.free_cam = null
+	P.place_at(pp0, 0)
+	await wait(0.2)
+	check("Collapse slab: breaking separates the fragments along the cracks", moved > 0.08, "fragment moved %.2f m at 60%%" % moved)
+
 ## Data-driven visual audit of everything built (see visual_audit.gd): no holes in extruded bodies,
 ## no inside-out parts, no solid part with a see-through material, no surface without a material,
 ## no shader texture left unset
@@ -2058,6 +2102,8 @@ func test_mission(type: String) -> void:
 		var st: Dictionary = m.steps[m.i]
 		var tl := M.targets_for(m)
 		log_("  step %d/%d: %s (%d targets)" % [m.i + 1, m.steps.size(), st.text, tl.size()])
+		if type == "collapse" and str(st.text).begins_with("Break up the loose"):
+			await test_slab(m)
 		if tl.is_empty():
 			if type == "speedbump":
 				if m.i == 0 and not await CB.fight_boss(m):

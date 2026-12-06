@@ -189,7 +189,7 @@ static func collapse_steps(m: Dictionary) -> Array:
 		{"text": "Clear the debris out of the excavation", "hint": "Shovel equipped. Hold Left Mouse at each pile.", "targets": debris_targets(m, m.p.debris, "Dig out debris", 2.4)},
 		{"text": "Break up the loose concrete slab", "hint": "Pickaxe works. A jackhammer is much faster (and louder).",
 			"targets": [tgt({"x": slab.position.x, "z": slab.position.z, "pit": true}, {"tool": ["jackhammer", "pickaxe"], "time": {"jackhammer": 1.8, "pickaxe": 4.2}, "label": "Break slab", "fx": "concrete",
-				"on_progress": func(_m, _t, k): slab.scale = Vector3(1, maxf(0.1, 1 - k * 0.9), 1),
+				"on_progress": func(_m, _t, k): SiteProps.break_slab(slab, k),
 				"on_done": func(_m, _t): hide_obj(slab)})]},
 		{"text": "Seal the cavity behind the wall", "hint": "Carry a gravel bag, Shovel equipped: pack the void.",
 			"targets": [tgt(cav, {"tool": "shovel", "mat": "gravel", "time": 2.0, "label": "Pack the void", "fx": "gravel", "on_done": func(mm, _t): hide_obj(mm.p.void)})],

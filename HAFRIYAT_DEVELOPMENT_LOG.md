@@ -830,8 +830,44 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
     - Shots compared before and after: `pit_collapse`, `pit_noise` (rim no longer in the frame), `work_collapse`, `pit_pipe`, `pit_cable` (small shards still visible along the edge).
   - **Performance:** about 20 fewer draw calls by day (1198 → 1177; one rim batch per open road site instead of 26 nodes). Driving 225 fps by day, 233 at night; lobby 233. Every scene, the lobby control included, is up about 10–15% on yesterday, so that is machine variance, not this change.
 
+- **2-hour loop, iteration 16: broken road slab and debris in the excavations**
+  - **Problem:**
+    - The collapse mission's "loose concrete slab" was one plain 1.2 × 0.9 × 0.35 m box, and breaking it just squashed the box flat.
+    - Debris piles were regular 6-sided spheres on a cone of dirt, a lighter dirt than the pit floor.
+  - **Slab** (`scripts/excavation/site_props.gd`):
+    - A jagged outline (22 points round the rectangle, 82–100% radius), split along cracks into four fragments.
+    - Each fragment is a closed extrusion 0.30 m thick: a 6 cm asphalt wearing course (asphalt albedo and normal, tinted to match the street) on a weathered concrete base, with a 35 mm chamfer on the top edge.
+    - Rusty rebar stubs (straight run plus a kink): two at each fragment's outer fracture and one across each crack. 24 bar segments.
+    - Winding is set per triangle from the intended outward normal (`_tri`).
+    - Tilted, with one corner bedded in the soil.
+  - **Breaking:**
+    - `SiteProps.break_slab(slab, k)` replaces the y-squash (`mission_types.gd`).
+    - The fragments separate along the cracks (up to 0.25 m), tip, settle 10 cm, and break small over the last third.
+  - **Debris:**
+    - Irregular flat-shaded stones from five shared noise-jittered sphere meshes, built once. Seam vertices get the same jitter, so the stones stay closed. Flat undersides.
+    - The stones are bedded on a low, smooth soil mound that uses the pit floor's own material and is sunk so only its cap shows.
+    - This applies to every mission that uses debris: collapse, pipe mud, structural soil.
+  - **Bugs found on the way (screenshots):**
+    - The concrete texture was stretched on the short faces (almost white): UV scale 2.5, weathered tint.
+    - The asphalt top was nearly black: tinted to the street.
+    - The slab floated at the front: lowered.
+    - The mound showed a bright lip where it met the sand floor: sunk so it meets the floor at a shallow slope.
+  - **Tests** (`scripts/dev/autotest.gd`, `test_slab` at the collapse's break step):
+    - Four fragments, each closed and outward-facing. Checked by signed volume over both surfaces; total 0.26 m³, as expected for the outline.
+    - At least 8 rebar segments.
+    - A fragment moves 0.18 m at 60% breaking.
+    - Close-up shots `slab_close` and `slab_breaking`.
+    - Full GPU suite: **289 passed, 0 failed**. Full headless: **287/287**.
+    - Shots checked: `slab_close`, `slab_breaking`, `pit_collapse` crop, `pit_structural`.
+  - **Performance**, back to back with the previous commit via git stash:
+    - old: day 182, night 183, lobby 200;
+    - new: day 169/183, night 181/182, lobby 190/193.
+    - That is within noise; draw calls vary ±20 between runs with traffic.
+    - A separate earlier run measured 233 fps, which was machine state.
+    - The slab adds about 32 draw calls, but only while that pit is in view.
+
 ## Next priorities
-1. Excavation dressing: the collapse pit's concrete slab and debris are plain boxes and polyhedra. Give them chipped edges and rebar, matching the art direction.
+1. Excavation dressing, continued: the pipe and cable props (pipe joints and collars, cable sheath and warning tape) and the timber shoring are still plain primitives. Same treatment as the slab.
 2. Traffic: right-turn-on-red; other traffic as multi-point obstacles too (car vs car at junctions).
 3. Remaining AAA stages: facades, characters (receptionist face), road wear, dig VFX, HQ polish.
 4. Passenger door: same hinge treatment (the cab is already hollow), for a passenger NPC later.
