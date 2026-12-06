@@ -213,7 +213,7 @@ static func _step(n: int, text: String, state: String) -> Control:
 static func dispatch(h) -> Control:
 	var M = Game.missions
 	var m = M.active
-	var tabs := _tabs(h.tab, [["reports", I18n.t("Reports ({n})", {"n": M.pending.size()})], ["order", I18n.t("Work order") + (" ✓" if m and m.complete else "")], ["career", "Career"]],
+	var tabs := _tabs(h.tab, [["reports", I18n.t("Reports ({n})", {"n": M.pending.size()})], ["order", I18n.t("Work order") + (" ✓" if m and m.complete else "")], ["story", I18n.t("Story")], ["career", "Career"]],
 		func(k):
 			h.tab = k
 			h.render_panel())
@@ -228,6 +228,8 @@ static func dispatch(h) -> Control:
 			for r in M.pending:
 				list.add_child(_report_row(h, r, r == cur))
 			body = _cols(_scroll(list), _scroll(report_card(h, cur)), 0.85, 1.15)
+	elif h.tab == "story":
+		body = story_tab(h)
 	elif h.tab == "order":
 		if m == null:
 			body = _empty("No active work order", "Accept a report from the Reports tab.",
@@ -301,6 +303,46 @@ static func dispatch(h) -> Control:
 		body = _cols(_top(left), _scroll(right))
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	return UIKit.vb([_head(h, "Balady Field · Dispatch", "بلدي ميداني · البلاغات"), tabs, body], 14)
+
+## Story Mode: one card per story mission, in order: number, title, one line, status and its actions
+## (start / play again, watch the cinematic). Locked missions say what opens them.
+static func story_tab(h) -> Control:
+	var ST = Game.main.story
+	var M = Game.missions
+	var list := UIKit.vb([], 12)
+	list.add_child(UIKit.lbl("Your story so far", UIKit.HEAD, UIKit.INK, true))
+	var n := 0
+	for sm in Story.MISSIONS:
+		n += 1
+		var id: String = sm.id
+		var st: String = ST.status(id)
+		var pill: Control
+		match st:
+			"done": pill = _pill(I18n.t("Completed"), UIKit.GREEN_L)
+			"open": pill = _pill(I18n.t("Available"), UIKit.AMBER)
+			_: pill = _pill(I18n.t("Locked"), UIKit.MUTED)
+		var title := UIKit.lbl(sm.title, UIKit.TITLE, UIKit.INK if st != "locked" else UIKit.MUTED, true)
+		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var rows: Array = [UIKit.lbl("Mission {n}", UIKit.SMALL, UIKit.SAND, true, {"n": n}), UIKit.hb([title, pill], 10),
+			UIKit.para(I18n.t(sm.desc), 15, UIKit.INK if st != "locked" else UIKit.MUTED)]
+		if st == "locked":
+			rows.append(UIKit.para(I18n.t("Complete Mission {n} to unlock.", {"n": n - 1}), 14, UIKit.MUTED))
+		elif not ST.playable(id):
+			rows.append(UIKit.para(I18n.t("Being built — arrives in the next update."), 14, UIKit.SAND))
+		else:
+			var acts := UIKit.hb([], 10)
+			var go := UIKit.btn("Play again" if st == "done" else "Start", func(): ST.start(id, not ST.seen(sm.cine)))
+			go.name = "StoryStart_" + id
+			acts.add_child(go)
+			if ST.seen(sm.cine):
+				var w := UIKit.btn("Watch the cinematic", func(): ST.replay(sm.cine), "sand", M.active != null)
+				w.name = "StoryWatch_" + id
+				acts.add_child(w)
+			rows.append(acts)
+			if M.active != null:
+				rows.append(UIKit.para(I18n.t("Starting a story mission abandons your current work order."), 13, UIKit.MUTED))
+		list.add_child(UIKit.card(rows))
+	return _scroll(list)
 
 static func submit(h) -> void:
 	var r = Game.missions.submit()

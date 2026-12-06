@@ -1,0 +1,283 @@
+class_name Story
+extends Node
+## Story Mode: the connected campaign that runs alongside the open career.
+##
+## Each story mission is a data entry (MISSIONS) with its cinematic (CINES) and a `begin_<id>` that sets
+## up its gameplay. A mission opens when the one it `needs` is done. Progress lives in the save
+## (Game.S.story: "done" missions, "seen" cinematics) and is shown on the Story tab of the tablet.
+##
+##   m1  بداية البلاغ   Cinematic One (night intro)  → a night road-collapse work order (the real mission
+##                                                   systems); closing it completes m1 and opens m2
+##   m2  بلاغ غير عادي  Cinematic Two (the child emergency, one continuous sequence) → the delivery-van chase
+##
+## Cinematic Three (the final boss) is reserved: it slots in as another entry, {"id": "m3", "needs": "m2",
+## "cine": "final", ...}, a CINES entry and a begin_m3. Nothing else here changes. It is deliberately
+## not implemented or stubbed.
+
+const MISSIONS := [
+	{"id": "m1", "title": "The First Report", "desc": "Your first night shift for Al Rimal Municipality: a road has caved in and the city is asleep.", "cine": "intro", "needs": ""},
+	{"id": "m2", "title": "An Unusual Report", "desc": "An emergency at an excavation: a frightened mother, a toddler, and something in the pipes.", "cine": "emergency", "needs": "m1"},
+]
+const CINES := {
+	"intro": {"title": "Night Shift", "script": "res://scripts/story/cine_intro.gd"},
+}
+
+## Arabic for the story's own text (merged into the language table at start-up)
+const AR := {
+	"Story": "القصة",
+	"Story Mode": "وضع القصة",
+	"The First Report": "بداية البلاغ",
+	"An Unusual Report": "بلاغ غير عادي",
+	"Your first night shift for Al Rimal Municipality: a road has caved in and the city is asleep.": "أول مناوبة ليلية لك في أمانة الرمال: طريق انهار والمدينة نائمة.",
+	"An emergency at an excavation: a frightened mother, a toddler, and something in the pipes.": "بلاغ طارئ عند موقع حفريات: أمّ مذعورة، وطفل صغير، وشيء ما في الأنابيب.",
+	"Night Shift": "المناوبة الليلية",
+	"Mission {n}": "المهمة {n}",
+	"Completed": "مكتملة",
+	"Available": "متاحة",
+	"Locked": "مقفلة",
+	"Start": "ابدأ",
+	"Play again": "العب مجدداً",
+	"Watch the cinematic": "شاهد المشهد السينمائي",
+	"Complete Mission {n} to unlock.": "أكمل المهمة {n} لفتحها.",
+	"Being built — arrives in the next update.": "قيد الإنشاء — تصل في التحديث القادم.",
+	"Starting a story mission abandons your current work order.": "بدء مهمة من القصة يُلغي أمر العمل الحالي.",
+	"Finish your current work order to watch.": "أنهِ أمر العمل الحالي لتشاهد.",
+	"Enter — skip": "Enter — تخطي",
+	"Unit 07, good work tonight on King Fahd Rd. Next one's yours: the road has caved in on King Abdullah Rd. Get there, make it safe, and fix it.": "أحسنت الليلة يا الوحدة 07 في طريق الملك فهد. البلاغ التالي لك: انهار الطريق في طريق الملك عبدالله. توجّه إلى هناك، أمّن الموقع، وأصلحه.",
+	"Story · Mission 1 complete": "القصة · اكتملت المهمة 1",
+	"Mission 2 unlocked: An Unusual Report (Tab → Story).": "فُتحت المهمة 2: بلاغ غير عادي (Tab ← القصة).",
+	"Story mission": "مهمة القصة",
+	"Your story so far": "قصتك حتى الآن",
+}
+
+var _busy := false
+
+func _ready() -> void:
+	for k in AR:
+		I18n.AR[k] = AR[k]
+
+# ---------------------------------------------------------------- progress
+func state() -> Dictionary:
+	if not Game.S.has("story") or not (Game.S.story is Dictionary):
+		Game.S.story = {"done": [], "seen": []}
+	for k in ["done", "seen"]:
+		if not Game.S.story.has(k):
+			Game.S.story[k] = []
+	return Game.S.story
+
+func mission(id: String) -> Dictionary:
+	for m in MISSIONS:
+		if m.id == id:
+			return m
+	return {}
+
+## "done", "open" or "locked"
+func status(id: String) -> String:
+	var S := state()
+	if id in S.done:
+		return "done"
+	var m := mission(id)
+	if m.is_empty():
+		return "locked"
+	if m.needs == "" or m.needs in S.done:
+		return "open"
+	return "locked"
+
+## a mission whose gameplay exists in this build (Mission 2 lands in the next phase)
+func playable(id: String) -> bool:
+	return has_method("begin_" + id) and CINES.has(mission(id).get("cine", ""))
+
+func seen(cine: String) -> bool:
+	return cine in state().seen
+
+func busy() -> bool:
+	return _busy or Game.cinematic != null
+
+# ---------------------------------------------------------------- flow
+## Start story mission `id`: its cinematic plays the first time (or when asked), then its gameplay.
+func start(id: String, with_cine := true) -> void:
+	if busy() or not playable(id) or status(id) == "locked":
+		return
+	_busy = true
+	var hud = Game.hud
+	if hud:
+		hud.close()
+	var M = Game.missions
+	if M.active:
+		M.abandon()
+	Game.S.intro = 2      # the story replaces the office-computer tutorial hand-off
+	var m := mission(id)
+	if with_cine:
+		await play_cine(m.cine, Callable(self, "begin_" + id))
+	else:
+		call("begin_" + id, true)
+	_busy = false
+
+func play_cine(key: String, finish: Callable) -> void:
+	var c := Cinematic.new()
+	c.name = "Cinematic_" + key
+	add_child(c)
+	var script: GDScript = load(CINES[key].script)
+	await c.play(func(cc): await script.run(cc), func(skipped: bool):
+		if not key in state().seen:
+			state().seen.append(key)
+		finish.call(skipped))
+	Game.save()
+
+## Watch a cinematic again from the tablet. The world is put back the way it was afterwards.
+func replay(key: String) -> void:
+	if busy() or Game.missions.active:
+		return
+	_busy = true
+	if Game.hud:
+		Game.hud.close()
+	var snap := _snapshot()
+	await play_cine(key, func(_s): _restore(snap))
+	_busy = false
+
+func _snapshot() -> Dictionary:
+	var P: Player = Game.player
+	var T: Truck = Game.truck
+	return {"clock": Game.S.clock, "tp": T.global_position, "ty": T.yaw, "pp": P.global_position, "py": P.yaw,
+		"in": P.in_vehicle, "tool": P.tool, "lights": T.lights, "beacon": T.beacon}
+
+func _restore(s: Dictionary) -> void:
+	clear_props()
+	Sfx.loop("cine", "", false)
+	Sfx.music("", 0.0)
+	for site in Game.world.sites:
+		if site.open and site.id == "S3":
+			site.close(true)
+	var T: Truck = Game.truck
+	T.place(s.tp, s.ty)
+	T.lights = s.lights
+	T.beacon = s.beacon
+	if s.in:
+		seat_player()
+	else:
+		unseat_player()
+		Game.player.place_at(s.pp, s.py)
+	Game.player.set_tool(s.tool)
+	Game.S.clock = s.clock
+	Game.cam.yaw = (T.yaw if s.in else s.py) + PI
+	Game.cam.pitch = 0.3
+
+## called by Missions.submit when a story work order is closed
+func complete(id: String) -> void:
+	var S := state()
+	if not id in S.done:
+		S.done.append(id)
+	var next := ""
+	for m in MISSIONS:
+		if m.needs == id:
+			next = m.id
+	if Game.hud:
+		Game.hud.toast(I18n.t("Story · Mission 1 complete") if id == "m1" else I18n.t("Story"), "ok", 4)
+		if next == "m2":
+			Game.hud.radio("Dispatch", "Mission 2 unlocked: An Unusual Report (Tab → Story).")
+
+# ---------------------------------------------------------------- staging helpers (cinematics)
+func seat_player() -> void:
+	var P: Player = Game.player
+	var T: Truck = Game.truck
+	P.set_tool("")
+	P.in_vehicle = true
+	T.occupied = true
+	P.get_node("CollisionShape3D").disabled = true
+
+func unseat_player() -> void:
+	var P: Player = Game.player
+	var T: Truck = Game.truck
+	if P.in_vehicle:
+		P.in_vehicle = false
+		T.occupied = false
+		P.get_node("CollisionShape3D").disabled = false
+	P.visible = true
+
+## put the truck on the lane a→b at `start`, driver seated, rolling at `speed`
+func drive(a: Vector3, b: Vector3, start: Vector3, speed: float, stop = null) -> void:
+	var T: Truck = Game.truck
+	var d := (b - a)
+	seat_player()
+	T.place(start, atan2(d.x, d.z))
+	T.v = speed
+	T.auto = {"a": a, "b": b, "speed": speed, "stop": stop}
+
+## the engineer's portable work lamp (a tripod and lamp head like the site's, with its spot light), up
+## for a cinematic; cleared with clear_props()
+var _props: Array = []
+func work_lamp(at: Vector3, aim: Vector3) -> Node3D:
+	var tri := Node3D.new()
+	tri.position = Vector3(at.x, Game.world.ground_height(at.x, at.z), at.z)
+	Game.world.add_child(tri)
+	var legm := U.mat(Color("#333333"), 0.5, 0.6)
+	for i in 3:
+		var leg := U.mesh_node(U.cyl(0.025, 0.025, 2.3, 5), legm, Vector3(cos(i * 2.1) * 0.35, 1.05, sin(i * 2.1) * 0.35), tri)
+		leg.rotation = Vector3(sin(i * 2.1) * 0.3, 0, -cos(i * 2.1) * 0.3)
+	var head := U.mesh_node(U.box(0.45, 0.32, 0.16), U.emissive(Color("#fff6dd"), 4.0), Vector3(0, 2.2, 0), tri)
+	var lamp := SpotLight3D.new()
+	lamp.light_color = Color("#fff2d8")
+	lamp.light_energy = 2.4
+	lamp.spot_range = 18
+	lamp.spot_angle = 55
+	lamp.spot_attenuation = 0.8
+	lamp.shadow_enabled = true
+	lamp.position = Vector3(0, 2.25, 0)
+	tri.add_child(lamp)
+	lamp.look_at(aim, Vector3.UP)
+	head.look_at(aim, Vector3.UP)
+	_props.append(tri)
+	return tri
+
+func clear_props() -> void:
+	for n in _props:
+		if is_instance_valid(n):
+			n.queue_free()
+	_props.clear()
+
+func lane_x(k: int) -> float:
+	return Game.world.R[k] - 3.5      # northbound (+z) lane of vertical road k
+
+# ---------------------------------------------------------------- Mission 1
+const M1_STOP_Z := -82.5    # where the intro truck stops on King Fahd Rd, short of site S3
+
+## Mission 1 gameplay: the night intro ends at the patched site on King Fahd Rd, the engineer by his
+## truck; dispatch hands him the first assignment, a road collapse on King Abdullah Rd (site S1).
+func begin_m1(_skipped: bool) -> void:
+	var W = Game.world
+	var T: Truck = Game.truck
+	var P: Player = Game.player
+	# the night's first job, repaired in the montage (patched whether it was watched or skipped)
+	W.site_by_id("S3").close(true)
+	var stop := Vector3(lane_x(3), 0, M1_STOP_Z)
+	if T.global_position.distance_to(stop) > 1.5 or P.in_vehicle:
+		T.place(stop, 0.0)
+	T.v = 0.0
+	T.auto = null
+	T.lights = true
+	T.beacon = true
+	unseat_player()
+	P.auto_move = null
+	P.cine_action = ""
+	Sfx.loop("cine", "", false)
+	Sfx.music("", 0.0)
+	clear_props()
+	# at the tailgate, facing up the truck: the follow camera frames him and the truck from behind
+	var at := T.world_pt(0.9, -4.0)
+	P.place_at(Vector3(at.x, W.ground_height(at.x, at.z) + 0.05, at.z), T.yaw)
+	P.set_tool("")
+	if float(Game.S.clock) < 21 * 60 + 30:
+		Game.S.clock = 22 * 60 + 10.0
+	Game.cam.yaw = P.yaw + PI
+	Game.cam.pitch = 0.3
+	Game.cam.recenter(0.3, null, 0.4)
+	var M = Game.missions
+	var r = M.make_report("collapse")
+	if r == null:
+		return
+	r.story = "m1"
+	r.is_new = false
+	M.accept(r)
+	Game.hud.clear_toasts()
+	Game.hud.radio("Dispatch", "Unit 07, good work tonight on King Fahd Rd. Next one's yours: the road has caved in on King Abdullah Rd. Get there, make it safe, and fix it.")
+	Game.save()

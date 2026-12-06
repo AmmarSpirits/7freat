@@ -894,11 +894,81 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
     - Full GPU suite: **293 passed, 0 failed**. Full headless: **292/292**.
   - **Performance:** driving 228 fps by day, 230 at night; lobby 232; draw calls 1163 / 887 / 645, in the usual range. The extra prop parts exist only while those missions' pits are open.
 
+
+- **Story Mode, phase 1: the story system, the Story tab, Cinematic One and Mission 1**
+  - **What it is:** a two-mission campaign that runs alongside the open career. Arabic is the default (RTL), with English kept.
+    - Mission 1 «بداية البلاغ»: the night intro cinematic, then a playable night work order.
+    - Mission 2 «بلاغ غير عادي»: unlocked by finishing Mission 1. It shows on the Story tab as "being built" until phase 2.
+    - Cinematic 3 (the final boss) is reserved in the data layout (the header of `story.gd`) with no stub or placeholder.
+  - **New files** (`scripts/story/`):
+    - `story.gd`:
+      - The mission and cinematic tables, plus progress in the save (`Game.S.story`: done missions, seen cinematics).
+      - Start: abandons any active order, plays the cinematic, then sets up the gameplay.
+      - Watch again: snapshots and restores the truck, engineer, clock and tool.
+      - `complete()`, called from `Missions.submit`.
+      - Staging helpers: seat or unseat the driver, drive a lane, a tripod work lamp prop.
+    - `cinematic.gd`: a reusable player.
+      - Shot types: cut, move (eased dolly), track (follow a node with lag), watch (fixed position aimed at a moving node).
+      - Effects: letterbox, fades, shake, slow motion; title card; subtitles; an "Enter — skip" hint.
+      - ENTER skips at any point. The sequence's own finish step always runs, so a skipped and a watched cinematic leave exactly the same game state.
+      - Gameplay input, mission updates and the HUD are suspended while it plays.
+    - `cine_intro.gd`: Cinematic One, about 80 s and 22 shots.
+      - Al Rimal at night from the air; a street-level push between lanes of traffic.
+      - The municipality truck on the road from many angles: front three-quarter, side, high rear, wheel, headlights, over the dash, hands on the wheel, the driver's face lit by a cool dash glow.
+      - Arrival with the beacon on, the door, the engineer climbing out and taking tools from the tailgate.
+      - A repair montage under a tripod work lamp: measure the crack, pickaxe with dust, open pit and dig, backfill, compactor, rake.
+      - Crane up to the title «HAFRIYAT — حفريات» with a sting.
+      - Audio uses the existing music drone, engine, tool and compactor sounds.
+  - **Engine support:**
+    - `truck.gd`: a cinematic autopilot (`auto`). It follows a lane with look-ahead steering, eases to a stop point, and keeps a gap behind traffic.
+    - `player.gd`: `auto_move` (walk or run to a point), `cine_action` (play any rig action).
+    - `main.gd`: input, mission updates and context interaction are paused during a cinematic.
+    - `game.gd`: `apply_save()` split out of `load_save()` and story state normalised for older saves.
+    - `human_rig.gd`: the seated driving pose's hands now actually grip the steering wheel rim. They used to float 13 cm behind it, 6 cm inside.
+  - **Mission 1 gameplay:**
+    - After the intro (watched or skipped), the truck is parked at the patched King Fahd Rd site and the engineer stands at the tailgate.
+    - It's night (22:10 or later). Dispatch assigns a road collapse on King Abdullah Rd (S1) as a real work order.
+    - Submitting it completes Mission 1, toasts, and radios that Mission 2 is unlocked.
+  - **Story tab** (`panels.gd`, TAB → Story):
+    - A card per mission with its number, title, status (completed / available / locked) and description.
+    - Start / Play again. On a replay the cinematic is skipped if already seen.
+    - Watch the cinematic, disabled during a work order.
+    - A note that starting abandons the current order. Arabic and English.
+  - **Bugs found while testing in the game:**
+    - The finished cinematic node held `Story.busy()` true for 0.8 s after the end, so Watch right after a mission did nothing. Now freed by a timer callback.
+    - The montage was too dark to read at night: added the work lamp. The interior shots were black: added the dash light.
+    - Some framings were inside a sidewall or behind the engineer; reframed.
+    - The hand-over camera hovered over the truck roof (the engineer faced away from the truck). He now starts at the tailgate facing up the truck.
+  - **Tests** (`test_story`, run with `--story` and as part of the full suite):
+    - New campaign: M1 open, M2 locked.
+    - Story tab shots in Arabic and English. The Start button opens the cinematic, hiding the HUD and closing the tablet.
+    - The cinematic plays to the end, with a screenshot of every shot (22) and the title card.
+    - The autopilot keeps the truck within 0.6 m of the lane centre over 2,100+ frames (measured 0.00 m).
+    - Hand-over: an S1 story order, truck at its stop, engineer out, night, HUD back, intro marked seen.
+    - The order is played through by the mission simulator. M1 done, M2 open.
+    - ENTER in normal play does nothing.
+    - ENTER during the cinematic: same hand-over state within about 250 ms.
+    - Watch from the tablet plays it, and the truck and engineer return to the exact spot.
+    - Progress survives a save and load round-trip through the real loader. Test runs never write the save file.
+    - Driver's hands within 5 cm of the wheel rim.
+    - Story run (`--story`): **29 passed, 0 failed** on GPU (screenshots checked: every cinematic shot, the title card, Story tab in Arabic and English, the hand-over after watching and after skipping, the tab with Mission 1 done) and headless.
+    - Full GPU suite: **317 passed, 0 failed**. Full headless: **316/316**.
+  - **Performance**, back to back with the previous commit via git stash:
+    - old: day 178 fps, night 187, lobby 197;
+    - new: day 237, night 242, lobby 244.
+    - Draw calls match (1169/894/650 vs 1168/913/645). The fps gap is machine noise: the story system adds no per-frame work outside a cinematic (one null check in `main.gd`).
+  - **Not yet done (phase 2):**
+    - Cinematic Two and the chase.
+    - The toddler and mother characters.
+    - The kit textures and the drop-in art path.
+    - The Shawayat Al Khaleej van.
+    - Also: the steering wheel mesh doesn't turn with the steering.
 ## Next priorities
-1. Excavation dressing, continued: the structural site's timber shoring (one post, one beam and one strut as plain boxes) and the steel beams. Proper soldiers, walers and screw props.
-2. Traffic: right-turn-on-red; other traffic as multi-point obstacles too (car vs car at junctions).
-3. Remaining AAA stages: facades, characters (receptionist face), road wear, dig VFX, HQ polish.
-4. Passenger door: same hinge treatment (the cab is already hollow), for a passenger NPC later.
+1. Story Mode phase 2: Cinematic Two (one continuous sequence) and the delivery-van chase.
+2. Excavation dressing, continued: the structural site's timber shoring (one post, one beam and one strut as plain boxes) and the steel beams. Proper soldiers, walers and screw props.
+3. Traffic: right-turn-on-red; other traffic as multi-point obstacles too (car vs car at junctions).
+4. Remaining AAA stages: facades, characters (receptionist face), road wear, dig VFX, HQ polish.
+5. Passenger door: same hinge treatment (the cab is already hollow), for a passenger NPC later.
 
 ## Known issues
 - Shaded areas take a strong blue tint from sky ambient (city-wide lighting choice).

@@ -225,6 +225,13 @@ func _run() -> void:
 			print("  FAILED: ", f)
 		get_tree().quit(failed)
 		return
+	if "--story" in OS.get_cmdline_user_args():
+		await test_story()
+		print("==== AUTOTEST: %d passed, %d failed ====" % [passed, failed])
+		for f in fails:
+			print("  FAILED: ", f)
+		get_tree().quit(failed)
+		return
 	await test_hq()
 	if "--hqonly" in OS.get_cmdline_user_args():
 		print("==== AUTOTEST: %d passed, %d failed ====" % [passed, failed])
@@ -259,6 +266,8 @@ func _run() -> void:
 	if not "--quick" in OS.get_cmdline_user_args():
 		await CB.test_pipe_retreat()
 	await test_knockout()
+	if not "--quick" in OS.get_cmdline_user_args():
+		await test_story()
 	await test_rtl_final()
 	print("")
 	print("==== AUTOTEST: %d passed, %d failed ====" % [passed, failed])
@@ -571,6 +580,157 @@ func test_utility_stage(m: Dictionary, type: String, text: String) -> void:
 		elif text.begins_with("Lay a protective sand bed"):
 			check("Cable: splicing fits the joint over the damage", not cg.get_meta("exposed").visible and cg.get_meta("core").visible)
 			await _closeup("cable_spliced", cp, side2)
+
+## Story Mode end to end in the live game: the Story tab, Mission 1's cinematic (a screenshot of every
+## shot), the hand-over to the night work order, playing it to completion, Mission 2 unlocking, ENTER
+## skipping (same end state), ENTER outside a cinematic doing nothing, watching it again, the save.
+func test_story() -> void:
+	log_("--- story mode")
+	var ST = main.story
+	if M.active:
+		M.abandon()
+	M.pending.clear()
+	Game.S.story = {"done": [], "seen": []}
+	check("Story: Mission 1 open, Mission 2 locked on a new campaign", ST.status("m1") == "open" and ST.status("m2") == "locked")
+	# seated driver's hands against the steering-wheel rim (wheel at (0.45, 1.33, 1.28) in the body frame,
+	# tilted back 0.45 rad from vertical, rim radius ~0.175)
+	ST.seat_player()
+	await wait(0.6)
+	var sk: Skeleton3D = P.rig.skel
+	var wc := Vector3(0.45, 1.33, 1.28)
+	var wn := Basis(Vector3.RIGHT, PI / 2 - 0.45) * Vector3.UP     # wheel axis
+	var info := ""
+	var worst := 0.0
+	for hn in ["hand.L", "hand.R"]:
+		# the grip: the palm, 6 cm on from the wrist along the forearm's line
+		var wr: Vector3 = sk.global_transform * sk.get_bone_global_pose(sk.find_bone(hn)).origin
+		var el: Vector3 = sk.global_transform * sk.get_bone_global_pose(sk.find_bone(hn.replace("hand", "forearm"))).origin
+		var hp: Vector3 = T.body.to_local(wr + (wr - el).normalized() * 0.06)
+		var rel := hp - wc
+		var off_plane := rel.dot(wn)
+		var in_plane := (rel - wn * off_plane).length()
+		worst = maxf(worst, maxf(absf(off_plane), absf(in_plane - 0.175)))
+		info += "%s at (%.2f, %.2f, %.2f): %.2f m off the wheel plane, %.2f m from the hub; " % [hn, hp.x, hp.y, hp.z, off_plane, in_plane]
+	check("Story: seated driver's hands are on the steering wheel rim", worst < 0.05, info)
+	ST.unseat_player()
+	P.place_at(main.world.hq.spawn, 0)
+	main.hud.tab = "story"
+	main.hud.open("dispatch")
+	await frames(4)
+	await shot("story_tab_ar")
+	I18n.set_lang("en")
+	main.hud.render_panel()
+	await frames(3)
+	await shot("story_tab_en")
+	I18n.set_lang("ar")
+	main.hud.render_panel()
+	await frames(3)
+	var go = main.hud.find_child("StoryStart_m1", true, false)
+	var found: bool = go != null
+	if found:
+		go.pressed.emit()
+	await frames(3)
+	check("Story: Start opens the night intro cinematic (HUD hidden, tablet closed)", found and Game.cinematic != null and not main.hud.visible and not Game.ui_open)
+	# one screenshot per camera shot, a little way into it; lane keeping while the autopilot drives
+	var c = Game.cinematic
+	var last = null
+	var n := 0
+	var lane_err := 0.0
+	var lane_n := 0
+	var titled := false
+	var t_cine := 0.0
+	while Game.cinematic != null and t_cine < 200.0:
+		if c.shot != last and not c.shot.is_empty():
+			last = c.shot
+			n += 1
+			await wait(0.55)
+			await shot("cine1_%02d" % n)
+			t_cine += 0.55
+		if not titled and c._title_a > 0.97:
+			titled = true
+			await shot("cine1_title")
+		await frames(1)
+		t_cine += 1.0 / 60.0
+		if T.auto != null and T.v > 3.0:
+			lane_n += 1
+			var a: Vector3 = T.auto.a
+			var b: Vector3 = T.auto.b
+			var ld := Vector3(b.x - a.x, 0, b.z - a.z).normalized()
+			var rel := Vector3(T.global_position.x - a.x, 0, T.global_position.z - a.z)
+			lane_err = maxf(lane_err, absf(rel.dot(Vector3(ld.z, 0, -ld.x))))
+	check("Story: the intro plays through to the end", Game.cinematic == null and t_cine < 200.0, "%d shots, %.0f s" % [n, t_cine])
+	check("Story: the autopilot keeps the truck in its lane", lane_err < 0.6 and lane_n > 600, "worst %.2f m off the lane centre over %d frames" % [lane_err, lane_n])
+	check("Story: the title card shows", titled)
+	await frames(2)
+	var mm = M.active
+	var stop := Vector3(ST.lane_x(3), 0, ST.M1_STOP_Z)
+	var handover: bool = mm != null and mm.r.get("story", "") == "m1" and mm.site.id == "S1" and not P.in_vehicle and main.hud.visible \
+		and T.global_position.distance_to(Vector3(stop.x, T.global_position.y, stop.z)) < 1.5 and float(Game.S.clock) > 21 * 60 \
+		and main.world.site_by_id("S3").lid.visible and "intro" in ST.state().seen and P.controls
+	log_("  handover: active %s story %s site %s in_vehicle %s hud %s lid %s seen %s controls %s" % [mm != null, mm.r.get("story", "") if mm else "-", mm.site.id if mm else "-", P.in_vehicle, main.hud.visible, main.world.site_by_id("S3").lid.visible, ST.state().seen, P.controls])
+	check("Story: the intro hands over to the night work order (S1, truck parked, engineer out, night, HUD back)", handover,
+		"order %s, truck %.1f m from its stop, clock %s" % [mm.r.no if mm else "-", T.global_position.distance_to(stop), U.clock(Game.S.clock)])
+	await wait(1.0)
+	await shot("story_m1_handover")
+	# Mission 1 played with the real mission systems
+	await test_mission("collapse", true)
+	check("Story: closing the night work order completes Mission 1 and unlocks Mission 2", ST.status("m1") == "done" and ST.status("m2") == "open")
+	main.hud.close()
+	main.hud.tab = "story"
+	main.hud.open("dispatch")
+	await frames(4)
+	await shot("story_tab_done")
+	main.hud.close()
+	# ENTER outside a cinematic: no effect on play
+	var ev := InputEventKey.new()
+	ev.keycode = KEY_ENTER
+	ev.pressed = true
+	Input.parse_input_event(ev)
+	await frames(3)
+	var ev2 := ev.duplicate()
+	ev2.pressed = false
+	Input.parse_input_event(ev2)
+	check("Story: ENTER in normal play does nothing", Game.cinematic == null and not Game.ui_open and M.active == null)
+	# skipping: start again with the cinematic, skip after a few seconds, same hand-over
+	ST.start("m1", true)
+	await wait(3.0)
+	var t_skip := Time.get_ticks_msec()
+	Input.parse_input_event(ev)
+	await frames(2)
+	Input.parse_input_event(ev2)
+	var k := 0
+	while Game.cinematic != null and k < 300:
+		await frames(1)
+		k += 1
+	mm = M.active
+	check("Story: ENTER skips the cinematic straight into the same mission state", Game.cinematic == null and mm != null and mm.r.get("story", "") == "m1"
+		and not P.in_vehicle and T.global_position.distance_to(Vector3(stop.x, T.global_position.y, stop.z)) < 1.5 and P.cine_action == "" and P.controls,
+		"%d ms after ENTER" % (Time.get_ticks_msec() - t_skip))
+	await wait(0.6)
+	await shot("story_m1_after_skip")
+	# watching it again from the tablet restores the world
+	M.abandon()
+	var tp0 := T.global_position
+	var pp0 := P.global_position
+	ST.replay("intro")
+	await wait(2.5)
+	check("Story: Watch plays the cinematic", Game.cinematic != null)
+	Input.parse_input_event(ev)
+	await frames(2)
+	Input.parse_input_event(ev2)
+	k = 0
+	while Game.cinematic != null and k < 300:
+		await frames(1)
+		k += 1
+	await frames(3)
+	check("Story: after watching, the truck and the engineer are back where they were", T.global_position.distance_to(tp0) < 0.5 and P.global_position.distance_to(pp0) < 0.6 and M.active == null,
+		"truck %.2f m (%s → %s), engineer %.2f m" % [T.global_position.distance_to(tp0), str(tp0), str(T.global_position), P.global_position.distance_to(pp0)])
+	# progress survives a save and reload (test runs never write the save file: round-trip the state
+	# through the same JSON and the same loader the real save uses)
+	var saved := JSON.stringify(Game.S)
+	Game.S.story = {"done": [], "seen": []}
+	var ok_load: bool = Game.apply_save(JSON.parse_string(saved))
+	check("Story: progress survives save and load", ok_load and ST.status("m1") == "done" and ST.status("m2") == "open" and ST.seen("intro"))
 
 ## Data-driven visual audit of everything built (see visual_audit.gd): no holes in extruded bodies,
 ## no inside-out parts, no solid part with a see-through material, no surface without a material,
@@ -2112,18 +2272,19 @@ func drive_monster_back(m: Dictionary, step_i: int) -> bool:
 	check("Monster AI: light/flares drive it back into the tunnel (%s)" % m.r.type, m.i != step_i and seen.has("retreat"), str(seen.keys()))
 	return m.i != step_i
 
-func test_mission(type: String) -> void:
+func test_mission(type: String, use_active := false) -> void:
 	log_("--- mission: " + type)
 	P.hp = 100
 	P.dead = false
-	if M.active:
-		M.abandon()
-	M.pending.clear()
-	var r = M.make_report(type)
-	if not check("Dispatch report generated: " + type, r != null):
-		return
-	check("Report appears in dispatch list", M.pending.has(r))
-	M.accept(r)
+	if not use_active:
+		if M.active:
+			M.abandon()
+		M.pending.clear()
+		var r = M.make_report(type)
+		if not check("Dispatch report generated: " + type, r != null):
+			return
+		check("Report appears in dispatch list", M.pending.has(r))
+		M.accept(r)
 	var m = M.active
 	check("Work order accepted: " + type, m != null and m.steps.size() > (1 if type == "speedbump" else 3), "%d steps" % (m.steps.size() if m else 0))
 	if m == null:
@@ -2139,7 +2300,7 @@ func test_mission(type: String) -> void:
 		P.place_at(Vector3(s.x + s.hx + 3, 0.2, s.z + s.hz + 3), 0)
 	await wait(0.5)
 	check("Arrival registered on site", m.arrived)
-	if type == "collapse":
+	if type == "collapse" and not use_active:
 		await wait(0.5)
 		await shot("hud_mission_ar")
 		I18n.set_lang("en")

@@ -49,6 +49,9 @@ var crouch := 0.0
 var _prev_yaw := 0.0
 var _step_acc := 0.0
 var controls := true
+var auto_move = null      # cinematics: walk (or run, auto_run) to this point with the real gait
+var auto_run := false
+var cine_action := ""     # cinematics: a work action played in place ("dig", "swing", "hands", ...)
 
 func _ready() -> void:
 	collision_layer = 2
@@ -218,6 +221,13 @@ func update(dt: float, cam_yaw: float, cam_pitch: float, cam_dir: Vector3) -> vo
 		if mv.length() > 1:
 			mv = mv.normalized()
 		run = Input.is_action_pressed("run") and mv.length() > 0.1 and st > 2 and not using
+	elif auto_move != null and not dead:
+		var to: Vector3 = auto_move - global_position
+		to.y = 0.0
+		if to.length() > 0.08:
+			# ease into the stop over the last half metre so the gait settles instead of snapping
+			mv = to.normalized() * clampf(to.length() / 0.6, 0.25, 1.0)
+		run = auto_run and to.length() > 0.8
 	var moving := mv.length() > 0.1
 	var speed := (1.1 if tool == "compactor" else 0.0) if using else (RUN if run else WALK)
 	var Wp = Game.weapon
@@ -301,7 +311,7 @@ func update(dt: float, cam_yaw: float, cam_pitch: float, cam_dir: Vector3) -> vo
 	# animation
 	var real_speed := Vector2(velocity.x, velocity.z).length() if on_floor else speed_now
 	rig.set_locomotion(real_speed if not using else 0.0, clampf(turn_rate / 4.0, 0, 1), 0.0 if on_floor else 1.0, dt)
-	rig.set_action(use_anim if using and use_anim != "aim" else "", dt)
+	rig.set_action(cine_action if cine_action != "" else (use_anim if using and use_anim != "aim" else ""), dt)
 	rig.aim_mod.aim = 1.0 if (aim and not using) or (using and use_anim == "aim") else 0.0
 	rig.aim_mod.pitch = cam_pitch
 	if moving and on_floor:

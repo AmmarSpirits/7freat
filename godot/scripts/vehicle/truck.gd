@@ -30,6 +30,9 @@ var crash_cd := 0.0
 var towing := false
 var parked_at_site := false
 var controls := true
+## cinematic driver: follow the lane line a→b at `speed` m/s, braking to a stop at `stop` (or null),
+## easing off for traffic ahead. Only while occupied; the real physics, lights and sound run as usual.
+var auto = null
 var body: Node3D
 var door: Node3D          # driver's door hinge (rotates about y; 0 = shut)
 var door_inner: Node3D
@@ -223,6 +226,38 @@ func _update_door(dt: float) -> void:
 			Sfx.play("door", door.global_position + Vector3(0, 1, 0), 0.8)
 	door.rotation.y = -door_a
 func rear_pos() -> Vector3: return world_pt(0, -3.4)
+
+## (throttle, brake, steer) for the cinematic driver (see `auto`)
+func _autopilot(_dt: float) -> Vector3:
+	var a: Vector3 = auto.a
+	var b: Vector3 = auto.b
+	var ld := Vector3(b.x - a.x, 0, b.z - a.z).normalized()
+	var p := global_position
+	var s := Vector3(p.x - a.x, 0, p.z - a.z).dot(ld)
+	var look := a + ld * (s + 6.0 + absf(v) * 0.5)
+	var want := atan2(look.x - p.x, look.z - p.z)
+	var st_in := clampf(U.ang_diff(yaw, want) * 2.4, -1.0, 1.0)
+	var tv: float = auto.speed
+	if auto.get("stop") != null:
+		var rem: float = Vector3(auto.stop.x - p.x, 0, auto.stop.z - p.z).dot(ld)
+		tv = minf(tv, sqrt(maxf(0.0, 2.0 * 2.6 * rem)))
+		if rem < 0.25:
+			tv = 0.0
+	# traffic in our path: hold back to a safe gap
+	if Game.world and Game.world.traffic:
+		var fwd := Vector3(sin(yaw), 0, cos(yaw))
+		for c in Game.world.traffic.cars:
+			var cp: Vector3 = c.node.position
+			var rel := Vector3(cp.x - p.x, 0, cp.z - p.z)
+			var ahead := rel.dot(fwd)
+			if ahead > 2.0 and ahead < 18.0 and absf(rel.dot(Vector3(fwd.z, 0, -fwd.x))) < 2.4:
+				tv = minf(tv, maxf(0.0, (ahead - 8.0) * 0.9))
+	var thr := clampf((tv - v) * 0.6, 0.0, 1.0)
+	var brk := clampf((v - tv) * 0.5, 0.0, 1.0) if v > tv + 0.25 else 0.0
+	if tv <= 0.0 and absf(v) < 0.3:
+		v = 0.0
+		brk = 0.0
+	return Vector3(thr, brk, st_in)
 func speed_kmh() -> float: return absf(v) * 3.6
 
 func place(p: Vector3, y_: float) -> void:
@@ -312,6 +347,11 @@ func update(dt: float) -> void:
 			Sfx.play("click", null, 0.4)
 		if Input.is_action_just_pressed("medkit"):
 			Sfx.play("horn", global_position + Vector3(0, 1, 0), 0.9)
+	elif occupied and auto != null:
+		var r := _autopilot(dt)
+		thr = r.x
+		brk = r.y
+		st_in = r.z
 	_thr = thr
 	_brk = brk
 	var max_f := 21.0 * eng

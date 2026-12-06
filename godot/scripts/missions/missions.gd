@@ -612,6 +612,8 @@ func submit():
 	var lvl_up := Game.add_xp(xp)
 	Game.S.history.append({"no": m.r.no, "type": m.r.type, "grade": grade, "pay": pay})
 	active = null
+	if m.r.has("story") and Game.main and Game.main.story:
+		Game.main.story.complete(m.r.story)
 	Game.save()
 	refresh()
 	return {"r": m.r, "secs": secs, "quality": quality, "time": time, "materials": materials, "safety": safety, "damage": damage,

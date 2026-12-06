@@ -13,6 +13,7 @@ var player: Player
 var truck: Truck
 var cam: CameraRig
 var hud: HUD
+var story: Story
 var beam: MeshInstance3D
 var beam_mat: StandardMaterial3D
 var saved_career := false
@@ -98,6 +99,9 @@ func _ready() -> void:
 	ch.name = "CombatHUD"
 	hud.add_child(ch)
 	Game.combat_hud = ch
+	story = Story.new()
+	story.name = "Story"
+	add_child(story)
 	park_at_depot()
 	player.set_tool("")
 	truck.refresh_cargo()
@@ -452,7 +456,9 @@ func _physics_process(dt: float) -> void:
 	if not Game.started:
 		world.traffic.update(dt, [], Game.S.clock, sky.night)
 		return
-	_handle_keys()
+	var cine: bool = Game.cinematic != null
+	if not cine:
+		_handle_keys()
 	if Game.ui_open:
 		truck.velocity = Vector3.ZERO
 		return
@@ -475,11 +481,13 @@ func _physics_process(dt: float) -> void:
 	if world.hq:
 		world.hq.update(dt, player.global_position, truck.global_position, Game.S.clock)
 	hud._ctx = null
-	missions.update(dt)
-	Game.weapon.update(dt)
+	if not cine:
+		missions.update(dt)
+	Game.weapon.update(dt)      # its input is gated on player.controls (off in cinematics); it also hides the rifle in the cab
 	if Game.boss:
 		Game.boss.update(dt)
-	_context_interact()
+	if not cine:
+		_context_interact()
 	fx.update(dt)
 	var obs := []
 	for s in world.sites:

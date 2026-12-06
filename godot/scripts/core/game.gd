@@ -29,6 +29,7 @@ var sky: Node = null
 var weapon: Node3D = null   # Weapon (AK-47)
 var boss: Node3D = null     # SpeedBumpBoss while the arena mission runs
 var combat_hud: Control = null
+var cinematic = null       # the Cinematic playing (input and HUD are suspended), else null
 
 func _ready() -> void:
 	S = default_state()
@@ -50,6 +51,7 @@ func default_state() -> Dictionary:
 		"intro": 0,
 		"history": [],
 		"ak": {"owned": 1, "mag": 30, "mode": "auto"},
+		"story": {"done": [], "seen": []},
 	}
 
 func has_save() -> bool:
@@ -68,7 +70,10 @@ func load_save() -> bool:
 	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
 	if f == null:
 		return false
-	var d = JSON.parse_string(f.get_as_text())
+	return apply_save(JSON.parse_string(f.get_as_text()))
+
+## a parsed save (JSON) → the live state, filling in anything an older save lacks and normalising types
+func apply_save(d) -> bool:
 	if not (d is Dictionary) or int(d.get("v", 0)) != SAVE_VERSION:
 		return false
 	var def := default_state()
@@ -88,6 +93,9 @@ func load_save() -> bool:
 	for j in ["owned", "mag"]:
 		d.ak[j] = int(d.ak[j])
 	d.ak.erase("reserve")     # older saves: the rifle's reserve is unlimited now
+	for j in ["done", "seen"]:
+		if not (d.story.get(j) is Array):
+			d.story[j] = []
 	S = d
 	return true
 
