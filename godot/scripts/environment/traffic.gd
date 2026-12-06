@@ -119,7 +119,7 @@ func _start_turn(c: Dictionary) -> void:
 	var k := TURN_E * 1.1 if e == -d else 0.5523 * r
 	c.turn = _make_turn(p0, Vector2(d), p3, Vector2(e), k, _turn_speed(c), {"ni": ji, "nk": jk, "dir": e, "t": TURN_E / W.P})
 
-## obstacles: [{x, z, ahead, w}]
+## obstacles: [{x, z, ahead, w, r}] (r optional: the obstacle's half-width, kept clear of while swinging round)
 func update(dt: float, obstacles: Array, _minute: float, night: float) -> void:
 	sig_t += dt
 	W.update_lights(sig_t)
@@ -149,7 +149,13 @@ func update(dt: float, obstacles: Array, _minute: float, night: float) -> void:
 			var dz: float = o.z - z
 			var ahead := dx * fx + dz * fz
 			var side := absf(dx * rx + dz * rz)
-			var lim: float = minf(o.get("ahead", 11.0), 4.5) if uturn else o.get("ahead", 11.0)
+			# r: the obstacle's own half-width along our path (the truck's body around its axis points)
+			var lim: float = minf(o.get("ahead", 11.0), 4.5 + o.get("r", 0.0)) if uturn else o.get("ahead", 11.0)
+			# a point already alongside our own front (less than 1.6 m ahead, more than 1 m to the side)
+			# is something we are passing, not something to stop for: stopping there would leave us
+			# parked across the truck's nose, each waiting for the other
+			if ahead < 1.6 and side > 1.0:
+				continue
 			if ahead > 0 and ahead < lim and side < o.get("w", 2.6):
 				blocked = true
 				break

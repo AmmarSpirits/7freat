@@ -174,6 +174,15 @@ func world_pt(lx: float, lz: float) -> Vector3:
 	var s := sin(yaw)
 	return Vector3(global_position.x + lx * c + lz * s, 0, global_position.z - lx * s + lz * c)
 
+## the truck as traffic sees it: points along its axis, so a truck parked across a lane blocks the lane
+## anywhere along its length, and one crossing a junction holds up the cars about to hit its side
+func road_obstacles() -> Array:
+	var out := []
+	for lz in [-2.4, -1.2, 0.0, 1.2, 2.4]:
+		var p := world_pt(0.0, 0.1 + lz)
+		out.append({"x": p.x, "z": p.z, "ahead": 10.0, "w": 2.3, "r": 1.05})
+	return out
+
 func door_pos() -> Vector3: return world_pt(1.55, 0.9)
 ## where the driver stands to open the door: behind its swing
 func door_stand() -> Vector3: return world_pt(1.5, 0.12)

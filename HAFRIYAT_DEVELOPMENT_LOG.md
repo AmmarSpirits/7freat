@@ -778,9 +778,28 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
     - Shots checked: `23_order_ar` (centred empty state with its button), `boss_toast` (name, bar, phase title, then the toast).
   - **Performance:** today's runs measured 184–194 fps driving by day, 202–204 at night and 215–219 in the lobby. The previous commit measured in the same session via `git stash` gave 188 / 197 / 208, so the lower numbers are the machine today; the change is UI-only.
 
+- **2-hour loop, iteration 13: traffic sees the whole truck, and doesn't stand off at its nose**
+  - **Problem found:** traffic treated the player's truck as one point at its centre (blocked if within 10 m ahead and 2.6 m to the side). The truck is 5.7 m long, so parked across a lane at a work site with its centre more than 2.6 m off the lane, a car drove straight into its end. Traffic cars are kinematic bodies, so they shove the truck, which can trigger the crash sound and the mission's crash event.
+    - Reproduced with a new test before fixing: with the old single point, the car went 67 m past the truck's side.
+  - **Fix** (`scripts/vehicle/truck.gd`, `scripts/core/main.gd`): `Truck.road_obstacles()` returns five points along the truck's axis (±2.4 m, ±1.2 m, centre; `w` 2.3, half-width `r` 1.05). A lane is blocked anywhere along the truck's length, and a truck crossing a junction holds up the cars about to hit its side.
+  - **Stuck U-turn** (`scripts/environment/traffic.gd`): during the swing, obstacles block within 4.5 m. That is now 4.5 m plus the obstacle's optional half-width `r`, measured to the truck's body rather than its axis. Before, the swing brought a nose to within 0.15 m.
+  - **Second bug found while testing:** the first full headless run failed "Truck drives out through the vehicle gate" with the truck stopped dead at the gate.
+    - Cause: a car stopped right in front of the truck's nose saw the truck's front point just ahead of its own centre and waited. The truck couldn't drive through the car, so each waited for the other.
+    - Reproduced in a test (stopped car level with the truck's nose: moved 0.0 m in 3 s).
+    - Fix: a point already alongside the car's own front (less than 1.6 m ahead, more than 1 m to the side) is something being passed, not something to stop for. Anything straight ahead still blocks.
+    - The same gate failure appeared intermittently in iteration 8, with the old single point. This removes one way it can happen.
+  - **Tests** (`scripts/dev/autotest.gd`):
+    - New checks:
+      - traffic stops for the truck parked across its lane: nose 1.70 m short of the truck's side;
+      - a car level with the truck's nose drives on and clears it: 14.6 m in 3 s.
+    - New shot `traffic_truck_block`.
+    - My test bug, fixed: the first standoff measurement read the start position before the car's node had moved onto its new spot.
+    - Full GPU suite: **276 passed, 0 failed**. Full headless: **274/274** twice. Quick headless: 211/211 twice. Stuck U-turn and the 90 s soak still pass.
+  - **Performance:** noisy today. Back to back, the previous commit measured 177 / 185 / 196 fps (day, night, lobby) and this one 173 / 173 / 186. The lobby, where nothing changed, moved as much, so run-to-run noise is about ±5%. The added work is 64 point checks a frame (16 cars × 4 extra points).
+
 ## Next priorities
 1. Camera: reset pitch to a sensible default when a scripted move (ladder, place_at) changes the view a lot.
-2. Traffic: right-turn-on-red; cars giving way to the player's truck at junctions.
+2. Traffic: right-turn-on-red; other traffic as multi-point obstacles too (car vs car at junctions).
 3. Remaining AAA stages: facades, characters (receptionist face), road wear, dig VFX, HQ polish.
 4. Passenger door: same hinge treatment (the cab is already hollow), for a passenger NPC later.
 

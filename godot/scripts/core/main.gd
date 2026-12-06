@@ -481,7 +481,7 @@ func _physics_process(dt: float) -> void:
 	for s in world.sites:
 		if s.open or (s.surf != null and s.surf.get_child_count() > 0):
 			obs.append({"x": s.x, "z": s.z, "ahead": 14.0, "w": 3.2})
-	obs.append({"x": truck.global_position.x, "z": truck.global_position.z, "ahead": 10.0, "w": 2.6})
+	obs.append_array(truck.road_obstacles())
 	if not player.in_vehicle:
 		obs.append({"x": player.global_position.x, "z": player.global_position.z, "ahead": 9.0, "w": 2.2})
 	for dtn in Brands.drive_thrus:

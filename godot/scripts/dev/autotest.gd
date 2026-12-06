@@ -1385,6 +1385,42 @@ func test_traffic_turns() -> void:
 			back = true
 			break
 	check("Stuck car swings round onto the opposite lane (no jump)", back and jump < 0.05, "back %s, max extra step %.3f m" % [back, jump])
+	# the player's truck parked across the lane with only its end in the car's path: the car stops short
+	# of the truck's body, not just of its centre point (it used to drive into the truck's end)
+	var t_keep: Vector3 = T.global_position
+	var y_keep: float = T.yaw
+	tr.place_car(c, 0, 0, Vector2i(1, 0), 0.3)
+	c.v = 6.0
+	c.wait = 0.0
+	var lane_z: float = W.R[0] + 3.5
+	var tx: float = W.R[0] + W.P * 0.3 + 16.0
+	# axis along z, body centre 2.65 m from the lane (outside the old single-point check) while its
+	# front end reaches 0.2 m past the lane centre, well inside the car's width
+	T.place(Vector3(tx, 0, lane_z - 2.65 - 0.1), 0.0)
+	var max_x := -INF
+	for f in 8 * 60:
+		tr.update(1.0 / 60.0, T.road_obstacles(), 0.0, 0.0)
+		max_x = maxf(max_x, c.node.position.x)
+	# the truck's side is at tx - 1.05; the longest car's nose is 2.66 m ahead of its centre
+	var gap := (tx - 1.05) - (max_x + 2.7)
+	check("Traffic stops for the truck parked across its lane (end of the truck in the lane)", gap > 0.2, "nose stops %.2f m short of the truck's side" % gap)
+	main.cam.free_cam = [Vector3(tx - 13.0, 3.6, lane_z - 10.0), Vector3(tx - 3.0, 0.6, lane_z - 0.5)]
+	await frames(3)
+	await shot("traffic_truck_block")
+	main.cam.free_cam = null
+	# ...but a car already level with the truck's nose (crossing in front of it, as at the depot gate)
+	# drives on and clears it: stopping there would block the truck, and the truck would block it back
+	T.place(Vector3(tx, 0, lane_z - 2.85 - 0.1 - 1.2), 0.0)    # nose 1.2 m short of the lane centre
+	tr.place_car(c, 0, 0, Vector2i(1, 0), (tx - 0.4 - W.R[0]) / W.P)   # centre just short of the truck's axis
+	c.v = 0.0    # it had stopped there (a queue, a light) and then the truck pulled up beside it
+	c.wait = 0.0
+	tr.update(1.0 / 60.0, T.road_obstacles(), 0.0, 0.0)    # moves the car's node onto its new spot
+	var x_start: float = c.node.position.x
+	for f in 3 * 60:
+		tr.update(1.0 / 60.0, T.road_obstacles(), 0.0, 0.0)
+	var cleared: float = c.node.position.x - x_start
+	check("A car level with the truck's nose drives on and clears it (no standoff)", cleared > 4.0, "moved %.1f m in 3 s" % cleared)
+	T.place(t_keep, y_keep)
 	tr.cars = all
 	# soak: all 16 cars for 90 s of traffic time; nobody gridlocks (longest stop not at a red light)
 	var n := all.size()
