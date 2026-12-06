@@ -963,6 +963,15 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
     - The kit textures and the drop-in art path.
     - The Shawayat Al Khaleej van.
     - Also: the steering wheel mesh doesn't turn with the steering.
+
+- **Story Mode: every story mission can be started at any time** (requested)
+  - No more locks.
+    - `Story.status()` is now done/open.
+    - `start()` no longer checks order.
+    - The Story tab offers Start and Watch on every built mission.
+    - Finishing Mission 1 now radios "Next in the story: Mission 2" instead of "unlocked".
+  - A mission whose gameplay isn't built yet (Mission 2 until phase 2) shows a muted "Coming soon / قريباً" pill, not "Available".
+  - Tests: the story check now asserts nothing is locked on a new campaign. Story run **29 passed, 0 failed** on GPU; Story tab shots checked in Arabic and English.
 ## Next priorities
 1. Story Mode phase 2: Cinematic Two (one continuous sequence) and the delivery-van chase.
 2. Excavation dressing, continued: the structural site's timber shoring (one post, one beam and one strut as plain boxes) and the steel beams. Proper soldiers, walers and screw props.

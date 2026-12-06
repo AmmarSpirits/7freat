@@ -305,7 +305,7 @@ static func dispatch(h) -> Control:
 	return UIKit.vb([_head(h, "Balady Field · Dispatch", "بلدي ميداني · البلاغات"), tabs, body], 14)
 
 ## Story Mode: one card per story mission, in order: number, title, one line, status and its actions
-## (start / play again, watch the cinematic). Locked missions say what opens them.
+## (start / play again, watch the cinematic). Every mission can be started at any time.
 static func story_tab(h) -> Control:
 	var ST = Game.main.story
 	var M = Game.missions
@@ -319,25 +319,21 @@ static func story_tab(h) -> Control:
 		var pill: Control
 		match st:
 			"done": pill = _pill(I18n.t("Completed"), UIKit.GREEN_L)
-			"open": pill = _pill(I18n.t("Available"), UIKit.AMBER)
-			_: pill = _pill(I18n.t("Locked"), UIKit.MUTED)
-		var title := UIKit.lbl(sm.title, UIKit.TITLE, UIKit.INK if st != "locked" else UIKit.MUTED, true)
+			_: pill = _pill(I18n.t("Available"), UIKit.AMBER) if ST.playable(id) else _pill(I18n.t("Coming soon"), UIKit.MUTED)
+		var title := UIKit.lbl(sm.title, UIKit.TITLE, UIKit.INK, true)
 		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var rows: Array = [UIKit.lbl("Mission {n}", UIKit.SMALL, UIKit.SAND, true, {"n": n}), UIKit.hb([title, pill], 10),
-			UIKit.para(I18n.t(sm.desc), 15, UIKit.INK if st != "locked" else UIKit.MUTED)]
-		if st == "locked":
-			rows.append(UIKit.para(I18n.t("Complete Mission {n} to unlock.", {"n": n - 1}), 14, UIKit.MUTED))
-		elif not ST.playable(id):
+			UIKit.para(I18n.t(sm.desc), 15, UIKit.INK)]
+		if not ST.playable(id):
 			rows.append(UIKit.para(I18n.t("Being built — arrives in the next update."), 14, UIKit.SAND))
 		else:
 			var acts := UIKit.hb([], 10)
 			var go := UIKit.btn("Play again" if st == "done" else "Start", func(): ST.start(id, not ST.seen(sm.cine)))
 			go.name = "StoryStart_" + id
 			acts.add_child(go)
-			if ST.seen(sm.cine):
-				var w := UIKit.btn("Watch the cinematic", func(): ST.replay(sm.cine), "sand", M.active != null)
-				w.name = "StoryWatch_" + id
-				acts.add_child(w)
+			var w := UIKit.btn("Watch the cinematic", func(): ST.replay(sm.cine), "sand", M.active != null)
+			w.name = "StoryWatch_" + id
+			acts.add_child(w)
 			rows.append(acts)
 			if M.active != null:
 				rows.append(UIKit.para(I18n.t("Starting a story mission abandons your current work order."), 13, UIKit.MUTED))

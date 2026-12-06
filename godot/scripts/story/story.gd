@@ -3,11 +3,12 @@ extends Node
 ## Story Mode: the connected campaign that runs alongside the open career.
 ##
 ## Each story mission is a data entry (MISSIONS) with its cinematic (CINES) and a `begin_<id>` that sets
-## up its gameplay. A mission opens when the one it `needs` is done. Progress lives in the save
+## up its gameplay. Every mission can be started at any time; `needs` only gives the story order (what
+## dispatch points you to next). Progress lives in the save
 ## (Game.S.story: "done" missions, "seen" cinematics) and is shown on the Story tab of the tablet.
 ##
 ##   m1  بداية البلاغ   Cinematic One (night intro)  → a night road-collapse work order (the real mission
-##                                                   systems); closing it completes m1 and opens m2
+##                                                   systems); closing it completes m1
 ##   m2  بلاغ غير عادي  Cinematic Two (the child emergency, one continuous sequence) → the delivery-van chase
 ##
 ## Cinematic Three (the final boss) is reserved: it slots in as another entry, {"id": "m3", "needs": "m2",
@@ -34,18 +35,17 @@ const AR := {
 	"Mission {n}": "المهمة {n}",
 	"Completed": "مكتملة",
 	"Available": "متاحة",
-	"Locked": "مقفلة",
+	"Coming soon": "قريباً",
 	"Start": "ابدأ",
 	"Play again": "العب مجدداً",
 	"Watch the cinematic": "شاهد المشهد السينمائي",
-	"Complete Mission {n} to unlock.": "أكمل المهمة {n} لفتحها.",
 	"Being built — arrives in the next update.": "قيد الإنشاء — تصل في التحديث القادم.",
 	"Starting a story mission abandons your current work order.": "بدء مهمة من القصة يُلغي أمر العمل الحالي.",
 	"Finish your current work order to watch.": "أنهِ أمر العمل الحالي لتشاهد.",
 	"Enter — skip": "Enter — تخطي",
 	"Unit 07, good work tonight on King Fahd Rd. Next one's yours: the road has caved in on King Abdullah Rd. Get there, make it safe, and fix it.": "أحسنت الليلة يا الوحدة 07 في طريق الملك فهد. البلاغ التالي لك: انهار الطريق في طريق الملك عبدالله. توجّه إلى هناك، أمّن الموقع، وأصلحه.",
 	"Story · Mission 1 complete": "القصة · اكتملت المهمة 1",
-	"Mission 2 unlocked: An Unusual Report (Tab → Story).": "فُتحت المهمة 2: بلاغ غير عادي (Tab ← القصة).",
+	"Next in the story: Mission 2, An Unusual Report (Tab → Story).": "التالي في القصة: المهمة 2، بلاغ غير عادي (Tab ← القصة).",
 	"Story mission": "مهمة القصة",
 	"Your story so far": "قصتك حتى الآن",
 }
@@ -71,17 +71,9 @@ func mission(id: String) -> Dictionary:
 			return m
 	return {}
 
-## "done", "open" or "locked"
+## "done" or "open": every story mission can be started at any time, in any order
 func status(id: String) -> String:
-	var S := state()
-	if id in S.done:
-		return "done"
-	var m := mission(id)
-	if m.is_empty():
-		return "locked"
-	if m.needs == "" or m.needs in S.done:
-		return "open"
-	return "locked"
+	return "done" if id in state().done else "open"
 
 ## a mission whose gameplay exists in this build (Mission 2 lands in the next phase)
 func playable(id: String) -> bool:
@@ -96,7 +88,7 @@ func busy() -> bool:
 # ---------------------------------------------------------------- flow
 ## Start story mission `id`: its cinematic plays the first time (or when asked), then its gameplay.
 func start(id: String, with_cine := true) -> void:
-	if busy() or not playable(id) or status(id) == "locked":
+	if busy() or not playable(id):
 		return
 	_busy = true
 	var hud = Game.hud
@@ -174,7 +166,7 @@ func complete(id: String) -> void:
 	if Game.hud:
 		Game.hud.toast(I18n.t("Story · Mission 1 complete") if id == "m1" else I18n.t("Story"), "ok", 4)
 		if next == "m2":
-			Game.hud.radio("Dispatch", "Mission 2 unlocked: An Unusual Report (Tab → Story).")
+			Game.hud.radio("Dispatch", "Next in the story: Mission 2, An Unusual Report (Tab → Story).")
 
 # ---------------------------------------------------------------- staging helpers (cinematics)
 func seat_player() -> void:

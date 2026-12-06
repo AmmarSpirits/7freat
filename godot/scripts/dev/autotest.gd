@@ -582,7 +582,7 @@ func test_utility_stage(m: Dictionary, type: String, text: String) -> void:
 			await _closeup("cable_spliced", cp, side2)
 
 ## Story Mode end to end in the live game: the Story tab, Mission 1's cinematic (a screenshot of every
-## shot), the hand-over to the night work order, playing it to completion, Mission 2 unlocking, ENTER
+## shot), the hand-over to the night work order, playing it to completion, Mission 1 marked done, ENTER
 ## skipping (same end state), ENTER outside a cinematic doing nothing, watching it again, the save.
 func test_story() -> void:
 	log_("--- story mode")
@@ -591,7 +591,7 @@ func test_story() -> void:
 		M.abandon()
 	M.pending.clear()
 	Game.S.story = {"done": [], "seen": []}
-	check("Story: Mission 1 open, Mission 2 locked on a new campaign", ST.status("m1") == "open" and ST.status("m2") == "locked")
+	check("Story: every story mission can be started on a new campaign (nothing locked)", ST.status("m1") == "open" and ST.status("m2") == "open")
 	# seated driver's hands against the steering-wheel rim (wheel at (0.45, 1.33, 1.28) in the body frame,
 	# tilted back 0.45 rad from vertical, rim radius ~0.175)
 	ST.seat_player()
@@ -674,7 +674,7 @@ func test_story() -> void:
 	await shot("story_m1_handover")
 	# Mission 1 played with the real mission systems
 	await test_mission("collapse", true)
-	check("Story: closing the night work order completes Mission 1 and unlocks Mission 2", ST.status("m1") == "done" and ST.status("m2") == "open")
+	check("Story: closing the night work order completes Mission 1", ST.status("m1") == "done" and ST.status("m2") == "open")
 	main.hud.close()
 	main.hud.tab = "story"
 	main.hud.open("dispatch")
