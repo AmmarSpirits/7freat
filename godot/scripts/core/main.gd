@@ -212,15 +212,22 @@ func truck_in_pit(site) -> void:
 func knockout(kind: String) -> void:
 	Sfx.play("hurt")
 	hud.set_fade(1.0)
-	var msg := "You blacked out on the job. A colleague drove you back to the depot. The work order was returned to the queue. Medical cost: SAR 300."
+	# what happened, in a sentence; the consequences are listed on the KO sheet itself
+	var story := "You blacked out on the job. A colleague drove you back to the depot."
+	var cause := "Exhaustion"
 	if kind == "monster":
-		msg = "Something dragged you across the excavation floor. The crew found you on the sidewalk at dawn prayers, clutching your flashlight. The work order was returned to the queue. Medical leave: SAR 300."
+		story = "Something dragged you across the excavation floor. The crew found you on the sidewalk at dawn prayers, clutching your flashlight."
+		cause = "Attacked underground"
 	elif kind == "shock":
-		msg = "The cable won. You woke up in the ambulance with very interesting hair. The work order was returned to the queue. Medical cost: SAR 300."
+		story = "The cable won. You woke up in the ambulance with very interesting hair."
+		cause = "Electric shock"
 	get_tree().create_timer(1.2).timeout.connect(func():
-		if missions.active:
+		var had_job: bool = missions.active != null
+		if had_job:
 			missions.abandon()
-		Game.S.money = maxi(0, int(Game.S.money) - 300)
+		hud.clear_toasts()   # the KO sheet lists the returned work order itself
+		var m0 := int(Game.S.money)
+		Game.S.money = maxi(0, m0 - 300)
 		player.in_vehicle = false
 		truck.occupied = false
 		player.climbing = null
@@ -230,7 +237,7 @@ func knockout(kind: String) -> void:
 		player.st = 100
 		player.dead = false
 		hud.set_fade(0.0)
-		hud.open("ko", I18n.t(msg))
+		hud.open("ko", {"story": story, "cause": cause, "paid": m0 - int(Game.S.money), "job": had_job, "hp": 60})
 		Game.save())
 
 # ------------------------------------------------------------------ input

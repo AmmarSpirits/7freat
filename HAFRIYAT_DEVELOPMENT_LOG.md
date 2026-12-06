@@ -618,10 +618,36 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
       - `do_target` now fights the crawler off, steps back on and retries, as it already did for held targets. It recovered in 2 of the 3 runs.
   - **Remaining lobby cost:** ceiling lights (0.5–0.65 ms) and MSAA 2× (0.8 ms) are deliberate quality choices; left as they are.
 
+- **2-hour loop, iteration 6: KO sheet, toasts, speech/radio box**
+  - **KO sheet** (`Panels.ko()`, `main.knockout()`):
+    - Before: a title ("You were knocked out", or "إصابة", which means "injury" and doesn't match the English), one long paragraph that buried the consequences, and "Continue".
+    - `knockout()` now passes structured data (story, cause, amount actually paid, whether a work order was lost, health) instead of a pre-translated sentence.
+    - The sheet has a red stripe, the cause as a red caption ("Attacked underground", "Electric shock", "Exhaustion"), and the short story. Under a rule come the consequences as label/value rows:
+      - medical cost (red, forced LTR);
+      - "Work order: returned to the queue · reputation −5" (only when one was active);
+      - "You woke up at: Maintenance depot";
+      - health as a bar with "60/100".
+    - The button is "Back to work", the same as the result screen. The Arabic title is now "فقدت الوعي".
+    - The "returned to the queue" toast from `abandon()` is cleared on knockout, since the sheet lists it.
+  - **Toasts** (`HUD.toast`): they fit their text (180–520 px) instead of every toast being a 520 px bar; long ones still wrap at 520.
+  - **Bugs fixed, speech/radio box** (`HUD.radio`, `HUD.say`, `update`):
+    - Messages were translated when queued. After a language switch, the queued and current lines stayed in the old language; the new shot `26_radio_en` showed an Arabic dispatch line on the English HUD. Text is now translated when shown.
+    - A HUD rebuild (the pause-menu language switch) created a new, hidden box while a message was still playing, so the rest of the line vanished. The box is now made visible every frame while a message is active.
+    - Remaining edge: one caller (work-order accepted) passes text that is already translated with parameters, so that one line stays in the old language for its few seconds.
+  - **i18n:** 10 new Arabic strings (the three short KO stories, three causes, the fact labels).
+  - **Tests** (`scripts/dev/autotest.gd`):
+    - New `test_knockout` at the end of the full suite: the sheet opens; 300 is taken and health is 60; no work order is active; the sheet fits the window (skipped headless, where there is no window); "Back to work" closes it. Shots `25_ko_ar`/`25_ko_en`.
+    - New `--uionly` mode (KO plus dialogue only, about 40 s).
+    - New `test_dialogue_ui`: shots `26_dialogue_ar/en` and `26_radio_ar/en`, plus the check "speech box follows a language switch mid-message".
+    - `--displaytest` opens the KO sheet at each window size (5 new checks), and the HUD shots now carry a speech line and a toast.
+    - Full GPU suite: **262 passed, 0 failed**. Full headless: **261/261** (no fit check there). `--displaytest`: **53/53**. `--uionly`: 11/11.
+    - Checked by eye: the KO sheet in Arabic and English at 2560×1369 and 1024×768, the toasts, and the speech and radio boxes in both languages at 2560×1369 and 1024×768.
+  - **Performance:** not re-measured. UI-only change; a toast measures one string when it is created.
+
 ## Next priorities
 1. Seated driver visible in the truck cab; door animation on enter and exit.
 2. Traffic: curved turning paths through junctions (cars pivot on the centre point today).
-3. UI leftovers: KO screen and dialogue/tutorial prompts in the new style; check the interaction prompt and notifications at 1024×768.
+3. UI: the bottom-corner health/stamina bars have no labels or icons; the work-order-accepted radio line is translated up front (see iteration 6).
 4. Remaining AAA stages: facades, characters (receptionist face), road wear, dig VFX, HQ polish.
 
 ## Known issues

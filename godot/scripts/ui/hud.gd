@@ -298,6 +298,11 @@ func toast(text: String, kind := "info", dur := 3.0, params := {}) -> void:
 	p.add_child(l)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# hug the text: a two-word toast shouldn't be a 520 px bar; long ones wrap at the column width
+	var f: Font = l.get_theme_font("font")
+	var text_w: float = f.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x if f else 520.0
+	p.custom_minimum_size.x = clampf(text_w + 28.0 + 6.0, 180.0, 520.0)
+	p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	toasts.add_child(p)
 	while toasts.get_child_count() > 3:
 		var o := toasts.get_child(0)
@@ -319,13 +324,13 @@ func clear_toasts() -> void:
 		c.queue_free()
 
 func radio(from: String, text: String) -> void:
-	radio_q.append({"from": from, "text": I18n.t(text)})
+	radio_q.append({"from": from, "text": text})   # translated when shown, so a language switch applies to the queue
 
 ## Someone in front of you speaks: shown at once (interrupts the radio), with a speech icon.
 func say(from: String, text: String) -> void:
 	if radio_cur != null and not radio_cur.get("talk", false):
 		radio_q.push_front(radio_cur)
-	radio_q.push_front({"from": from, "text": I18n.t(text), "talk": true})
+	radio_q.push_front({"from": from, "text": text, "talk": true})
 	radio_cur = null
 
 func prompt(title, sub := "", kind := "", prog := -1.0) -> void:
@@ -757,16 +762,17 @@ func update(dt: float) -> void:
 		radio_chars = 0.0
 		if not radio_cur.get("talk", false):
 			Sfx.play("radio", null, 0.5)
-		radio_box.visible = true
-		var talk: bool = radio_cur.get("talk", false)
-		radio_from.add_theme_color_override("font_color", UIKit.SAND if talk else UIKit.GREEN_L)
-		radio_from.text = I18n.t(radio_cur.from) + (" · " + I18n.t("CH 7") if radio_cur.from == "Dispatch" else "")
 	if radio_cur != null:
+		# set every frame: a HUD rebuild (language switch) makes a new, hidden box mid-message
+		radio_box.visible = true
+		radio_from.add_theme_color_override("font_color", UIKit.SAND if radio_cur.get("talk", false) else UIKit.GREEN_L)
 		radio_t += dt
-		radio_chars = minf(radio_cur.text.length(), radio_chars + dt * 55)
-		radio_text.text = radio_cur.text
+		var shown := I18n.t(radio_cur.text)
+		radio_from.text = I18n.t(radio_cur.from) + (" · " + I18n.t("CH 7") if radio_cur.from == "Dispatch" else "")
+		radio_chars = minf(shown.length(), radio_chars + dt * 55)
+		radio_text.text = shown
 		radio_text.visible_characters = int(radio_chars)
-		if radio_t > 2.5 + radio_cur.text.length() / 22.0:
+		if radio_t > 2.5 + shown.length() / 22.0:
 			radio_cur = null
 			radio_box.visible = false
 	# the radio sits above the vitals; lift it when the carry line is showing

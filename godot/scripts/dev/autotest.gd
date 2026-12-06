@@ -213,6 +213,14 @@ func _run() -> void:
 	Game.S.clock = 15 * 60
 	await wait(1.0)
 	check("Game started, HUD visible", Game.started and main.hud.hud_layer.visible and main.hud.title_layer == null)
+	if "--uionly" in OS.get_cmdline_user_args():
+		await test_knockout()
+		await test_dialogue_ui()
+		print("==== AUTOTEST: %d passed, %d failed ====" % [passed, failed])
+		for f in fails:
+			print("  FAILED: ", f)
+		get_tree().quit(failed)
+		return
 	await test_hq()
 	if "--hqonly" in OS.get_cmdline_user_args():
 		print("==== AUTOTEST: %d passed, %d failed ====" % [passed, failed])
@@ -246,12 +254,80 @@ func _run() -> void:
 		await test_mission(ty)
 	if not "--quick" in OS.get_cmdline_user_args():
 		await CB.test_pipe_retreat()
+	await test_knockout()
 	await test_rtl_final()
 	print("")
 	print("==== AUTOTEST: %d passed, %d failed ====" % [passed, failed])
 	for f in fails:
 		print("  FAILED: ", f)
 	get_tree().quit(failed)
+
+## Dialogue and radio box, interaction prompt and toasts, in both languages, captured for review.
+func test_dialogue_ui() -> void:
+	log_("--- dialogue / prompt / toast")
+	var h = main.hud
+	h.close()
+	Game.S.clock = 12 * 60
+	for lang in ["ar", "en"]:
+		I18n.set_lang(lang)
+		h.rebuild()
+		await wait(0.2)
+		h.say("Receptionist", "Good morning, Engineer! Your first assignment is waiting on your office computer upstairs.")
+		h.ctx_prompt("Talk to {n}", "")
+		h.toast("Work order returned to the queue. Reputation −5.", "warn", 4.0)
+		h.toast("Perfect!", "ok", 4.0)
+		await wait(1.6)
+		await shot("26_dialogue_" + lang)
+		h.radio("Dispatch", "Unit 07... did you just park IN the excavation? Tow truck fee is coming out of your pay. SAR 250.")
+		await wait(5.5)
+		await shot("26_radio_" + lang)
+	# a message queued in Arabic, then the language switched (pause menu rebuilds the HUD) mid-message
+	I18n.set_lang("ar")
+	h.rebuild()
+	h.radio_q.clear()
+	h.radio_cur = null
+	var line := "Stop the truck before getting out."
+	h.say("Receptionist", line)
+	await wait(0.5)
+	var ar_ok: bool = h.radio_box.visible and h.radio_text.text == I18n.t(line) and h.radio_text.text != line
+	I18n.set_lang("en")
+	h.rebuild()
+	await wait(0.3)
+	check("Speech box follows a language switch mid-message", ar_ok and h.radio_box.visible and h.radio_text.text == line, "'%s'" % h.radio_text.text)
+	I18n.set_lang("ar")
+	h.rebuild()
+
+## Knocked out: the screen fades, you wake at the depot, pay the medical cost and see the KO sheet.
+func test_knockout() -> void:
+	log_("--- knockout")
+	if P.in_vehicle:
+		main.exit_truck()
+		await wait(0.4)
+	main.hud.close()
+	var money0 := int(Game.S.money)
+	main.knockout("monster")
+	await wait(2.0)
+	var h = main.hud
+	check("Knockout opens the KO sheet", h.panel == "ko", "panel '%s'" % h.panel)
+	check("Knockout: medical cost taken, health partly restored", int(Game.S.money) == maxi(0, money0 - 300) and P.hp == 60 and not P.dead, "money %d -> %d, hp %.0f" % [money0, int(Game.S.money), P.hp])
+	check("Knockout: no work order left active", M.active == null)
+	if DisplayServer.get_name() != "headless":   # no real window to fit in headless runs
+		check("KO sheet fits the window", _ui_inside().is_empty(), str(_ui_inside()))
+	await shot("25_ko_ar")
+	I18n.set_lang("en")
+	h.render_panel()
+	await wait(0.3)
+	await shot("25_ko_en")
+	I18n.set_lang("ar")
+	h.render_panel()
+	await wait(0.2)
+	var b := _find_btn(h.root, I18n.t("Back to work"))
+	if b != null:
+		b.pressed.emit()
+	else:
+		h.close()
+	await wait(0.3)
+	check("KO sheet closes with its button", h.panel == "", "panel '%s'" % h.panel)
 
 ## every visible control of the open panel lies inside the window's visible rect
 func _ui_inside() -> Array:
@@ -327,8 +403,18 @@ func display_test() -> void:
 			var o3 := _ui_inside()
 			check("%s sheet fits at %dx%d" % [pn.capitalize(), sz.x, sz.y], o3.is_empty(), str(o3.slice(0, 3)))
 			await shot("display_%s_%dx%d" % [pn, sz.x, sz.y])
+		main.hud.open("ko", {"story": "Something dragged you across the excavation floor. The crew found you on the sidewalk at dawn prayers, clutching your flashlight.", "cause": "Attacked underground", "paid": 300, "job": true, "hp": 60})
+		await wait(0.3)
+		var o4 := _ui_inside()
+		check("KO sheet fits at %dx%d" % [sz.x, sz.y], o4.is_empty(), str(o4.slice(0, 3)))
+		await shot("display_ko_%dx%d" % [sz.x, sz.y])
 		main.hud.close()
-		await wait(0.4)
+		# speech box and a toast on screen for the HUD check
+		main.hud.radio_q.clear()
+		main.hud.radio_cur = null
+		main.hud.say("Receptionist", "Good morning, Engineer! Your first assignment is waiting on your office computer upstairs.")
+		main.hud.toast("Work order returned to the queue. Reputation −5.", "warn", 3.0)
+		await wait(0.6)
 		await shot("display_hud_%dx%d" % [sz.x, sz.y])
 		# HUD corners: minimap top-left, money top-right, belt bottom centre all inside
 		var out2 := _ui_inside()

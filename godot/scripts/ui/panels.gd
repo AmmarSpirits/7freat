@@ -902,10 +902,41 @@ static func pause(h) -> Control:
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	return UIKit.vb([_head(h, "Paused", "استراحة"), body], 20)
 
+## Knocked out: the cause, what happened, then the consequences as plain facts (no paragraph to dig through)
 static func ko(h) -> Control:
-	var t := UIKit.para(str(h.data), UIKit.BODY, UIKit.INK)
-	t.custom_minimum_size = Vector2(460, 0)
-	return UIKit.vb([_head(h, "You were knocked out", "إصابة"), t, UIKit.hb([UIKit.btn("Continue", func(): h.close())])], 18)
+	var d: Dictionary = h.data if h.data is Dictionary else {"story": str(h.data), "cause": "", "paid": 0, "job": false, "hp": 60}
+	var stripe := ColorRect.new()
+	stripe.color = UIKit.RED
+	stripe.custom_minimum_size = Vector2(4, 0)
+	var cause := UIKit.lbl(d.cause, UIKit.SMALL, UIKit.RED, true)
+	var story := UIKit.para(d.story, UIKit.BODY, UIKit.INK)
+	story.custom_minimum_size = Vector2(440, 0)
+	var top := UIKit.vb([cause, story], 6)
+	top.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var facts := UIKit.vb([], 8)
+	var cost := UIKit.raw("−" + U.money(int(d.paid)), UIKit.BODY, UIKit.RED, true)
+	cost.text_direction = Control.TEXT_DIRECTION_LTR
+	facts.add_child(_fact("Medical cost", cost))
+	if d.job:
+		facts.add_child(_fact("Work order", UIKit.lbl("Returned to the queue · reputation −5", UIKit.BODY, UIKit.AMBER)))
+	facts.add_child(_fact("You woke up at", UIKit.lbl("Maintenance depot", UIKit.BODY, UIKit.INK)))
+	var hp := UIKit.hb([UIKit.bar(float(d.hp), UIKit.AMBER, 120, 6), UIKit.raw("%d/100" % int(d.hp), UIKit.BODY, UIKit.INK)], 10)
+	hp.get_child(0).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hp.get_child(1).text_direction = Control.TEXT_DIRECTION_LTR
+	facts.add_child(_fact("Health", hp))
+	var back := UIKit.btn("Back to work", func(): h.close())
+	back.custom_minimum_size = Vector2(200, 0)
+	var body := UIKit.vb([top, _divider(), facts, UIKit.hb([back])], 16)
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return UIKit.vb([_head(h, "Knocked out", "فقدت الوعي"), UIKit.hb([stripe, body], 18)], 16)
+
+## label at the reading start, value after it (KO sheet)
+static func _fact(label: String, value: Control) -> Control:
+	var l := UIKit.lbl(label, UIKit.BODY, UIKit.MUTED)
+	l.custom_minimum_size = Vector2(150, 0)
+	value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	value.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return UIKit.hb([l, value], 14)
 
 # ------------------------------------------------------------------ title
 static func title(h) -> Control:
