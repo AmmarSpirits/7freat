@@ -1490,6 +1490,18 @@ func test_truck() -> void:
 	main.cam.free_cam = null
 	await wait(1.4)
 	check("Driver's door shuts again after being opened from the seat", T.door_a == 0.0, "door %.2f rad" % T.door_a)
+	# a recentre gives way to the mouse at once
+	main.cam.pitch = 0.9
+	main.cam.recenter(0.3, null, 1.0)
+	await wait(0.2)
+	Input.action_press("look_hold")
+	var mm := InputEventMouseMotion.new()
+	mm.relative = Vector2(0, 40)
+	main.cam._unhandled_input(mm)
+	Input.action_release("look_hold")
+	var p_after: float = main.cam.pitch
+	await wait(0.5)
+	check("Mouse look cancels a camera recentre", main.cam._ease == null and absf(main.cam.pitch - p_after) < 0.001, "pitch %.2f -> %.2f" % [p_after, main.cam.pitch])
 	await wait(0.3)
 	var seat_d: float = T.body.to_local(P.global_position).distance_to(P.SEAT)
 	check("Driver seated at the wheel while driving", P.visible and P.rig.action == "drive" and seat_d < 0.05, "visible %s, action '%s', %.2f m from seat" % [P.visible, P.rig.action, seat_d])
@@ -2068,12 +2080,19 @@ func test_mission(type: String) -> void:
 					ladder_tested = true
 					var L: Dictionary = s.ladder
 					P.place_at(Vector3(L.top.x, s.surface + 0.1, L.top.y), 0)
+					main.cam.pitch = 1.2      # a top-down tilt left over from before
 					await wait(0.3)
 					await tap("interact")
 					await wait(0.3)
 					var climbing := P.climbing != null
 					await wait(0.6 + (s.surface - s.floor_y) * 0.35 + 0.5)
 					check("Ladder: climb down into excavation (%s)" % type, climbing and P.in_pit(), "y=%.2f floor=%.2f" % [P.global_position.y, s.floor_y])
+					var kk := 0
+					while main.cam._ease != null and kk < 60:
+						await frames(1)
+						kk += 1
+					var cam_d: float = main.cam.cam.global_position.distance_to(P.global_position + Vector3(0, 1.4, 0))
+					check("Camera tilt settles after the ladder, with room behind the player (%s)" % type, absf(main.cam.pitch - 0.5) < 0.03 and cam_d > 1.2, "pitch %.2f, camera %.2f m from the head, recentre took %d extra frames" % [main.cam.pitch, cam_d, kk])
 					await shot("pit_" + type)
 					break
 		var ok := true

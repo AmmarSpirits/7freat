@@ -18,6 +18,13 @@ var title_mode := true
 var _title_a := 0.0
 
 var _probe := PhysicsShapeQueryParameters3D.new()
+var _lift := 0.0   # extra downward tilt that gives the camera room inside an excavation
+var _ease = null   # recentre in progress: {p0, p1, y0, y1 (or null), t, dur}
+
+## Ease the view to a comfortable pitch (and optionally a yaw) after a scripted move: a ladder climb,
+## getting out of the truck. Any mouse look cancels it, so it never fights the player.
+func recenter(p1: float, y1 = null, dur := 0.6) -> void:
+	_ease = {"p0": pitch, "p1": p1, "y0": yaw, "y1": y1, "t": 0.0, "dur": maxf(0.05, dur)}
 
 func _ready() -> void:
 	var sph := SphereShape3D.new()
@@ -45,6 +52,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			yaw -= e.relative.x * 0.0026 * sensitivity
 			pitch = clampf(pitch + e.relative.y * 0.0022 * sensitivity, -0.45, 1.25)
 			last_mouse = 0.0
+			_ease = null
 	elif e is InputEventMouseButton and e.pressed:
 		if e.button_index == MOUSE_BUTTON_WHEEL_UP:
 			zoom = clampf(zoom - 0.1, 0.6, 1.8)
@@ -67,6 +75,14 @@ func update(dt: float) -> void:
 	var P: Player = Game.player
 	var T = Game.truck
 	last_mouse += dt
+	if _ease != null:
+		_ease.t += dt
+		var k: float = smoothstep(0.0, 1.0, minf(1.0, _ease.t / _ease.dur))
+		pitch = lerpf(_ease.p0, _ease.p1, k)
+		if _ease.y1 != null:
+			yaw = _ease.y0 + U.ang_diff(_ease.y0, _ease.y1) * k
+		if k >= 1.0:
+			_ease = null
 	var target: Vector3
 	var dist: float
 	var exclude: Array[RID] = [P.get_rid(), T.get_rid()]
@@ -89,15 +105,29 @@ func update(dt: float) -> void:
 		target = pp + Vector3(rx * so, 1.62 - cr - 0.04 * _ads, rz * so)
 		dist = (3.2 if P.in_pit() else 4.4) * zoom * (1.0 - 0.45 * _ads)
 	_dist = U.damp(_dist, dist, 6.0 + 10.0 * _ads, dt)
-	var cp := cos(pitch)
-	var want := target + Vector3(sin(yaw) * cp * _dist, sin(pitch) * _dist, cos(yaw) * cp * _dist)
-	# pull in when a wall is in the way
 	var space := get_world_3d().direct_space_state
+	_probe.transform = Transform3D(Basis(), target)
+	_probe.exclude = exclude
+	# in a narrow excavation a level view runs straight into the wall behind and the camera ends up at
+	# the back of the head: lift it (look down more) until it has room, rising over the rim if need be.
+	# Your own pitch is untouched; the lift eases in and out.
+	var lift_want := 0.0
+	if not P.in_vehicle and P.in_pit() and _ads < 0.5:
+		for extra in [0.0, 0.2, 0.4, 0.6, 0.8]:
+			var pe := minf(pitch + extra, 1.3)
+			var w2 := target + Vector3(sin(yaw) * cos(pe), sin(pe), cos(yaw) * cos(pe)) * _dist
+			_probe.motion = w2 - target
+			lift_want = pe - pitch
+			if space.cast_motion(_probe)[0] * _dist >= minf(_dist, 2.2):
+				break
+	_lift = U.damp(_lift, lift_want, 5.0, dt)
+	var pv := pitch + _lift
+	var cp := cos(pv)
+	var want := target + Vector3(sin(yaw) * cp * _dist, sin(pv) * _dist, cos(yaw) * cp * _dist)
+	# pull in when a wall is in the way
 	# swept sphere, not a ray: a pillar just beside the line of sight still sits inside the near view
 	# and would fill half the screen (the depot canopy posts did); the sphere keeps that much clearance
-	_probe.transform = Transform3D(Basis(), target)
 	_probe.motion = want - target
-	_probe.exclude = exclude
 	var frac: PackedFloat32Array = space.cast_motion(_probe)
 	var f: float = frac[0]
 	if frac[1] <= 0.0:

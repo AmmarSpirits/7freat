@@ -797,8 +797,27 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
     - Full GPU suite: **276 passed, 0 failed**. Full headless: **274/274** twice. Quick headless: 211/211 twice. Stuck U-turn and the 90 s soak still pass.
   - **Performance:** noisy today. Back to back, the previous commit measured 177 / 185 / 196 fps (day, night, lobby) and this one 173 / 173 / 186. The lobby, where nothing changed, moved as much, so run-to-run noise is about ±5%. The added work is 64 point checks a frame (16 cars × 4 extra points).
 
+- **2-hour loop, iteration 14: camera settles after the ladder and finds room in narrow pits**
+  - **Problem:**
+    - Scripted moves (climbing a ladder, getting out of the truck) kept whatever tilt the camera had before. Some pit shots came out looking straight down from above.
+    - In the small excavations (collapse, noise) a level view ran into the wall behind: the camera sat 0.95 m from the player's head, filling the frame with the back of the helmet.
+  - **Fix** (`scripts/player/camera_rig.gd`, `scripts/core/main.gd`):
+    - `CameraRig.recenter(pitch, yaw = null, dur)` eases the view (smoothstep) and is cancelled by any mouse look. It is called:
+      - going down a ladder: 0.5, looking into the pit;
+      - coming up: 0.3, a level view;
+      - getting out of the truck: 0.3, from the driving camera's height.
+    - **Tried and dropped:** also swinging the yaw behind the climber. That put the camera between the player and the ladder wall, so the heading stays the player's.
+    - Inside a pit, if the camera would have less than 2.2 m of room, it tries steeper angles (+0.2 to +0.8 rad) until the swept sphere is clear, rising over the rim if need be. The extra lift (`_lift`) eases in and out and never changes your own pitch. It only runs in pits and not while aiming: at most five shape casts a frame.
+  - **Tests** (`scripts/dev/autotest.gd`):
+    - New check per excavation type: starting from a top-down tilt (1.2), after the ladder the pitch is 0.50 and the camera is at least 1.2 m from the head. Measured 3.35–3.43 m in all six; collapse and noise were 0.95 m before the lift.
+    - The check first waits for the recentre to finish. One run caught nest mid-ease at 0.60.
+    - New check: mouse look cancels a recentre.
+    - Full GPU suite: **283 passed, 0 failed**. Full headless: **282/282**.
+    - Shots checked: all six `pit_*`. The small pits are now seen from above the rim with the player at the ladder; the larger ones framed with room.
+  - **Performance:** driving 192 fps by day and night, lobby 210. Within today's range (machine noise about ±5% today); the pit lift isn't exercised by the perf route.
+
 ## Next priorities
-1. Camera: reset pitch to a sensible default when a scripted move (ladder, place_at) changes the view a lot.
+1. Excavation rim: the broken-asphalt slabs at the pit edge are large and sit right in front of the lifted camera in small pits. Scale them to the pit size or keep them off the ladder side.
 2. Traffic: right-turn-on-red; other traffic as multi-point obstacles too (car vs car at junctions).
 3. Remaining AAA stages: facades, characters (receptionist face), road wear, dig VFX, HQ polish.
 4. Passenger door: same hinge treatment (the cab is already hollow), for a passenger NPC later.

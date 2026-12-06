@@ -359,6 +359,7 @@ func exit_truck() -> void:
 		Sfx.play("door", truck.global_position + Vector3(0, 1, 0), 0.8)
 	Sfx.engine(false, 0, 0, 0)
 	cam.yaw = truck.yaw + PI
+	cam.recenter(0.3, null, 0.5)     # from the driving camera's height to the on-foot view
 	Game.changed()
 
 func climb(s, down: bool) -> void:
@@ -371,6 +372,9 @@ func climb(s, down: bool) -> void:
 		player.start_climb(top, bottom, dur, face)
 	else:
 		player.start_climb(bottom, top, dur, face)
+	# settle the tilt: looking down into the pit going down, a level view coming out (whatever tilt was
+	# left from before); the heading stays the player's, the pit walls already pull the camera in
+	cam.recenter(0.5 if down else 0.3, null, dur * 0.6)
 
 func _context_interact() -> void:
 	var P := player
