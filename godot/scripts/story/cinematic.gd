@@ -210,6 +210,14 @@ func watch(pos: Vector3, node: Node3D, look_off := Vector3(0, 1.0, 0), f := 58.0
 	shot = {"k": "watch", "p": pos, "n": node, "lo": look_off, "fov": f, "drift": drift, "t": 0.0, "look": null}
 	fov = f
 
+## follow a moving subject along its path: `aim` (a Callable, read every frame) gives the world point to
+## keep in the centre of the frame, `off` (a Callable) the camera's world offset from it. The camera eases
+## after its target at `lag` per game second (so it keeps up in slow motion as well) and never goes
+## lower than `clear` above the ground beneath it.
+func follow(aim: Callable, off: Callable, f := 50.0, lag := 12.0, clear := 0.3) -> void:
+	shot = {"k": "follow", "aim": aim, "off": off, "fov": f, "lag": lag, "clear": clear, "t": 0.0, "pos": null}
+	fov = f
+
 func shake(v: float) -> void:
 	shake_amp = minf(1.0, shake_amp + v)
 
@@ -312,9 +320,22 @@ func _eval_shot(dt: float, rdt: float) -> void:
 			var lw: Vector3 = n2.global_position + shot.lo
 			look = lw if shot.look == null else (shot.look as Vector3).lerp(lw, minf(1.0, dt * 6.0))
 			shot.look = look
+		"follow":
+			var a: Vector3 = shot.aim.call()
+			var want: Vector3 = a + shot.off.call()
+			want.y = maxf(want.y, Game.world.ground_height(want.x, want.z) + float(shot.clear))
+			pos = want if shot.pos == null else (shot.pos as Vector3).lerp(want, minf(1.0, dt * float(shot.lag)))
+			pos.y = maxf(pos.y, Game.world.ground_height(pos.x, pos.z) + float(shot.clear))
+			shot.pos = pos
+			look = a
 	if shake_amp > 0.0:
 		var s := shake_amp * 0.12
 		pos += Vector3(randf_range(-s, s), randf_range(-s, s), randf_range(-s, s))
 		shake_amp = maxf(0.0, shake_amp - rdt * 2.5)
 	Game.cam.free_cam = [pos, look]
+	# place the lens now as well: the camera rig may already have run this frame, and a cut would
+	# otherwise show one frame of the previous shot
+	if pos.distance_squared_to(look) > 1e-6:
+		Game.cam.cam.global_position = pos
+		Game.cam.cam.look_at(look)
 	Game.cam.cam.fov = f

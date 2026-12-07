@@ -18,7 +18,7 @@ const FH := 4.4             # storey height
 const F1 := F0 + FH         # first floor
 const F2 := F1 + FH         # roof
 const HX := 18.0            # half width (X)
-const HZ := 11.0            # half depth (Z); the front faces +Z (south, King Abdullah Rd side)
+const HZ := 11.0            # half depth (Z); the front faces +Z (south, Al-Sanabel Rd side)
 
 var W                        # World
 var ox := 0.0                # building centre (world)
@@ -1106,7 +1106,7 @@ func _site() -> void:
 			Furniture.bollard(B, M, Vector3(bxp, y, cz + 27.4))
 			W.add_cyl(bxp, cz + 27.4, 0.14, 1.0)
 		bxp += 1.6
-	# west vehicle gate with a boom barrier and a guard booth (faces the depot across Al-Takhassusi St)
+	# west vehicle gate with a boom barrier and a guard booth (faces the depot across Al-Muhandis St)
 	gate = Vector3(cx - 27.6, y, cz + 16.0)
 	var booth := Vector3(cx - 25.5, y, cz + 22.6)
 	B.box(M.cladding, booth + Vector3(0, 1.3, 0), Vector3(2.2, 2.6, 2.2), Color("#efe5d2"), 0.0, Vector2(2.5, 2.5))
@@ -1188,7 +1188,7 @@ func _people() -> void:
 	npc.call("receptionist", "reception", wp(0.0, y0, 1.9), 0.0, "Receptionist", [
 		"Good morning, Engineer! Your first assignment is waiting on your office computer upstairs.",
 		"The lift is behind me, or take the stairs on the left.",
-		"Citizens have been calling 940 all night about King Abdullah Road."])
+		"Citizens have been calling 940 all night about Al-Sanabel Road."])
 	npc.call("security", "guard", wp(4.3, y0, 9.4), -PI / 2 - 0.3, "Security officer", [
 		"Morning. Badge looks good — go ahead.",
 		"Your truck is parked out front, bay 07. Keys are in it.",
@@ -1202,7 +1202,7 @@ func _people() -> void:
 	npc.call("clerk_shemagh", "desk", office_seats[4], PI, "Records officer", [
 		"Old maps say there were wells under the city. Nobody knows where all of them are."])
 	var mgr: OfficeNPC = npc.call("manager", "phone", wp(15.4, y0, -7.0), PI, "Services manager", [
-		"Engineer! Good. King Abdullah Road can't wait — get your truck and go.",
+		"Engineer! Good. Al-Sanabel Road can't wait — get your truck and go.",
 		"Grade S on every job and I'll put you up for promotion."])
 	mgr.set_path([wp(14.5, y0, -6.4), wp(16.8, y0, -6.4), wp(16.8, y0, -9.8), wp(14.5, y0, -9.8)], [2.0, 3.0, 2.0, 3.0], 0.55)
 	npc.call("citizen_elder", "desk", wp(4.6, y0 + 0.02, 7.3), -PI / 2, "Visitor", [
@@ -1218,7 +1218,7 @@ func _people() -> void:
 	var stair: OfficeNPC = npc.call("clerk_glasses", "walk", wp(-3.0, y0, 9.6), PI, "Archive clerk", ["Stairs are good exercise. The lift is for the director."])
 	stair.set_path([wp(-3.2, y0, 9.8), wp(-5.1, y0, 9.4), wp(-5.1, y0, 8.75), wp(-5.1, y1, 0.95), wp(-5.1, y1, -0.6), wp(-1.0, y1, -6.0), wp(4.0, y1, -1.2),
 		wp(-5.1, y1, -0.6), wp(-5.1, y1, 0.95), wp(-5.1, y0, 8.75), wp(-5.1, y0, 9.4)], [3.0, 0.0, 0.0, 0.0, 0.0, 4.0, 3.0, 0.0, 0.0, 0.0, 0.0], 1.1)
-	npc.call("clerk_shemagh", "desk", wp(8.2, y1, 3.12), PI, "Planning engineer", ["We're redesigning the drainage on Olaya Street. Don't dig there without asking us."])
+	npc.call("clerk_shemagh", "desk", wp(8.2, y1, 3.12), PI, "Planning engineer", ["We're redesigning the drainage on Al-Yaqoot Street. Don't dig there without asking us."])
 	npc.call("receptionist", "desk", wp(14.4, y1, 7.52), PI, "GIS analyst", ["Every report you close updates the city map. Good data, good decisions."])
 	npc.call("officer_woman", "desk", wp(11.3, y1, 7.52), PI, "Projects officer", ["The Al-Ward Tower site has been abandoned for years. Strange noises at night, they say."])
 	var t1: OfficeNPC = npc.call("manager", "talk", wp(-15.0, y1, -4.1), PI / 2, "Director", ["Welcome to the team, Engineer. Al Rimal is counting on you."])

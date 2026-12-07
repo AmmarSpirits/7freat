@@ -7,9 +7,10 @@ extends RefCounted
 ##  C  The excavation (site S2, flooded): a mother crying at the barrier; the water boils and Abu
 ##     Mawasir, the pipe monster, rises out of the pit holding a toddler in an Al Ahli shirt up by the collar.
 ##  D  The standoff: across the pit, western style: the axis wide, the eyes, the hand, the toddler.
-##  E  The throw: the monster hurls the child; slow motion, head first, a long comic dive across the pit;
-##     on the exact frame his head touches the ground the shirt becomes Al Nassr's; he bounces (unhurt,
-##     cartoon physics) straight up into the engineer's arms.
+##  E  The throw: the monster hurls the child; one continuous shot follows him through the air, head
+##     first, a quick comic dive across the pit (a touch of slow motion, no floating); on the exact frame
+##     his head touches the ground the shirt becomes Al Nassr's; he bounces (unhurt, cartoon physics)
+##     straight up into the engineer's arms. No line is spoken: the shirt tells the joke.
 ##  F  The fight: the child up on his shoulders, the AK-47 off his back, a burst; the monster collapses
 ##     into the water.
 ##  G  A Shwaiat Al-Khalij (شواية الخليج) delivery van screams in and pulls up down the road, its
@@ -17,7 +18,8 @@ extends RefCounted
 ##     and sprints after it (the chase hands over to gameplay in the next update).
 ##
 ## Pacing: about two and a half minutes. Each beat holds long enough to read; camera moves are slow
-## dollies, push-ins and drifting watches rather than quick cuts; slow motion only for the throw.
+## dollies, push-ins and drifting watches rather than quick cuts; slow motion only for the throw, and
+## only a little of it (release to impact is under two seconds on screen).
 ##
 ## Everything is the live game: the HQ office, the truck on its autopilot, the real site, the pipe
 ## monster as a puppet, the player's rig and his rifle (cinematic trigger, real bullets and hits).
@@ -126,7 +128,7 @@ static func run(c: Cinematic) -> void:
 	# the beacon bar lighting up, from above the cab
 	c.track(T, Vector3(1.6, 3.2, -2.6), Vector3(0, 1.9, 0.6), 50)
 	if not await c.wait(2.4): return
-	# racing across the city: the eastbound lane of Al-Urubah Rd, from the junction west of the office
+	# racing across the city: the eastbound lane of Al-Manarah Rd, from the junction west of the office
 	var lane_z: float = W.R[2] + 3.5
 	var stop := Vector3(s.x - s.hx - 6.5, 0, lane_z)
 	ST.drive(Vector3(-175, 0, lane_z), Vector3(175, 0, lane_z), Vector3(-98, 0, lane_z), 14.0, stop)
@@ -278,7 +280,7 @@ static func run(c: Cinematic) -> void:
 	c.move(Vector3(s.x, 0.6, s.z - 5.8), Vector3(s.x, 1.8, s.z), Vector3(s.x, 0.62, s.z - 5.2), Vector3(s.x, 1.8, s.z), 2.4, 54, 50)
 	if not await c.wait(2.2): return
 
-	# ---------------------------------------------------------- E. the throw (slow motion)
+	# ---------------------------------------------------------- E. the throw
 	Sfx.loop("cine", "", false)
 	Sfx.music("", 0.0)
 	# wind-up: the arm goes back, slowly, from under the monster
@@ -287,19 +289,28 @@ static func run(c: Cinematic) -> void:
 	beast.pose.spine = 0.25
 	beast.pose.rate = 4.0
 	Sfx.play("pipe_groan", beast.global_position + Vector3(0, 2, 0), 1.0)
-	if not await c.wait(1.3): return
+	if not await c.wait(1.0): return
 	# the throw
 	beast.pose.arm_r = -1.1
 	beast.pose.spine = 0.85
 	beast.pose.rate = 22.0
 	Sfx.play("swoosh", beast.global_position + Vector3(0, 2, 0), 1.0)
-	if not await c.wait(0.12): return
+	if not await c.wait(0.08): return       # let go mid-swing, so the arm and the flight are one motion
 	# he lands head first on the dirt a step in front of the engineer: aim the body so the head arrives there
 	var pf := Vector3(sin(P.yaw), 0, cos(P.yaw))
 	var land := P.global_position + pf * 0.95
 	land.y = W.ground_height(land.x, land.z)
 	var start := kid.global_position
-	var tf := 1.35
+	# the pit's ladder stands on the rim; if the flight would brush it, slide the landing spot along
+	# the engineer's front (sideways to the flight) until the path clears it comfortably
+	var lad: Vector3 = s.ladder_g.global_position
+	var fl_dir := Vector3(land.x - start.x, 0, land.z - start.z).normalized()
+	var across := fl_dir.cross(Vector3.UP).normalized()
+	var lad_off := (lad - land).dot(across)
+	if absf(lad_off) < 1.2:
+		land -= across * (signf(lad_off) if lad_off != 0.0 else 1.0) * (1.2 - absf(lad_off))
+		land.y = W.ground_height(land.x, land.z)
+	var tf := 0.85
 	var aim := land + Vector3(0, 0.62, 0)
 	var vel := (aim - start) / tf + Vector3(0, 0.5 * 9.8 * tf, 0)
 	var v_end := vel - Vector3(0, 9.8 * tf, 0)
@@ -309,12 +320,24 @@ static func run(c: Cinematic) -> void:
 	kid.throw(vel, Vector3(0, 2.2, 0))
 	kid.act("flail")
 	P.cine_action = "catch"
-	c.slowmo(0.16, 6.0)
+	c.slowmo(0.75, 10.0)
 	Sfx.play("story_slowmo", null, 0.9)
 	Sfx.play("story_wail", kid.global_position, 0.9, 0.55)
-	# alongside the flight, a little ahead of him
-	var midf := (start + land) * 0.5
-	c.watch(Vector3(start.x - 0.6, start.y - 0.2, s.z - 3.6), kid, Vector3(0, 0.25, 0), 46, (Vector3(midf.x, land.y + 1.0, s.z - 3.2) - Vector3(start.x - 0.6, start.y - 0.2, s.z - 3.6)) / (tf * 0.62))
+	# one shot, from the hand to the dirt: the camera rides alongside him, side on to the flight (the open
+	# side of the pit, so neither the monster nor the engineer comes between), keeping him in the middle
+	# of the frame; it drops and closes in as he comes down so the head-first landing fills the frame
+	var dir := land - start
+	dir.y = 0.0
+	var span := maxf(0.5, dir.length())
+	dir /= span
+	var side := dir.cross(Vector3.UP).normalized()
+	if (s.ladder_g.global_position - land).dot(side) > 0.0:
+		side = -side           # away from the pit's ladder, which would otherwise pass in front of him at the end
+	var aim_kid := func() -> Vector3: return (kid.global_position + kid.rig.head_att.global_position) * 0.5
+	var off_kid := func() -> Vector3:
+		var k := clampf((kid.global_position - start).dot(dir) / span, 0.0, 1.0)
+		return side * lerpf(2.7, 1.6, k) - dir * lerpf(0.5, 0.25, k) + Vector3(0, lerpf(0.6, 0.18, k), 0)
+	c.follow(aim_kid, off_kid, 48, 14.0, 0.3)
 	var t_fly := 0.0
 	var low := false
 	while true:
@@ -322,11 +345,10 @@ static func run(c: Cinematic) -> void:
 		if c.skipped: return
 		t_fly += c.get_process_delta_time()
 		var head: Vector3 = kid.rig.head_att.global_position
-		if not low and (t_fly > tf * 0.62 or head.y < land.y + 1.3):
-			# the last stretch: down on the dirt, side on, where the head will touch
+		if not low and (t_fly > tf * 0.75 or head.y < land.y + 0.8):
+			# the last stretch: a little slower, so the head-first landing reads
 			low = true
-			c.slowmo(0.07, 5.0)
-			c.cut(land + Vector3(-0.15, 0.22, -1.25), land + Vector3(0.05, 0.25, 0), 40)
+			c.slowmo(0.35, 8.0)
 		if head.y <= land.y + 0.06 or t_fly > tf * 1.6:
 			break
 	# the impact frame: the head touches the ground, and the shirt is Al Nassr's
@@ -336,7 +358,7 @@ static func run(c: Cinematic) -> void:
 	kid.impact = {"frame": Engine.get_process_frames(), "head_y": hy, "ground": land.y, "before": was}
 	kid.frozen = true
 	kid.squash = 1.0
-	c.flash(0.9)
+	c.flash(0.5)           # a punch, but light enough to see the head-first landing through it
 	c.shake(0.6)
 	Sfx.play("story_boing", land, 1.0)
 	Sfx.play("imp_body", land, 0.5)
@@ -348,7 +370,7 @@ static func run(c: Cinematic) -> void:
 	var tb := 0.42
 	var vb := (catch_at - kid.global_position) / tb + Vector3(0, 0.5 * 9.8 * tb, 0)
 	kid.throw(vb, Vector3(-PI / tb, 0, 0))
-	c.move(land + Vector3(-0.15, 0.22, -1.25), land + Vector3(0.05, 0.25, 0), catch_at + Vector3(0.5, 0.2, -1.6), catch_at + Vector3(0, 0.0, 0), tb, 40, 44)
+	# (the same shot stays on him through the bounce, up into the engineer's arms)
 	if not await c.wait_until(func(): return kid.vel.y < 0.0 and kid.global_position.y <= catch_at.y + 0.05, 1.0): return
 	kid.carry(P.rig, Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0.66, 0.4)))
 	kid.act("cling")
@@ -363,7 +385,6 @@ static func run(c: Cinematic) -> void:
 	c.move(P.rig.global_transform * Vector3(0.3, 1.2, 2.3), P.rig.global_transform * Vector3(0, 1.15, 0.4),
 		P.rig.global_transform * Vector3(0.18, 1.2, 1.55), P.rig.global_transform * Vector3(0, 1.2, 0.4), 3.0, 38, 34)
 	Sfx.play("story_giggle", kid.global_position, 0.7)
-	c.say("Engineer", "…Nassrawi now?", 2.8)
 	if not await c.wait(3.0): return
 	# a three-quarter angle: the boy, delighted, the engineer looking down at the shirt
 	c.track(P.rig, Vector3(1.25, 1.0, 1.35), Vector3(0, 1.15, 0.4), 36)

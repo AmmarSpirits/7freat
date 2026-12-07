@@ -38,12 +38,15 @@ var squash := 0.0           # 1 = squashed flat on landing, springs back (cartoo
 var impact := {}            # the cinematic's record of the head-contact frame (tests read it)
 var _t := 0.0
 var child := false
+var child_scale := CHILD_SCALE   # schoolchildren are a little bigger than the toddler
+var posed := false          # staged by hand: the cinematic sets the transform, the actor only animates
 var _cur := 0.0
 
-static func make(parent: Node, v: String, at: Vector3, face: float, is_child := false) -> StoryActor:
+static func make(parent: Node, v: String, at: Vector3, face: float, is_child := false, scale := CHILD_SCALE) -> StoryActor:
 	var a := StoryActor.new()
 	a.variant = v
 	a.child = is_child
+	a.child_scale = scale
 	a.name = "Actor_" + v
 	parent.add_child(a)
 	a.global_position = at
@@ -63,7 +66,7 @@ const CHILD_SCALE := 0.52
 const CHILD_LEG := 0.72
 const CHILD_ARM := 0.82
 func _make_child() -> void:
-	rig.scale = Vector3.ONE * CHILD_SCALE
+	rig.scale = Vector3.ONE * child_scale
 	rig.anim_lod = false
 	var sk := rig.skel
 	for b in ["shin.L", "shin.R", "foot.L", "foot.R"]:
@@ -72,7 +75,7 @@ func _make_child() -> void:
 	for b in ["forearm.L", "forearm.R", "hand.L", "hand.R"]:
 		var i := sk.find_bone(b)
 		sk.set_bone_pose_position(i, sk.get_bone_rest(i).origin * CHILD_ARM)
-	rig.position.y = -(0.44 + 0.42) * (1.0 - CHILD_LEG) * CHILD_SCALE
+	rig.position.y = -(0.44 + 0.42) * (1.0 - CHILD_LEG) * child_scale
 	if rig.foot_lock:
 		rig.foot_lock.active = false
 	_kit_for(variant)
@@ -95,6 +98,83 @@ func _kit_for(v: String) -> void:
 		var lic := KIT_ART % v.trim_prefix("toddler_")
 		_kit_cache[v] = load(lic if ResourceLoader.exists(lic) else KITS[v])
 	rig.set_kit_texture(_kit_cache[v], KIT_TRIMS[v])
+
+## a plain shirt print (the schoolchildren's uniforms): the child's mesh stays, the torso takes `tex`
+func dress(tex_path: String, trims: Dictionary) -> void:
+	if not _kit_cache.has(tex_path):
+		_kit_cache[tex_path] = load(tex_path)
+	rig.set_kit_texture(_kit_cache[tex_path], trims)
+
+## Cinematic Three's reveal: cartoon-dead. X marks over both eyes (found on the sculpt itself: the eye
+## triangles carry material id 8), the tongue lolling out of the corner of the mouth and the skin gone
+## pale (character.gdshader `lifeless`). No injury of any kind: a cartoon faint taken all the way.
+var lifeless_parts: Array = []
+func go_lifeless(k := 1.0) -> void:
+	rig.body_mat.set_shader_parameter("lifeless", k)
+	if not lifeless_parts.is_empty():
+		for n in lifeless_parts:
+			n.visible = k > 0.0
+		return
+	var eyes := eye_centres(rig)
+	var head_rest: Vector3 = rig.world_pos["head"]
+	var ink := U.mat(Color("#060607"), 0.7)
+	for e in eyes:
+		var x := Node3D.new()
+		x.position = e.c - head_rest + Vector3(0, 0, 0.012)
+		rig.head_att.add_child(x)
+		var sz: float = clampf(e.w * 2.1, 0.03, 0.08)
+		for a in [0.785, -0.785]:
+			var bar := U.mesh_node(U.box(sz, sz * 0.26, 0.008), ink, Vector3.ZERO, x, false)
+			bar.rotation.z = a
+		lifeless_parts.append(x)
+	# the tongue: out of the corner of the mouth and hanging over the beard
+	var mouth := Vector3(0.0, -0.075, 0.1)
+	if eyes.size() == 2:
+		mouth = (eyes[0].c + eyes[1].c) * 0.5 - head_rest + Vector3(0.016, -0.088, 0.006)
+	var t := Node3D.new()
+	t.position = mouth
+	t.rotation = Vector3(-0.45, 0.0, -0.3)
+	rig.head_att.add_child(t)
+	var tm := U.mat(Color("#ef6a86"), 0.4)
+	var tongue := U.mesh_node(U.capsule(0.017, 0.075), tm, Vector3(0, -0.03, 0.0), t, false)
+	tongue.scale = Vector3(1.3, 1.0, 0.5)
+	var groove := U.mesh_node(U.box(0.003, 0.05, 0.004), U.mat(Color("#c04a62"), 0.5), Vector3(0, -0.032, 0.0085), t, false)
+	groove.scale = Vector3.ONE
+	lifeless_parts.append(t)
+
+## the point between the eyes, in the world (follows the head)
+var _eyes_mid = null
+func face_point() -> Vector3:
+	if _eyes_mid == null:
+		var e := eye_centres(rig)
+		_eyes_mid = (e[0].c + e[1].c) * 0.5 if e.size() == 2 else rig.world_pos["head"] + Vector3(0, 0.13, 0.09)
+	return rig.head_att.global_transform * (_eyes_mid - rig.world_pos["head"])
+
+## the two eye centres (sculpt rest pose, rig space) with their widths, left (+x) first
+static func eye_centres(r: HumanRig) -> Array:
+	var arr: Array = r.mesh_i.mesh.surface_get_arrays(0)
+	var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var uvs: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV]
+	var side := {1.0: [], -1.0: []}
+	for i in vs.size():
+		if absf(uvs[i].y * 10.0 - 8.0) < 0.3:
+			side[1.0 if vs[i].x >= 0.0 else -1.0].append(vs[i])
+	var out := []
+	for sd in [1.0, -1.0]:
+		var pts: Array = side[sd]
+		if pts.is_empty():
+			continue
+		var lo := Vector3(INF, INF, INF)
+		var hi := -lo
+		var front := -INF
+		for v in pts:
+			lo = lo.min(v)
+			hi = hi.max(v)
+			front = maxf(front, v.z)
+		var c := (lo + hi) * 0.5
+		c.z = front
+		out.append({"c": c, "w": hi.x - lo.x})
+	return out
 
 func walk_to(p: Vector3, spd := 1.3) -> void:
 	target = p
@@ -130,9 +210,13 @@ func _process(dt: float) -> void:
 	if child and squash > 0.0:
 		squash = maxf(0.0, squash - dt * 6.0)
 		var w := sin(squash * PI * 1.5) * squash
-		rig.scale = Vector3(1.0 + 0.22 * w, 1.0 - 0.3 * w, 1.0 + 0.22 * w) * CHILD_SCALE
+		rig.scale = Vector3(1.0 + 0.22 * w, 1.0 - 0.3 * w, 1.0 + 0.22 * w) * child_scale
 	if frozen:
 		rig.set_locomotion(0.0, 0.0, 1.0, dt)
+		rig.set_action(action, dt)
+		return
+	if posed:
+		rig.set_locomotion(0.0, 0.0, 0.0, dt)
 		rig.set_action(action, dt)
 		return
 	if hang != null and is_instance_valid(hang):
@@ -189,5 +273,5 @@ func _process(dt: float) -> void:
 		var g: float = Game.world.ground_height(global_position.x, global_position.z)
 		global_position.y = g
 	rotation = Vector3(0, yaw, 0)
-	rig.set_locomotion(_cur / (CHILD_SCALE if child else 1.0), turn, 0.0, dt)
+	rig.set_locomotion(_cur / (child_scale if child else 1.0), turn, 0.0, dt)
 	rig.set_action(action if target == null else "", dt)

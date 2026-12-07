@@ -51,8 +51,8 @@ static func driveway(W, B: MeshBatch, axis: String, edge: float, out: float, a0:
 		B.box(W.M.plain, p, Vector3(0.32, 0.08, 0.32), Color("#f2c200"))
 
 # ------------------------------------------------------------------ Aramco
-## The only Aramco station in the city: north-east corner of block (0,1), on Al-Takhassusi St
-## (x = -105) and King Abdullah Rd (z = -105), opposite the municipality HQ gate.
+## The only Aramco station in the city: north-east corner of block (0,1), on Al-Muhandis St
+## (x = -105) and Al-Sanabel Rd (z = -105), opposite the municipality HQ gate.
 static func aramco(W, B: MeshBatch, cx: float, cz: float) -> void:
 	placed.append("aramco")
 	var y := 0.16
@@ -69,7 +69,7 @@ static func aramco(W, B: MeshBatch, cx: float, cz: float) -> void:
 	# kerb around the forecourt where it meets the rest of the block
 	B.box(W.M.concrete, Vector3(fx0 - 0.1, y + 0.06, (fz0 + fz1) / 2), Vector3(0.2, 0.14, fz1 - fz0), Color("#cfcac0"))
 	B.box(W.M.concrete, Vector3((fx0 + fx1) / 2, y + 0.06, fz1 + 0.1), Vector3(fx1 - fx0, 0.14, 0.2), Color("#cfcac0"))
-	# driveways: in from King Abdullah Rd (north) and Al-Takhassusi St (east), out onto Al-Takhassusi St
+	# driveways: in from Al-Sanabel Rd (north) and Al-Muhandis St (east), out onto Al-Muhandis St
 	var east := cx + 28.0
 	var north := cz - 28.0
 	driveway(W, B, "x", east, 1.0, cz - 19.0, cz - 12.0)
@@ -192,7 +192,7 @@ static func aramco(W, B: MeshBatch, cx: float, cz: float) -> void:
 	for k in 3:
 		B.box(W.M.plain, Vector3(fxp - 2.5 - k * 2.6, y + 0.9, smid.z), Vector3(0.6, 1.6, sz1 - sz0 - 5.0), Color("#d6d0c4"))
 	B.box(fridge, Vector3(sx0 + 0.4, y + 1.2, smid.z), Vector3(0.6, 2.1, sz1 - sz0 - 3.0), Color.WHITE)
-	# side facing King Abdullah Rd: sign with the brand
+	# side facing Al-Sanabel Rd: sign with the brand
 	_lbl(W, "aramco", Vector3(smid.x - 2.5, y + 3.5, sz0 - 0.03), PI, 0.7, ARAMCO_NAVY, null, 5.0)
 	_lbl(W, "أرامكو", Vector3(smid.x + 3.0, y + 3.5, sz0 - 0.03), PI, 0.6, ARAMCO_NAVY, W.font_kufi, 4.0)
 	W.add_box(sx0, sz0, sx1, sz1, y + sh + 0.7)
@@ -542,7 +542,7 @@ static func _queue(W, B: MeshBatch, F: Dictionary, x0: float, z: float, rows: in
 			_cy(B, F, W.M.metal, Vector3(x0 + k * 1.3, y + 0.02, zz), 0.16, 0.04, Color("#c9ced2"), 12)
 		_bx(B, F, W.M.plain, Vector3(x0 + 2.6, y + 0.93, zz), Vector3(5.2, 0.06, 0.02), belt)
 
-## ALBAIK (البيك) – NW pad of the dining block, facing King Abdullah Rd: white pavilion with red bands,
+## ALBAIK (البيك) – NW pad of the dining block, facing Al-Sanabel Rd: white pavilion with red bands,
 ## large red lettering, long queue rails at the entrance (the famous Albaik queue), family entrance.
 static func albaik(W, B: MeshBatch, F: Dictionary) -> void:
 	placed.append("albaik")
@@ -580,7 +580,7 @@ static func albaik(W, B: MeshBatch, F: Dictionary) -> void:
 	W.add_child(q)
 	_pylon(W, B, F, -9.4 if dx >= 0 else 9.4, 7.0, Color("#ffffff"), "البيك", "ALBAIK", red, red)
 
-## HERFY (هرفي) – NE pad, facing Olaya St: red pitched roof band over white walls, drive-thru on the side.
+## HERFY (هرفي) – NE pad, facing Al-Yaqoot St: red pitched roof band over white walls, drive-thru on the side.
 static func herfy(W, B: MeshBatch, F: Dictionary) -> void:
 	placed.append("herfy")
 	var red := Color("#c8102e")
@@ -609,7 +609,7 @@ static func herfy(W, B: MeshBatch, F: Dictionary) -> void:
 	_drive_thru(W, B, F, side, hw, red, Color("#ffc20e"), z0, z1, dx)
 	_pylon(W, B, F, -9.4 if dx >= 0 else 9.4, 7.5, red, "هرفي", "HERFY", Color.WHITE, Color("#ffc20e"))
 
-## KUDU (كودو) – SE pad, facing Al-Urubah Rd: modern orange box with vertical fins,
+## KUDU (كودو) – SE pad, facing Al-Manarah Rd: modern orange box with vertical fins,
 ## dark base, terrace seating with parasols, drive-thru.
 static func kudu(W, B: MeshBatch, F: Dictionary) -> void:
 	placed.append("kudu")
@@ -647,7 +647,7 @@ static func kudu(W, B: MeshBatch, F: Dictionary) -> void:
 	_drive_thru(W, B, F, side, hw, orange, brown, z0, z1, dx)
 	_pylon(W, B, F, -9.4 if dx >= 0 else 9.4, 7.0, orange, "كودو", "KUDU", Color.WHITE, brown)
 
-## MAESTRO PIZZA (مايسترو بيتزا) – SW pad, facing Al-Takhassusi St: black facade, red awning stripe,
+## MAESTRO PIZZA (مايسترو بيتزا) – SW pad, facing Al-Muhandis St: black facade, red awning stripe,
 ## white lettering, red light line, delivery scooters with red top boxes.
 static func maestro(W, B: MeshBatch, F: Dictionary) -> void:
 	placed.append("maestro")

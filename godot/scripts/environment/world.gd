@@ -8,9 +8,9 @@ const N := 5
 const P := 70.0
 const RW := 14.0
 const HALF := 175.0
-const H_NAMES := ["Northern Ring Rd", "King Abdullah Rd", "Al-Urubah Rd", "Al-Tahlia St", "Makkah Rd", "Southern Ring Rd"]
-const V_NAMES := ["Western Ring Rd", "Al-Takhassusi St", "Olaya St", "King Fahd Rd", "Abu Bakr Al-Siddiq Rd", "Eastern Ring Rd"]
-const DISTRICTS := ["Al-Olaya", "Al-Malqa", "Al-Yasmin", "Al-Nakheel", "Al-Rawdah", "Al-Sulaimaniyah", "Al-Murabba", "Al-Wurud"]
+const H_NAMES := ["Northern Ring Rd", "Al-Sanabel Rd", "Al-Manarah Rd", "Al-Qamar St", "Al-Sarab Rd", "Southern Ring Rd"]
+const V_NAMES := ["Western Ring Rd", "Al-Muhandis St", "Al-Yaqoot St", "Al-Waha Rd", "Al-Kathib Rd", "Eastern Ring Rd"]
+const DISTRICTS := ["Al-Nada", "Al-Fanar", "Al-Mahar", "Al-Sidr", "Al-Ghaf", "Al-Talh", "Al-Burj", "Al-Lulu"]
 const SHOPS := [["بقالة الحي", "GROCERY", "#127a4c"], ["شاورما الريم", "SHAWARMA", "#b3261e"], ["صيدلية الشفاء", "PHARMACY", "#1a6fb0"], ["حلاق الأناقة", "BARBER", "#5a3e8a"],
 	["مخبز التنور", "BAKERY", "#b0700f"], ["مقهى الياسمين", "COFFEE", "#4a3426"], ["مندي وكبسة", "MANDI & KABSA", "#8a4b12"], ["عطور الشرق", "PERFUMES", "#8c2a5c"],
 	["جوالات", "MOBILES", "#0d5a8a"], ["كفرات وزيوت", "TIRES & OIL", "#333333"]]
@@ -672,7 +672,7 @@ func _build_block(b: Dictionary) -> void:
 					B.box(M.plain, Vector3(x, h / 2 + 0.15, z - d / 2 - 0.15), Vector3(1.2, h, 0.4), Color("#dedad2"))
 					add_box(x - w / 2 - 0.3, z - d / 2 - 0.3, x + w / 2 + 0.3, z + d / 2 + 0.3, h)
 					if k == 0:
-						var names := [["برج العليا", "OLAYA TOWER"], ["مركز الأعمال", "BUSINESS CENTER"], ["برج النخيل", "AL-NAKHEEL TOWER"], ["برج المملكة للتقنية", "TECH TOWER"]]
+						var names := [["برج الندى", "AL-NADA TOWER"], ["مركز الأعمال", "BUSINESS CENTER"], ["برج السدر", "AL-SIDR TOWER"], ["برج الأفق للتقنية", "TECH TOWER"]]
 						var nm: Array = names[(b.i + b.j) % names.size()]
 						sign_board(Vector3(x, h + 3.6, z + d / 2 - 1), 0.0, 10, 3.2, nm[0], nm[1], Color("#0d2b3e"), Color("#e9f2f7"))
 			for i in 6:
@@ -941,7 +941,7 @@ func _mosque(B: MeshBatch, cx: float, cz: float) -> void:
 	add_box(mx - 1.8, mz - 1.8, mx + 1.8, mz + 1.8, 36)
 	for i in 8:
 		bed_palm(B, cx - 22 + (i % 4) * 14.6, cz + (-22 if i < 4 else 22))
-	sign_board(Vector3(cx, 8.5, cz + 11.1), 0.0, 7, 2.2, "جامع العليا", "OLAYA MOSQUE", Color("#f4efe4"), Color("#1f6b4f"), false)
+	sign_board(Vector3(cx, 8.5, cz + 11.1), 0.0, 7, 2.2, "جامع الندى", "AL-NADA MOSQUE", Color("#f4efe4"), Color("#1f6b4f"), false)
 
 func _depot(B: MeshBatch, cx: float, cz: float) -> void:
 	B.quad_y(M.concrete, cx - (56 - 7) / 2.0, cz - (56 - 7) / 2.0, cx + (56 - 7) / 2.0, cz + (56 - 7) / 2.0, 0.156, Color("#9a9893"), 4.0)   # worn concrete yard
@@ -1117,10 +1117,10 @@ func _highways() -> void:
 	B.build(self, true, "Medians")
 	_ring_verge()
 	var gm := U.mat(Color("#9aa0a4"), 0.4, 0.7)
-	var gantries := [[Vector3(-HALF + 35, 0, R[0]), 0.0, "الدائري الشمالي ← طريق الملك فهد", "Northern Ring Rd → King Fahd Rd"],
-		[Vector3(R[N], 0, -HALF + 105), PI / 2, "الدائري الشرقي ← مطار الملك خالد", "Eastern Ring Rd → King Khalid Airport"],
-		[Vector3(HALF - 35, 0, R[N]), PI, "الدائري الجنوبي ← طريق مكة", "Southern Ring Rd → Makkah Rd"],
-		[Vector3(R[0], 0, HALF - 105), -PI / 2, "الدائري الغربي ← الدرعية", "Western Ring Rd → Diriyah"]]
+	var gantries := [[Vector3(-HALF + 35, 0, R[0]), 0.0, "الدائري الشمالي ← طريق الواحة", "Northern Ring Rd → Al-Waha Rd"],
+		[Vector3(R[N], 0, -HALF + 105), PI / 2, "الدائري الشرقي ← مطار الرمال", "Eastern Ring Rd → Al Rimal Airport"],
+		[Vector3(HALF - 35, 0, R[N]), PI, "الدائري الجنوبي ← طريق السراب", "Southern Ring Rd → Al-Sarab Rd"],
+		[Vector3(R[0], 0, HALF - 105), -PI / 2, "الدائري الغربي ← الكثبان", "Western Ring Rd → The Dunes"]]
 	for g in gantries:
 		var n := Node3D.new()
 		n.position = g[0]
@@ -1334,7 +1334,7 @@ func block_at(x: float, z: float):
 		return blocks[bj * N + bi]
 	return null
 
-## nearest street description ("King Fahd Rd, between X & Y") for waypoints and reports
+## nearest street description ("Al-Waha Rd, between X & Y") for waypoints and reports
 func describe(x: float, z: float) -> String:
 	var best_d := 1e9
 	var best_name := ""

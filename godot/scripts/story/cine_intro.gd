@@ -11,7 +11,7 @@ extends RefCounted
 ## Ends in Story.begin_m1 (also when skipped).
 ##
 ## Everything is the live game: the real truck (driven by its autopilot), the player's rig and gait,
-## real site S3 on King Fahd Rd, real traffic and street lighting.
+## real site S3 on Al-Waha Rd, real traffic and street lighting.
 
 static func run(c: Cinematic) -> void:
 	var W = Game.world
@@ -26,7 +26,7 @@ static func run(c: Cinematic) -> void:
 	Sfx.music("drone", 0.32, 0.85)
 
 	# ---------------------------------------------------------- A. the city at night
-	# truck already rolling on Makkah Rd's neighbour (Al-Urubah side, road k=2) for the street shots
+	# truck already rolling on Al-Sarab Rd's neighbour (Al-Manarah side, road k=2) for the street shots
 	var xa: float = ST.lane_x(2)
 	ST.drive(Vector3(xa, 0, -170), Vector3(xa, 0, 170), Vector3(xa, 0, -150), 11.0)
 	T.lights = true
@@ -35,7 +35,7 @@ static func run(c: Cinematic) -> void:
 	await c.wait(0.4)
 	c.fade(false, 0.9)
 	if not await c.wait(6.6): return
-	# a lit avenue with traffic: low, slowly pushing in along King Fahd Rd
+	# a lit avenue with traffic: low, slowly pushing in along Al-Waha Rd
 	var xk: float = R[3]
 	# from between the lanes, traffic passing either side
 	c.move(Vector3(xk + 0.2, 1.4, 64), Vector3(xk + 0.2, 2.0, -60), Vector3(xk + 0.2, 1.8, 50), Vector3(xk + 0.2, 1.9, -70), 5.0, 50)

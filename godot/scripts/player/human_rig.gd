@@ -27,7 +27,8 @@ const BONES := [
 ]
 
 const ACTIONS := ["dig", "swing", "jack", "measure", "place", "push", "rake", "twist", "hands", "weld", "climb", "talk", "drive",
-	"sit_type", "sit_idle", "phone", "wave", "cry", "plead", "flail", "catch", "ride", "cling", "standoff"]
+	"sit_type", "sit_idle", "phone", "wave", "cry", "plead", "flail", "catch", "ride", "cling", "standoff",
+	"drive_phone", "drive_shock", "leap", "land3", "lift_high", "lift_low", "hero", "dead_stiff", "sit_happy", "sit_scared", "sit_cheer"]
 const ONESHOTS := ["enter_vehicle", "exit_vehicle", "interact", "hurt", "land"]
 
 var outfit := "engineer"
@@ -72,6 +73,9 @@ func _ready() -> void:
 	aim_mod = AimModifier.new()
 	aim_mod.rig = self
 	skel.add_child(aim_mod)
+	pose_mod = PoseOverride.new()
+	pose_mod.rig = self
+	skel.add_child(pose_mod)
 
 # ------------------------------------------------------------------ skeleton
 func _build_skeleton() -> void:
@@ -223,6 +227,56 @@ func _story_clips(A: Dictionary) -> void:
 		[1.45, _with(stance, {"hand.R": Vector3(0.1, 0, -0.05)})],
 		[2.6, stance],
 	], 2.6)
+
+## Story Mode, the final cinematics: the engineer reading his phone at the wheel and his shock, the
+## superhero leap and three-point landing, the overhead bus lift down to the deep squat (blended by
+## PoseOverride as the bus comes down), the hero pose (and the same pose rigid, for the reveal), and the
+## schoolchildren on their seats: happy, scared (arms over their heads), cheering.
+const LIFT_HIGH := {"thigh.L": Vector3(-0.3, 0, 0.32), "shin.L": Vector3(0.5, 0, 0), "foot.L": Vector3(-0.15, 0, -0.2), "thigh.R": Vector3(-0.3, 0, 0.32), "shin.R": Vector3(0.5, 0, 0), "foot.R": Vector3(-0.15, 0, -0.2),
+	"upperarm.L": Vector3(-2.85, 0, 0.3), "forearm.L": Vector3(-0.3, 0, 0), "hand.L": Vector3(0.9, 0, 0), "upperarm.R": Vector3(-2.85, 0, 0.3), "forearm.R": Vector3(-0.3, 0, 0), "hand.R": Vector3(0.9, 0, 0),
+	"spine": Vector3(-0.1, 0, 0), "chest": Vector3(-0.12, 0, 0), "head": Vector3(-0.45, 0, 0), "hipsY": -0.14}
+const LIFT_LOW := {"thigh.L": Vector3(-1.3, 0, 0.42), "shin.L": Vector3(1.95, 0, 0), "foot.L": Vector3(-0.55, 0, -0.25), "thigh.R": Vector3(-1.3, 0, 0.42), "shin.R": Vector3(1.95, 0, 0), "foot.R": Vector3(-0.55, 0, -0.25),
+	"upperarm.L": Vector3(-0.95, 0, 0.22), "forearm.L": Vector3(-0.35, 0, 0), "hand.L": Vector3(0.6, 0, 0), "upperarm.R": Vector3(-0.95, 0, 0.22), "forearm.R": Vector3(-0.35, 0, 0), "hand.R": Vector3(0.6, 0, 0),
+	"spine": Vector3(0.38, 0, 0), "chest": Vector3(0.12, 0, 0), "head": Vector3(-0.4, 0, 0), "hipsY": -0.5, "hipsZ": -0.12}
+const HERO := {"thigh.L": Vector3(0.0, 0, 0.12), "shin.L": Vector3(0.02, 0, 0), "thigh.R": Vector3(0.0, 0, 0.12), "shin.R": Vector3(0.02, 0, 0),
+	"upperarm.L": Vector3(0.12, 0, 0.78), "forearm.L": Vector3(-0.15, 0, -1.75), "hand.L": Vector3(0.0, 0, -0.3), "upperarm.R": Vector3(0.12, 0, 0.78), "forearm.R": Vector3(-0.15, 0, -1.75), "hand.R": Vector3(0.0, 0, -0.3),
+	"spine": Vector3(-0.06, 0, 0), "chest": Vector3(-0.14, 0, 0), "head": Vector3(-0.16, 0, 0)}
+const SEAT := {"thigh.L": Vector3(-1.45, 0, 0.06), "shin.L": Vector3(1.42, 0, 0), "foot.L": Vector3(0.02, 0, 0), "thigh.R": Vector3(-1.45, 0, -0.06), "shin.R": Vector3(1.42, 0, 0), "foot.R": Vector3(0.02, 0, 0), "hipsY": -0.44, "hipsZ": 0.0}
+
+func _final_clips(A: Dictionary) -> void:
+	var wheel := {"thigh.L": Vector3(-1.5, 0, 0.1), "shin.L": Vector3(1.5, 0, 0), "thigh.R": Vector3(-1.5, 0, -0.1), "shin.R": Vector3(1.5, 0, 0), "hipsY": -0.45,
+		"upperarm.L": Vector3(-1.32, 0, -0.11), "forearm.L": Vector3(-0.1, 0, 0)}
+	var read := _with(wheel, {"upperarm.R": Vector3(-0.62, 0.25, 0.08), "forearm.R": Vector3(-1.75, 0.35, 0), "hand.R": Vector3(-0.35, 0, 0.2),
+		"chest": Vector3(0.06, 0, 0), "head": Vector3(0.42, 0.05, 0), "neck": Vector3(0.1, 0, 0)})
+	A.drive_phone = _clip([[0.0, read], [1.4, _with(read, {"head": Vector3(0.46, 0.02, 0), "forearm.R": Vector3(-1.8, 0.35, 0)})], [2.8, read]], 2.8)
+	var shock := _with(wheel, {"upperarm.R": Vector3(-0.75, 0.25, 0.12), "forearm.R": Vector3(-1.6, 0.35, 0), "hand.R": Vector3(-0.3, 0, 0.2),
+		"upperarm.L": Vector3(-0.85, 0, 0.42), "forearm.L": Vector3(-1.45, 0.4, 0), "hand.L": Vector3(-0.4, 0, 0),
+		"spine": Vector3(-0.1, 0, 0), "chest": Vector3(-0.08, 0, 0), "head": Vector3(-0.22, 0.12, 0)})
+	A.drive_shock = _clip([[0.0, shock], [0.5, _with(shock, {"head": Vector3(-0.18, -0.1, 0)})], [1.0, _with(shock, {"head": Vector3(-0.24, 0.15, 0)})], [1.5, shock]], 1.5)
+	var fly := {"thigh.L": Vector3(-1.25, 0, 0.1), "shin.L": Vector3(1.7, 0, 0), "foot.L": Vector3(-0.3, 0, 0), "thigh.R": Vector3(0.4, 0, 0.05), "shin.R": Vector3(0.55, 0, 0), "foot.R": Vector3(0.4, 0, 0),
+		"upperarm.R": Vector3(-2.7, 0, 0.12), "forearm.R": Vector3(-0.15, 0, 0), "upperarm.L": Vector3(0.55, 0, 0.35), "forearm.L": Vector3(-0.3, 0, 0),
+		"spine": Vector3(0.22, 0, 0), "chest": Vector3(0.1, 0, 0), "head": Vector3(-0.35, 0, 0)}
+	A.leap = _clip([[0.0, fly], [0.4, _with(fly, {"thigh.L": Vector3(-1.35, 0, 0.1), "upperarm.L": Vector3(0.65, 0, 0.42)})], [0.8, fly]], 0.8)
+	var three := {"thigh.L": Vector3(-1.55, 0, 0.25), "shin.L": Vector3(2.25, 0, 0), "foot.L": Vector3(-0.6, 0, 0), "thigh.R": Vector3(0.15, 0, 0.12), "shin.R": Vector3(2.3, 0, 0), "foot.R": Vector3(0.6, 0, 0),
+		"upperarm.R": Vector3(-0.55, 0, 0.18), "forearm.R": Vector3(-0.15, 0, 0), "hand.R": Vector3(0.4, 0, 0), "upperarm.L": Vector3(0.7, 0, 0.55), "forearm.L": Vector3(-0.4, 0, 0),
+		"spine": Vector3(0.55, 0, 0), "chest": Vector3(0.15, 0, 0), "head": Vector3(-0.55, 0, 0), "hipsY": -0.62, "hipsZ": -0.05}
+	A.land3 = _clip([[0.0, three], [1.5, _with(three, {"chest": Vector3(0.12, 0, 0), "head": Vector3(-0.6, 0.05, 0)})], [3.0, three]], 3.0)
+	# straining under the bus: a fast tremble through the arms and the back
+	A.lift_high = _clip([[0.0, LIFT_HIGH], [0.07, _with(LIFT_HIGH, {"spine": Vector3(-0.08, 0, 0.02), "upperarm.L": Vector3(-2.82, 0, 0.31)})], [0.14, LIFT_HIGH]], 0.14)
+	A.lift_low = _clip([[0.0, LIFT_LOW], [0.07, _with(LIFT_LOW, {"spine": Vector3(0.4, 0, 0.02), "upperarm.R": Vector3(-0.92, 0, 0.23)})], [0.14, LIFT_LOW]], 0.14)
+	A.hero = _clip([[0.0, HERO], [1.8, _with(HERO, {"chest": Vector3(-0.17, 0, 0), "head": Vector3(-0.2, 0.04, 0)})], [3.6, HERO]], 3.6)
+	A.dead_stiff = _clip([[0.0, HERO], [1.0, HERO]], 1.0)
+	A.sit_happy = _clip([
+		[0.0, _with(SEAT, {"upperarm.R": Vector3(-0.2, 0, 1.3), "forearm.R": Vector3(-1.4, 0, 0.3), "upperarm.L": Vector3(-0.3, 0, 0.1), "forearm.L": Vector3(-1.1, 0, 0), "head": Vector3(0.0, 0.5, 0)})],
+		[0.35, _with(SEAT, {"upperarm.R": Vector3(-0.2, 0, 1.35), "forearm.R": Vector3(-1.1, 0, -0.3), "upperarm.L": Vector3(-0.3, 0, 0.1), "forearm.L": Vector3(-1.1, 0, 0), "head": Vector3(0.05, 0.55, 0)})],
+		[0.7, _with(SEAT, {"upperarm.R": Vector3(-0.2, 0, 1.3), "forearm.R": Vector3(-1.4, 0, 0.3), "upperarm.L": Vector3(-0.3, 0, 0.1), "forearm.L": Vector3(-1.1, 0, 0), "head": Vector3(0.0, 0.5, 0)})],
+	], 0.7)
+	var scared := _with(SEAT, {"upperarm.L": Vector3(-2.55, 0, 0.45), "forearm.L": Vector3(-0.9, 0, 0), "upperarm.R": Vector3(-2.55, 0, 0.45), "forearm.R": Vector3(-0.9, 0, 0),
+		"spine": Vector3(-0.15, 0, 0), "head": Vector3(-0.35, 0, 0)})
+	A.sit_scared = _clip([[0.0, scared], [0.12, _with(scared, {"upperarm.L": Vector3(-2.75, 0, 0.6), "upperarm.R": Vector3(-2.4, 0, 0.35), "head": Vector3(-0.3, 0.1, 0)})],
+		[0.24, _with(scared, {"upperarm.L": Vector3(-2.4, 0, 0.35), "upperarm.R": Vector3(-2.75, 0, 0.6), "head": Vector3(-0.38, -0.1, 0)})], [0.36, scared]], 0.36)
+	var cheer := _with(SEAT, {"upperarm.L": Vector3(-2.9, 0, 0.3), "forearm.L": Vector3(-0.25, 0, 0), "upperarm.R": Vector3(-2.9, 0, 0.3), "forearm.R": Vector3(-0.25, 0, 0), "head": Vector3(-0.2, 0, 0)})
+	A.sit_cheer = _clip([[0.0, cheer], [0.22, _with(cheer, {"upperarm.L": Vector3(-2.35, 0, 0.5), "forearm.L": Vector3(-1.0, 0, 0), "upperarm.R": Vector3(-2.35, 0, 0.5), "forearm.R": Vector3(-1.0, 0, 0), "spine": Vector3(0.08, 0, 0)})], [0.44, cheer]], 0.44)
 
 func _q(bone: String, e: Vector3) -> Quaternion:
 	var roll := e.z
@@ -465,6 +519,7 @@ func _build_animations() -> void:
 		[0.6, {"upperarm.R": Vector3(-0.2, 0, 1.25), "forearm.R": Vector3(-1.4, 0, 0.3), "head": Vector3(0, 0.1, 0)}],
 	], 0.6)
 	_story_clips(A)
+	_final_clips(A)
 	# hands at a quarter to three on the rim (measured by the story autotest against the cab's wheel)
 	A.drive = _clip([[0.0, {"thigh.L": Vector3(-1.5, 0, 0.1), "shin.L": Vector3(1.5, 0, 0), "thigh.R": Vector3(-1.5, 0, -0.1), "shin.R": Vector3(1.5, 0, 0), "upperarm.L": Vector3(-1.32, 0, -0.11), "upperarm.R": Vector3(-1.32, 0, -0.11), "forearm.L": Vector3(-0.1, 0, 0), "forearm.R": Vector3(-0.1, 0, 0), "hipsY": -0.45}], [1.0, {"thigh.L": Vector3(-1.5, 0, 0.1), "shin.L": Vector3(1.5, 0, 0), "thigh.R": Vector3(-1.5, 0, -0.1), "shin.R": Vector3(1.5, 0, 0), "upperarm.L": Vector3(-1.32, 0, -0.11), "upperarm.R": Vector3(-1.32, 0, -0.11), "forearm.L": Vector3(-0.1, 0, 0), "forearm.R": Vector3(-0.1, 0, 0), "hipsY": -0.45}]], 1.0)
 	# one-shots
@@ -731,6 +786,52 @@ func play_oneshot(name: String) -> void:
 
 func oneshot_active() -> bool:
 	return bool(tree.get("parameters/oneshot/active"))
+
+
+## Continuous blend between two authored poses, over whatever the AnimationTree played: the engineer's
+## squat under the bus follows the bus nose down (k from 0 = pose a to 1 = pose b), weight w.
+var pose_mod: PoseOverride
+var pose_over := {"w": 0.0, "a": {}, "b": {}, "k": 0.0}
+## where the palms are once every modifier has run (world space; the midpoint of both palms): what is drawn
+var palms := Vector3.ZERO
+func set_pose_blend(a: Dictionary, b: Dictionary, k: float, w := 1.0) -> void:
+	pose_over = {"w": w, "a": _full(a), "b": _full(b), "k": clampf(k, 0.0, 1.0)}
+
+func clear_pose_blend() -> void:
+	pose_over.w = 0.0
+
+class PoseOverride:
+	extends SkeletonModifier3D
+	var rig: HumanRig
+
+	func _process_modification() -> void:
+		var sk := get_skeleton()
+		if sk == null or rig == null:
+			return
+		_apply(sk)
+		var acc := Vector3.ZERO
+		for side in ["L", "R"]:
+			var wr: Vector3 = sk.get_bone_global_pose(rig.bone_idx["hand." + side]).origin
+			var el: Vector3 = sk.get_bone_global_pose(rig.bone_idx["forearm." + side]).origin
+			acc += wr + (wr - el).normalized() * 0.07
+		rig.palms = sk.global_transform * (acc * 0.5)
+
+	func _apply(sk: Skeleton3D) -> void:
+		var o: Dictionary = rig.pose_over
+		var w: float = o.w
+		if w <= 0.001:
+			return
+		var k: float = o.k
+		for bone in o.a:
+			if bone == "hipsY" or bone == "hipsZ" or not rig.bone_idx.has(bone):
+				continue
+			var i: int = rig.bone_idx[bone]
+			var q: Quaternion = rig._q(bone, o.a[bone]).slerp(rig._q(bone, o.b[bone]), k)
+			sk.set_bone_pose_rotation(i, sk.get_bone_pose_rotation(i).slerp(q, w))
+		var hi: int = rig.bone_idx["hips"]
+		var hy: float = lerpf(float(o.a.hipsY), float(o.b.hipsY), k)
+		var hz: float = lerpf(float(o.a.hipsZ), float(o.b.hipsZ), k)
+		sk.set_bone_pose_position(hi, sk.get_bone_pose_position(hi).lerp(Vector3(0, 0.95 + hy, hz), w))
 
 
 ## Procedural layer applied after the AnimationTree: flashlight aiming (arm + head follow the camera

@@ -591,7 +591,8 @@ func test_pipe_retreat() -> void:
 	await at.wait(0.2)
 
 # ------------------------------------------------------------------ boss
-func fight_boss(m: Dictionary) -> bool:
+## story: Mission 3's fight (the bump ends "slain" and the finale takes over; no shattering, no title card)
+func fight_boss(m: Dictionary, story := false) -> bool:
 	var B: SpeedBumpBoss = m.bump
 	var C := SpeedBumpBoss.C
 	at.log_("  مطب الحارة: walking in")
@@ -641,7 +642,7 @@ func fight_boss(m: Dictionary) -> bool:
 	var money0 := int(Game.S.money)
 	Input.action_press("aim")
 	k = 0
-	while B.state != "dead" and k < 60 * 300:
+	while not B.defeated and k < 60 * 300:
 		await at.frames(1)
 		k += 1
 		top_up()
@@ -705,6 +706,10 @@ func fight_boss(m: Dictionary) -> bool:
 	at.check("Phase 3: the Rolling Wave", atk.has("wave"))
 	at.check("Openings expose the core; core shots do double damage", B.stats.openings >= 2 and core_hits > 0 and armor_hits > 0, "openings %d core %d armour %d" % [B.stats.openings, core_hits, armor_hits])
 	at.check("Boss attacks hurt the player", hurt > 0.0, "%.0f" % hurt)
+	if story:
+		P.hurt_signal.disconnect(on_hurt)
+		Input.action_release("aim")
+		return B.defeated
 	var k2 := 0
 	while m.i == step_i and k2 < 60 * 4:
 		await at.frames(1)

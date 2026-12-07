@@ -82,6 +82,17 @@ func aim_cam_at(p: Vector3) -> void:
 # ------------------------------------------------------------------ main sequence
 func _run() -> void:
 	t0 = Time.get_ticks_msec()
+	if "--compile" in OS.get_cmdline_user_args():
+		# every lazily loaded script compiles (inside the game: the autoloads exist)
+		var bad := 0
+		for p in ["res://scripts/vehicle/school_bus.gd", "res://scripts/story/cine_final_report.gd", "res://scripts/story/cine_finale.gd", "res://scripts/story/cine_emergency.gd",
+				"res://scripts/story/cine_intro.gd", "res://scripts/ui/ending_screen.gd", "res://scripts/dev/finale_autotest.gd", "res://scripts/dev/combat_autotest.gd"]:
+			var sc = load(p)
+			var ok: bool = sc != null and sc.can_instantiate()
+			print("compile ", p, " ", "OK" if ok else "FAILED")
+			bad += 0 if ok else 1
+		get_tree().quit(bad)
+		return
 	await frames(5)
 	main.hud.show_title()
 	await wait(1.0)
@@ -234,6 +245,22 @@ func _run() -> void:
 		print("==== AUTOTEST: %d passed, %d failed ====" % [passed, failed])
 		get_tree().quit(failed)
 		return
+	if "--finale" in OS.get_cmdline_user_args():
+		CB = load("res://scripts/dev/combat_autotest.gd").new(self)
+		var FT = load("res://scripts/dev/finale_autotest.gd").new(self, CB)
+		if "--signs" in OS.get_cmdline_user_args():
+			await FT.signs()
+		elif "--busfaces" in OS.get_cmdline_user_args():
+			await FT.studio()
+		elif "--finaleonly" in OS.get_cmdline_user_args():
+			await FT.finale_only()
+		else:
+			await FT.run_all()
+		print("==== AUTOTEST: %d passed, %d failed ====" % [passed, failed])
+		for f in fails:
+			print("  FAILED: ", f)
+		get_tree().quit(failed)
+		return
 	if "--story" in OS.get_cmdline_user_args():
 		await test_story()
 		print("==== AUTOTEST: %d passed, %d failed ====" % [passed, failed])
@@ -327,13 +354,13 @@ func test_dialogue_ui() -> void:
 	h.rebuild()
 	h.radio_q.clear()
 	h.radio_cur = null
-	h.radio("Dispatch", func() -> String: return I18n.t("{a} of {b}", {"a": I18n.place("Olaya St"), "b": I18n.t("Al Rimal")}))
+	h.radio("Dispatch", func() -> String: return I18n.t("{a} of {b}", {"a": I18n.place("Al-Yaqoot St"), "b": I18n.t("Al Rimal")}))
 	await wait(0.4)
 	var ar_line: String = h.radio_text.text
 	I18n.set_lang("en")
 	h.rebuild()
 	await wait(0.3)
-	check("Radio line with translated parts follows a language switch", ar_line.contains("الرمال") and h.radio_text.text == "Olaya St of Al Rimal", "'%s' -> '%s'" % [ar_line, h.radio_text.text])
+	check("Radio line with translated parts follows a language switch", ar_line.contains("الرمال") and h.radio_text.text == "Al-Yaqoot St of Al Rimal", "'%s' -> '%s'" % [ar_line, h.radio_text.text])
 	I18n.set_lang("ar")
 	h.rebuild()
 
@@ -840,6 +867,9 @@ func test_cine_emergency() -> void:
 	var van_brand := ""
 	var max_ts := 1.0
 	var min_ts := 1.0
+	var fl := {}          # the throw, sampled every rendered frame (see _watch_flight)
+	var said := {"hit": "", "seen": []}
+	_watch_text(c, said)
 	while Game.cinematic != null and t < 400.0:
 		if c.shot != last and not c.shot.is_empty():
 			last = c.shot
@@ -858,6 +888,8 @@ func test_cine_emergency() -> void:
 				screen_ok = "طفل في خطر داخل موقع حفريات" in txt
 		if kid == null:
 			kid = main.world.find_child("Actor_toddler_ahli", true, false)
+			if kid != null:
+				_watch_flight(c, kid, fl)
 		if beast == null:
 			beast = main.world.find_child("PipeBeast", true, false)
 		if beast != null and is_instance_valid(beast):
@@ -906,7 +938,20 @@ func test_cine_emergency() -> void:
 	var real_s := (Engine.get_process_frames() - f0) / 60.0
 	check("Story: Cinematic Two is paced for reading (well over the old 66 s, under 3 minutes)", real_s > 120.0 and real_s < 180.0, "%.0f s on screen, %.0f s game time" % [real_s, t])
 	check("Story: the office monitor shows the emergency report in Arabic", screen_ok)
-	check("Story: the throw is in slow motion", min_ts < 0.3, "time scale down to %.2f" % min_ts)
+	check("Story: the throw has a touch of slow motion at the landing, but no long float (lowest time scale 0.3-0.6; it was 0.07)", min_ts >= 0.3 and min_ts < 0.6, "time scale down to %.2f" % min_ts)
+	var fl_s := float(fl.get("frames", 0)) / 60.0
+	print("    flight: %s" % str(fl))
+	check("Story: the toddler's flight is quick (release to head on the ground under 2.5 s on screen; it was 17.4 s)", fl.get("frames", 0) > 0 and fl_s < 2.5,
+		"%.2f s on screen (%d frames), %.2f s game time" % [fl_s, fl.get("frames", 0), float(fl.get("game", 0.0))])
+	check("Story: one continuous camera shot follows the toddler from the release to the impact", fl.get("kind0", "") == "follow" and fl.get("cuts", 1) == 0,
+		"first shot %s, %d cuts in flight" % [fl.get("kind0", "?"), fl.get("cuts", -1)])
+	check("Story: the toddler stays on screen and near the centre for the whole flight", fl.get("frames", 0) > 0 and fl.get("off", 1) == 0,
+		"%d of %d frames off-centre, worst offset %.2f of the screen" % [fl.get("off", -1), fl.get("n", 0), float(fl.get("dev", 9.0))])
+	check("Story: nothing blocks the toddler during the flight; the camera stays above the ground", fl.get("blocked", 1) == 0 and float(fl.get("clear", -1.0)) > 0.15,
+		"%d blocked frames, %s; lowest camera %.2f m above the ground" % [fl.get("blocked", -1), str(fl.get("blockers", [])), float(fl.get("clear", -1.0))])
+	check("Story: the pit's ladder never comes between the camera and the toddler", fl.get("n", 0) > 0 and fl.get("ladder", 0) == 0, "%d frames" % fl.get("ladder", 0))
+	check("Story: the landing is framed (head in shot, close, on the impact frame)", fl.get("land_ok", false), str(fl.get("land", {})))
+	check("Story: the phrase صرت نصراوي never appears on screen", said.hit == "", said.hit)
 	check("Story: the shirt swaps to Al Nassr on the exact frame the toddler's head touches the ground",
 		not imp.is_empty() and imp.before == "toddler_ahli" and kit_frame == int(imp.frame) and float(imp.head_y) - float(imp.ground) <= 0.08 and kit_before_ok,
 		"impact %s, kit changed on frame %d" % [str(imp), kit_frame])
@@ -948,6 +993,132 @@ func test_cine_emergency() -> void:
 	check("Story: skipping Cinematic Two also restores the world", Game.cinematic == null and not s2.open and main.world.find_child("PipeBeast", true, false) == null
 		and Engine.time_scale == 1.0 and T.global_position.distance_to(tp0) < 0.5 and P.global_position.distance_to(pp0) < 0.6,
 		"cine %s, S2 open %s, time %.2f, truck %.2f m, engineer %.2f m" % [Game.cinematic != null, s2.open, Engine.time_scale, T.global_position.distance_to(tp0), P.global_position.distance_to(pp0)])
+
+## Cinematic Two's throw, sampled every rendered frame from the release until the head touches
+## the ground: on-screen time, shot changes, how centred the toddler is, line of sight, camera height
+func _watch_flight(c, kid, fl: Dictionary) -> void:
+	var start := -1
+	var g0 := 0.0
+	var last = null
+	fl.merge({"frames": 0, "n": 0, "cuts": 0, "off": 0, "dev": 0.0, "blocked": 0, "blockers": [], "clear": 99.0, "land_ok": false})
+	var snap := 0
+	var props := []
+	var land_shot := false
+	var pre := DisplayServer.get_name() != "headless"
+	while Game.cinematic != null and is_instance_valid(kid):
+		# sample what is drawn: after every _process this frame (camera moved), just before the draw
+		if pre:
+			await RenderingServer.frame_pre_draw
+		else:
+			await get_tree().process_frame
+		if not is_instance_valid(kid) or not is_instance_valid(c):
+			break
+		var cam: Camera3D = Game.cam.cam
+		var ctr: Vector3 = (kid.global_position + kid.rig.head_att.global_position) * 0.5
+		if not kid.impact.is_empty():
+			if start >= 0:
+				fl.frames = int(kid.impact.frame) - start
+				fl.game = c.elapsed - g0
+				var hd: Vector3 = kid.rig.head_att.global_position
+				var vs0 := cam.get_viewport().get_visible_rect().size
+				var sp0 := cam.unproject_position(hd) / vs0
+				fl.land = {"head_screen": "%.2f,%.2f" % [sp0.x, sp0.y], "dist": snappedf(cam.global_position.distance_to(hd), 0.01), "cam_h": snappedf(cam.global_position.y - float(kid.impact.ground), 0.01)}
+				fl.land_ok = not cam.is_position_behind(hd) and absf(sp0.x - 0.5) < 0.3 and absf(sp0.y - 0.5) < 0.3 and cam.global_position.distance_to(hd) < 4.0
+			break
+		if not (kid.airborne and kid.head_first):
+			continue
+		if start < 0:
+			start = Engine.get_process_frames()
+			g0 = c.elapsed
+			# small props and bodies near the flight (the ladder, the monster, the engineer, the mother...):
+			# many have no collider, so the raycast below can't see them; their boxes can
+			for m in get_tree().root.find_children("*", "MeshInstance3D", true, false):
+				if m.is_visible_in_tree() and not kid.is_ancestor_of(m) and m.global_position.distance_to(kid.global_position) < 25.0:
+					var bb: AABB = m.global_transform * m.get_aabb()
+					var dims := [bb.size.x, bb.size.y, bb.size.z]
+					dims.sort()
+					if dims[1] < 2.5:          # not ground, walls or floors (big in two directions); thin tall rails count
+						props.append([m, bb])
+			last = c.shot
+			fl.kind0 = c.shot.get("k", "")
+		elif c.shot != last:
+			fl.cuts += 1
+			last = c.shot
+		fl.n += 1
+		fl.props = props.size()
+		var vs := cam.get_viewport().get_visible_rect().size
+		if cam.is_position_behind(ctr):
+			fl.off += 1
+		else:
+			var sp := cam.unproject_position(ctr) / vs
+			var d := maxf(absf(sp.x - 0.5), absf(sp.y - 0.5))
+			fl.dev = maxf(fl.dev, d)
+			if d > 0.3:
+				fl.off += 1
+				if fl.get("off_at", []).size() < 6:
+					fl["off_at"] = fl.get("off_at", []) + ["#%d %.2f" % [fl.n, d]]
+		# rays to five points along his body, feet to head (a single ray to the middle slips past a
+		# 5 cm ladder rail that hides his waist), each stopping 0.15 m short so what is behind him doesn't count
+		var cp0 := cam.global_position
+		var tips := []
+		for i in 5:
+			var bp: Vector3 = kid.global_position.lerp(kid.rig.head_att.global_position, i / 4.0)
+			tips.append(bp + (cp0 - bp).normalized() * 0.15)
+		var lg = main.world.site_by_id("S2").ladder_g
+		var on_ladder := false
+		for r in lg.get_children():
+			if r is MeshInstance3D:
+				var rb: AABB = r.global_transform * r.get_aabb()
+				for tp in tips:
+					if rb.intersects_segment(cp0, tp):
+						on_ladder = true
+		if on_ladder:
+			fl.ladder = int(fl.get("ladder", 0)) + 1
+		for pr in props:
+			if not is_instance_valid(pr[0]):
+				continue
+			var pb: AABB = pr[0].global_transform * pr[0].get_aabb()
+			var hit_p := false
+			for tp in tips:
+				if pb.intersects_segment(cp0, tp):
+					hit_p = true
+					break
+			if hit_p:
+				fl.blocked += 1
+				if fl.blockers.size() < 4 and not str(pr[0].get_parent().name) in fl.blockers:
+					fl.blockers.append(str(pr[0].get_parent().name))
+				break
+		var hp: Vector3 = kid.rig.head_att.global_position
+		if not land_shot and hp.y < main.world.ground_height(hp.x, hp.z) + 0.3:
+			land_shot = true
+			await shot("cine2_flight_landing")
+			continue
+		var hit: Dictionary = kid.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(cam.global_position, ctr))
+		if not hit.is_empty():
+			fl.blocked += 1
+			if fl.blockers.size() < 4:
+				fl.blockers.append(str(hit.collider.name))
+		var cp := cam.global_position
+		fl.clear = minf(fl.clear, cp.y - main.world.ground_height(cp.x, cp.z))
+		if fl.n % 8 == 1 and snap < 14:
+			snap += 1
+			await shot("cine2_flight_%02d" % snap)
+
+## every piece of text on screen during Cinematic Two (subtitles, titles, HUD, notifications, 3D labels)
+func _watch_text(c, said: Dictionary) -> void:
+	var k := 0
+	while Game.cinematic != null:
+		await get_tree().process_frame
+		k += 1
+		if k % 3 != 0:
+			continue
+		var txt := ""
+		for n in get_tree().root.find_children("*", "Label", true, false) + get_tree().root.find_children("*", "Label3D", true, false) + get_tree().root.find_children("*", "RichTextLabel", true, false):
+			if n.is_visible_in_tree():
+				txt += str(n.text) + "\n"
+		if "نصراوي" in txt or "Nassrawi" in txt:
+			said.hit = "seen at %.1f s into the cinematic" % c.elapsed
+			return
 
 ## Data-driven visual audit of everything built (see visual_audit.gd): no holes in extruded bodies,
 ## no inside-out parts, no solid part with a see-through material, no surface without a material,
@@ -1988,7 +2159,7 @@ func test_truck() -> void:
 	await wait(0.3)
 	var seat_d: float = T.body.to_local(P.global_position).distance_to(P.SEAT)
 	check("Driver seated at the wheel while driving", P.visible and P.rig.action == "drive" and seat_d < 0.05, "visible %s, action '%s', %.2f m from seat" % [P.visible, P.rig.action, seat_d])
-	# drive test on the open road (Al-Takhassusi St, southbound): the HQ wall faces the depot gate
+	# drive test on the open road (Al-Muhandis St, southbound): the HQ wall faces the depot gate
 	T.place(Vector3(-102.0, 0.02, -168.0), 0.0)
 	log_("  cleared %d traffic cars from the test road" % await clear_traffic(Vector3(-102, 0, -140), 70.0))
 	await wait(0.3)
@@ -2134,7 +2305,7 @@ func test_aramco() -> void:
 	P.in_vehicle = true
 	T.occupied = true
 	P.get_node("CollisionShape3D").disabled = true
-	# in: from Al-Takhassusi St through the east entrance (dropped kerb)
+	# in: from Al-Muhandis St through the east entrance (dropped kerb)
 	await clear_traffic(Vector3(-105, 0, -80), 45.0)
 	T.place(Vector3(-99.0, 0.02, -85.5), -PI / 2)
 	await wait(0.3)
@@ -2250,7 +2421,7 @@ func test_ui() -> void:
 		if ch.unicode_at(0) >= 0x0600 and ch.unicode_at(0) <= 0x06FF:
 			has_ar = true
 	check("Arabic translations load", has_ar, ar)
-	check("Arabic street names", I18n.t("King Fahd Rd") != "King Fahd Rd", I18n.t("King Fahd Rd"))
+	check("Arabic street names", I18n.t("Al-Waha Rd") != "Al-Waha Rd", I18n.t("Al-Waha Rd"))
 	var tsv := TextServerManager.get_primary_interface()
 	check("Text server supports BiDi + Arabic shaping", tsv.has_feature(TextServer.FEATURE_BIDI_LAYOUT) and tsv.has_feature(TextServer.FEATURE_SHAPING), tsv.get_name())
 

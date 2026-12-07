@@ -340,6 +340,11 @@ static func story_tab(h) -> Control:
 			var w := UIKit.btn("Watch the cinematic", func(): ST.replay(sm.cine), "sand", M.active != null)
 			w.name = "StoryWatch_" + id
 			acts.add_child(w)
+			if sm.has("ending") and st == "done":
+				# the game's ending (Cinematic Three and the end screen), once it has been reached
+				var we := UIKit.btn("Watch the ending", func(): ST.replay(sm.ending), "sand", M.active != null)
+				we.name = "StoryEnding_" + id
+				acts.add_child(we)
 			rows.append(acts)
 			if M.active != null:
 				rows.append(UIKit.para(I18n.t("Starting a story mission abandons your current work order."), 13, UIKit.MUTED))

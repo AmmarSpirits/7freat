@@ -11,6 +11,8 @@ uniform float gloves : hint_range(0.0, 1.0) = 0.0;
 uniform vec3 glove_color : source_color = vec3(1.0, 0.48, 0.1);
 uniform float night = 0.0;
 uniform float flash = 0.0;   // hurt flash
+uniform float lifeless = 0.0; // Cinematic Three's reveal: skin drained to a cartoon grey-green pallor
+uniform float silhouette = 0.0; // Cinematic Three's catch: a figure against blinding headlights (dark, a hot rim of light)
 // printed kit: atlas (left half front, right half back) over the rest-pose rect (x0, y0, x1, y1)
 uniform sampler2D kit_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform vec4 kit_rect = vec4(-0.22, 0.84, 0.22, 1.56);
@@ -107,6 +109,10 @@ void fragment() {
 	if (mat_id == 4.0) {
 		spec = 0.3;
 	}
+	if (lifeless > 0.0 && (mat_id == 1.0 || mat_id == 5.0)) {
+		float l = dot(col, vec3(0.3, 0.55, 0.15));
+		col = mix(col, vec3(l * 0.86, l * 1.02, l * 0.9) + vec3(0.02, 0.035, 0.025), lifeless * 0.8);
+	}
 	ALBEDO = col;
 	ROUGHNESS = r;
 	SPECULAR = spec;
@@ -123,4 +129,12 @@ void fragment() {
 	RIM = 0.25;
 	RIM_TINT = 0.45;
 	EMISSION += vec3(0.9, 0.08, 0.04) * flash;
+	if (silhouette > 0.0) {
+		// the light is all behind him: the front of him falls to black, the edges catch the glare
+		ALBEDO = mix(ALBEDO, ALBEDO * 0.1, silhouette);
+		EMISSION *= 1.0 - silhouette;
+		SPECULAR = mix(SPECULAR, 0.0, silhouette);
+		float edge = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 5.0);
+		EMISSION += vec3(1.0, 0.82, 0.55) * edge * 0.9 * silhouette;
+	}
 }

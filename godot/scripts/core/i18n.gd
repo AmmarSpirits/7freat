@@ -16,10 +16,10 @@ const EXTRA := {
 	"Al Rimal": "الرمال",
 	"Northern Ring Rd": "الطريق الدائري الشمالي", "Southern Ring Rd": "الطريق الدائري الجنوبي",
 	"Western Ring Rd": "الطريق الدائري الغربي", "Eastern Ring Rd": "الطريق الدائري الشرقي",
-	"King Abdullah Rd": "طريق الملك عبدالله", "Al-Urubah Rd": "طريق العروبة", "Al-Tahlia St": "شارع التحلية", "Makkah Rd": "طريق مكة المكرمة",
-	"Al-Takhassusi St": "شارع التخصصي", "Olaya St": "شارع العليا", "King Fahd Rd": "طريق الملك فهد", "Abu Bakr Al-Siddiq Rd": "طريق أبي بكر الصديق",
-	"Al-Olaya": "العليا", "Al-Malqa": "الملقا", "Al-Yasmin": "الياسمين", "Al-Nakheel": "النخيل", "Al-Rawdah": "الروضة",
-	"Al-Sulaimaniyah": "السليمانية", "Al-Murabba": "المربع", "Al-Wurud": "الورود",
+	"Al-Sanabel Rd": "طريق السنابل", "Al-Manarah Rd": "طريق المنارة", "Al-Qamar St": "شارع القمر", "Al-Sarab Rd": "طريق السراب",
+	"Al-Muhandis St": "شارع المهندس", "Al-Yaqoot St": "شارع الياقوت", "Al-Waha Rd": "طريق الواحة", "Al-Kathib Rd": "طريق الكثيب",
+	"Al-Nada": "الندى", "Al-Fanar": "الفنار", "Al-Mahar": "المحار", "Al-Sidr": "السدر", "Al-Ghaf": "الغاف",
+	"Al-Talh": "الطلح", "Al-Burj": "البرج", "Al-Lulu": "اللؤلؤ",
 	"District": "حي", "Outskirts": "أطراف المدينة",
 	"Al-Ward Tower Site (abandoned)": "موقع برج الورد (مهجور)", "Old Al-Waha Works (abandoned)": "أعمال الواحة القديمة (مهجورة)",
 	"Maintenance depot": "مستودع الصيانة",
@@ -103,7 +103,7 @@ const EXTRA := {
 	# headquarters
 	"Good morning, Engineer, and welcome to Al Rimal Municipality. Your first assignment is on your office computer. Walk over to the desk and press E.": "صباح الخير يا مهندس، وأهلاً بك في أمانة الرمال. مهمتك الأولى على حاسوب مكتبك. توجّه إلى المكتب واضغط E.",
 	"Morning, Unit 07. You're at headquarters. Your truck is in bay 07 in the car park — check your tablet (Tab) for reports.": "صباح الخير يا الوحدة 07. أنت في مقر الأمانة. شاحنتك في الموقف 07 — تفقّد جهازك اللوحي (Tab) للبلاغات.",
-	"There it is: a road collapse on King Abdullah Rd, right outside the building. Read the report, accept it, then head out to your truck in bay 07.": "ها هو: انهيار في طريق الملك عبدالله أمام المبنى مباشرة. اقرأ البلاغ واقبله، ثم اخرج إلى شاحنتك في الموقف 07.",
+	"There it is: a road collapse on Al-Sanabel Rd, right outside the building. Read the report, accept it, then head out to your truck in bay 07.": "ها هو: انهيار في طريق السنابل أمام المبنى مباشرة. اقرأ البلاغ واقبله، ثم اخرج إلى شاحنتك في الموقف 07.",
 	"Good, you're rolling. Leave through the vehicle gate on the west side — the barrier lifts as you approach. Follow the GPS to the site.": "ممتاز، انطلقت. اخرج من بوابة المركبات في الجهة الغربية — يرتفع الحاجز عند اقترابك. اتبع الملاحة إلى الموقع.",
 	"Office computer — today's assignments": "حاسوب المكتب — مهام اليوم",
 	"Ride the lift": "استخدم المصعد",
@@ -132,7 +132,7 @@ const EXTRA := {
 	"Driver": "السائق",
 	"Good morning, Engineer! Your first assignment is waiting on your office computer upstairs.": "صباح الخير يا مهندس! مهمتك الأولى بانتظارك على حاسوب مكتبك في الدور العلوي.",
 	"The lift is behind me, or take the stairs on the left.": "المصعد خلفي، أو استخدم الدرج على اليسار.",
-	"Citizens have been calling 940 all night about King Abdullah Road.": "المواطنون يتصلون على 940 طوال الليل بخصوص طريق الملك عبدالله.",
+	"Citizens have been calling 940 all night about Al-Sanabel Road.": "المواطنون يتصلون على 940 طوال الليل بخصوص طريق السنابل.",
 	"Morning. Badge looks good — go ahead.": "صباح الخير. البطاقة سليمة — تفضّل.",
 	"Your truck is parked out front, bay 07. Keys are in it.": "شاحنتك متوقفة في الأمام، الموقف 07. المفاتيح فيها.",
 	"Stay out of the old excavation lots after Maghrib. Trust me.": "ابتعد عن مواقع الحفر القديمة بعد المغرب. صدّقني.",
@@ -141,14 +141,14 @@ const EXTRA := {
 	"I log every citizen report before it goes to dispatch.": "أسجّل كل بلاغ من المواطنين قبل إحالته إلى غرفة العمليات.",
 	"The depot sells gravel, asphalt and pipe. Restock before you leave.": "المستودع يبيع الحصى والأسفلت والأنابيب. تزوّد قبل أن تخرج.",
 	"Old maps say there were wells under the city. Nobody knows where all of them are.": "الخرائط القديمة تقول إن تحت المدينة آباراً. لا أحد يعرف أماكنها كلها.",
-	"Engineer! Good. King Abdullah Road can't wait — get your truck and go.": "أهلاً يا مهندس! طريق الملك عبدالله لا يحتمل الانتظار — خذ شاحنتك وانطلق.",
+	"Engineer! Good. Al-Sanabel Road can't wait — get your truck and go.": "أهلاً يا مهندس! طريق السنابل لا يحتمل الانتظار — خذ شاحنتك وانطلق.",
 	"Grade S on every job and I'll put you up for promotion.": "تقييم S في كل مهمة وسأرشّحك للترقية.",
 	"I am waiting to complain about the hole on my street. Third time this month!": "أنتظر لأشتكي من الحفرة في شارعنا. للمرة الثالثة هذا الشهر!",
 	"Is this where I report a water leak?": "هل هنا أبلّغ عن تسرّب مياه؟",
 	"The street lights on our road have been off for a week.": "إنارة شارعنا مطفأة منذ أسبوع.",
 	"We'll send a technician today, insha'Allah.": "سنرسل فنياً اليوم إن شاء الله.",
 	"Stairs are good exercise. The lift is for the director.": "الدرج رياضة مفيدة. المصعد للمدير.",
-	"We're redesigning the drainage on Olaya Street. Don't dig there without asking us.": "نعيد تصميم تصريف شارع العليا. لا تحفر هناك دون الرجوع إلينا.",
+	"We're redesigning the drainage on Al-Yaqoot Street. Don't dig there without asking us.": "نعيد تصميم تصريف شارع الياقوت. لا تحفر هناك دون الرجوع إلينا.",
 	"Every report you close updates the city map. Good data, good decisions.": "كل بلاغ تغلقه يحدّث خريطة المدينة. بيانات جيدة، قرارات جيدة.",
 	"The Al-Ward Tower site has been abandoned for years. Strange noises at night, they say.": "موقع برج الورد مهجور منذ سنوات. يقولون إن أصواتاً غريبة تُسمع فيه ليلاً.",
 	"Welcome to the team, Engineer. Al Rimal is counting on you.": "أهلاً بك في الفريق يا مهندس. الرمال تعتمد عليك.",
@@ -227,7 +227,7 @@ func set_lang(l: String) -> void:
 	cfg.save(SETTINGS)
 	language_changed.emit()
 
-## "King Fahd Rd, between Olaya St & Makkah Rd" / "Al-Olaya District" → localized
+## "Al-Waha Rd, between Al-Yaqoot St & Al-Sarab Rd" / "Al-Nada District" → localized
 func place(s: String) -> String:
 	if lang != "ar":
 		return s

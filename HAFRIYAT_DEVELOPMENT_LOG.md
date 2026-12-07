@@ -1089,6 +1089,125 @@ Godot project: `godot/` (Godot 4.7.2). Branch: `godot-port-hq`. Remote: `origin`
     - **The night glow works.** A new `perf_hq_far_night` screenshot in `--perf` shows the HQ from 120 m at 22:00: interior lights off, windows glowing warm. The day exterior glass shows no glow.
     - **Full GPU suite: 329 passed, 1 failed.** The failure is not from this fix. It is the night-intro lane check: 2.31 m off at (−36.2, −74.9), no car within 91 m. That is identical to an earlier full headless run. It only happens in the full suite, never in `--story` runs, so something an earlier test leaves behind is the likely cause.
     - The lane check now records anything the truck collides with on the way, to find it. Still being investigated.
+- **Cinematic Two: the toddler throw (one follow shot, a quick flight, no spoken line)**
+  - **Camera** (`cinematic.gd`: new `follow(aim, off, fov, lag, clear)` shot): from the release to the head touching the ground, one continuous shot rides alongside the toddler, side on to the flight, with him in the centre. It drops and closes in as he comes down (2.7 → 1.6 m to the side, 0.6 → 0.18 m above him), never goes below 0.3 m above the ground, and stays on him through the bounce into the engineer's arms. The old version used a panning `watch` that lost him, then a fixed low camera he flew into.
+  - **The ladder:** the pit's ladder stands on the rim right where the flight crossed it, so a rail hid his waist at the landing (seen in the GPU frames, missed by the first version of the occlusion test). The landing spot now slides sideways along the engineer's front until the path clears the ladder by 1.2 m. It is still a step in front of him, on the ground.
+  - **Timing:** flight 0.85 s of game time (was 1.35), time scale 0.75 for the flight and 0.35 for the last stretch so the head-first landing reads (was 0.16, then 0.07). Wind-up 1.0 s (was 1.3); the monster lets go 0.08 s into the swing (was 0.12), so the arm and the flight are one motion. **Release to impact: 2.20 s on screen (was 17.38 s).** The rest of the cinematic is unchanged: 136 s on screen in total (was 151).
+  - **Impact flash** 0.5 (was 0.9), so the landing is visible through it. The shirt still swaps on the exact head-contact frame.
+  - **"صرت نصراوي" removed:** the `c.say("Engineer", "…Nassrawi now?")` line and its translation in `story.gd` are gone. The hold on the new shirt stays, silent. No other text replaces it.
+  - **Cuts no longer show one stale frame:** `Cinematic._eval_shot` now places the camera itself as well as setting `free_cam`. The camera rig could run first in a frame, so every cut showed one frame of the previous shot (measured: frame 1 of the flight had the toddler 0.9 screen-widths off-centre). This applies to every cinematic.
+  - **Tests** (`test_cine_emergency`; the flight is sampled every rendered frame, just before the draw on GPU runs):
+    - flight under 2.5 s on screen;
+    - one `follow` shot from the release to the impact, no cuts;
+    - the toddler within 30% of the screen centre on every frame;
+    - nothing between the camera and him: physics raycast plus rays to five points feet-to-head against the boxes of nearby meshes (many props have no collider);
+    - the ladder never in front of him;
+    - camera above the ground;
+    - landing framed;
+    - the phrase never on screen: every visible Label, Label3D and RichTextLabel is scanned every third frame;
+    - the slow-motion check now asks for a lowest time scale of 0.3–0.6 instead of under 0.3.
+  - **Results:**
+    - Baseline (original cinematic, new test, headless): 43/48. Failed: flight 17.38 s; `watch` shot plus a cut; toddler off-centre on 1035 of 1043 frames; camera 0.68 m below ground level and blocked by the pit wall; phrase on screen at 88 s.
+    - Negative control (new cinematic with the ladder fix switched off, headless): the ladder check fails on 5 frames, so the check catches what the screenshots showed.
+    - **Final, GPU `--story`: 49 passed, 0 failed.** Flight 2.20 s (132 frames), 0 cuts, 0 frames off-centre, 0 blocked, lowest camera 0.67 m. Swap on impact frame 13722 (head 0.045 m above the ground). Caught by the engineer, handed to his mother, monster killed (6/6 hits), van livery, world restored, mid-cinematic skip clean. The night intro also passes.
+    - All 14 flight frames, the landing frame, the swap angles, the catch and the shirt hold were reviewed.
+  - **Noticed, not changed:** the shot right after the catch (`c.cut` at the catch point) crops the toddler's head off the top of the frame. It was not part of this request.
+- **Mission 3 and Cinematic Three: the final boss, the school bus, the ending (the end of the main story)**
+  - **Flow:** Story tab → Mission 3 «البلاغ الأخير» (needs Mission 2) → opening cinematic → the normal speed-bump boss fight, flagged `story_final` → at HP 0 the boss dies, then Cinematic Three plays automatically → ending screen. After that, the Story tab offers "Watch the ending". No further boss, mission or cinematic follows.
+  - **Opening cinematic** (`story/cine_final_report.gd`, cine id `final_report`):
+    - On a street (x = −35, z ≈ 72), a puppet Matab Al-Harah rises out of the asphalt, launches a sedan end over end, shoves an SUV into a parked hatchback, and slams. The slam opens potholes; the taxi brakes and drops a wheel in. Wrecks smoke, citizens react from the pavements (plead, cry, flail, a runner), a siren sounds, and the scene ends on a wide shot.
+    - The car physics run in the inner class `_Chaos`. The boss model is reused through `SpeedBumpBoss.puppet()` / `puppet_tick()`.
+    - Then in the truck cab: chime and buzz. The phone (inner class `Phone`, placed every frame from the right hand and head bones) shows the report «بلاغ طارئ: مطب الحارة يتسبب في فوضى ويدمر المركبات في المدينة. نحتاج تدخلك فوراً.» in close-up, then his shocked face, then a map with the location set and Navigate. Then beacon on, "Unit 07 en route", and the truck drives off.
+    - The mission starts with him at the wheel near the yard. If the hour is between 4 and 21, the clock is set to 01:55.
+  - **The fight is the normal fight.** No HP change, no scripted win.
+    - `SpeedBumpBoss.story_final`: at HP 0, `_die()` sets state `slain` (HP exactly 0) instead of shattering. `damage()` returns 0 once slain, and attacks stop.
+    - `_run_slain`: writhes 1.8 s, slumps (pays out, hides the boss bar), then calls `on_slain` once at 2.6 s.
+    - `story._on_slain` and `finale_played` guard against a second start. The mission step completes on `slain` plus `finale_done`.
+  - **School bus** (`vehicle/school_bus.gd`, `class_name SchoolBus`, reusable):
+    - **Model:** a Type C bus. Hood, grille, bumpers, mirrors, stop arm, flashers, headlights and taillights. Glass, the interior (green bench seats, aisle, ceiling lights), driver's seat and wheel, six wheels with hubs. Labels: حافلة مدرسية / SCHOOL BUS, مدارس الرمال / AL RIMAL SCHOOLS, ١٢.
+    - **Passengers:** `seat()` / `seat_driver()` parent actors into the body.
+    - **Motion:** a 2D rigid-body simulation (pitch and heave, 600 Hz, suspension on two axles) along a path. Hump contact uses the bump's real profile, `profile()`: h, w, len.
+    - **Prediction:** `predict()` runs the same simulation ahead.
+    - **Support controller:** a spring-damper force at the nose. It engages as the falling nose passes the catch height, gives 0.3 m, holds, then lowers the bus. The bus is never frozen: the force has a cap (450 kN), the momentum carries it on and he skids back, and the rear wheels come down first.
+  - **Cinematic Three** (`story/cine_finale.gd`, cine id `finale`):
+    - **Route:** `plan()` searches lines across the dead bump from the east gate. It tries 5 angles × 2 sides × 2 run-ups and checks a box corridor against colliders and wrecks.
+      - The yard's tyre stacks are ignored by the planner and moved aside along the chosen path for the scene (`_clear_props`), then put back.
+      - If nothing fits, the dead bump is laid across the yard centre under the fade ("staged").
+      - The truck and traffic are cleared from the road outside the gate.
+    - **Speed:** `tune_speed` runs the bus simulation ahead at 7–13.5 m/s and picks the speed that gets the most air, catches, and sets down level and clear of the bump. Currently 13.5 m/s: nose peak about 4.2 m, catch about 13 m past the crest.
+    - **Catch height:** measured on the rig. Hands 1.92 m with arms up, 0.46 m in the low pose.
+    - **Leap timing:** planned from a live prediction at the hit (`plan_leap`). The catch comes 1.09 game seconds after the hit, so the leap is 0.69 s, landing 0.4 s before contact.
+    - **Shots:**
+      1. The bus and the children on the road ("shortcut through the old yard"). Wide from behind the bump as it swings in through the gate, the driver flooring it.
+      2. "STOP! The bump!"
+      3. Low by the bump as the wheels hit (past the bump's end, never inside it), with slow motion.
+      4. Side tracking of the bus in the air, his leap crossing the frame.
+      5. Inside: scared children.
+      6. From below.
+      7. **The catch, silhouetted:** a camera low behind him. The new `silhouette` shader uniform drops his front to near black with a hot rim of light; his model stays visible. Flash, shake, impact, dust, slow motion, heroic music.
+      8. Side-on: he holds and lowers it, the pose blend steered each frame so his palms stay on the bumper; a warm fill light; metal creaks; skid dust. All four wheels down.
+      9. The children cheer at the windows, flashers on. He strikes a hero pose (hands on hips).
+      10. **The reveal:** a push-in on his face, at the eyes. X eyes, tongue, grey-green pallor (`StoryActor.go_lifeless`, `lifeless` uniform). A pause, then a trombone sting. He topples stiffly backwards.
+      11. The last shot is his face from above.
+      12. Fade, then the ending.
+    - No blood or gore: X marks, tongue and pallor only.
+  - **Ending** (`ui/ending_screen.gd`, `class_name EndingScreen`): logo, «اكتملت القصة الرئيسية» / "The main story is complete", two lines, Return to main menu (`main.return_to_title()`) or Keep playing (back on foot where he fell), and a note that missions can be replayed from the Story tab. Music `story_end`. "Watch the ending" replays Cinematic Three over a stand-in dead bump and restores the world after.
+  - **Rig and animation** (`human_rig.gd`):
+    - **New clips:** drive_phone, drive_shock, leap, land3, lift_high, lift_low, hero, dead_stiff, sit_happy, sit_scared, sit_cheer.
+    - **`PoseOverride`:** a new `SkeletonModifier3D` that blends two held poses (`set_pose_blend(a, b, k, w)`).
+    - **`rig.palms`:** where the palms are as drawn, recorded after every modifier. Reading `get_bone_global_pose` from `_process` returned the pre-modifier pose; that was why the first catch-height measurement read 0.87 m.
+    - `StoryActor` gains child scale, `posed`, `dress()`, `face_point()` and `go_lifeless()`.
+  - **Assets:**
+    - `tools/gen_story_art.py --school` → `kits/school_white.png` and `school_blue.png` (fictional مدارس الرمال uniform).
+    - `tools/gen_audio_story.py --final` → story_ping, story_buzz, story_siren, story_scream, bus_horn, kids_scream, kids_cheer, story_impact, metal_creak, story_whoosh, story_thud, story_trombone.
+    - Loops: bus_engine, kids, story_hero, story_end.
+    - All are generated (synthesised), not recorded.
+  - **Fixes found while testing:**
+    - The opening died at its third act: it set `visible` on the `_Chaos` Node, so the phone was never shown.
+    - A freed shockwave ring was cast every frame.
+    - The leap started late: the bus was already held 0.78 s before he landed.
+    - The fingers covered the phone screen.
+    - The bus stopped inside a tyre stack.
+    - The planner fell back to staging every time because of the tyre-stack colliders.
+  - **Tests** (`dev/finale_autotest.gd`):
+    - **Modes:** `--finale` (the whole chain) and `--finale --finaleonly` (just the ending over a stand-in bump).
+    - **Debug modes:** `--finale --openingonly` and `--finale --busfaces` (daylight studio views of the bus and the lifeless face).
+    - **Coverage:** the m3 card; the opening (cars launched and wrecked, people, the phone report legible in close-up, the location); the work order; the **real fight** via `CB.fight_boss(m, true)` (all three phases, rifle, car hits); HP exactly 0 and slain; no damage taken or dealt after death; the auto-start and single start.
+    - **Bus checks:** the bus model (parts and children); speed found by simulation; airborne nose height; the catch shot from behind on every frame; the fall slowed, not frozen; hands on the bumper (≤ 0.12 m); four wheels level and clear; children seated and cheering.
+    - **Reveal and ending:** face distance in the reveal and in the last shot; the X eyes, tongue and pallor present; the ending screen (AR/EN); m3 recorded done; Return to main menu; Watch the ending replay and world restore.
+    - **Other ways to win:** a car delivering the final blow; a kill far from the middle at an odd angle.
+  - **Results:**
+    - **GPU `--finale`: 86 passed, 0 failed.** Also 86/0 headless.
+    - Hands off the bumper at most 0.06 m. Nose peak 4.1–4.2 m, ~280 frames airborne. The catch shot from behind on 139–142 of 139–142 frames. Reveal face 0.61 m, final 0.72 m.
+    - GPU `--story` (Missions 1–2, Cinematic Two): 49 passed, 0 failed, unchanged. Headless `--story` shows one off-centre or blocked frame in Cinematic Two's flight; the flight check samples just before the draw, so it is only meaningful on GPU runs.
+    - **Full headless `--autotest`: 334 passed, 2 failed.** The 2 failures are those same single-frame flight checks in Cinematic Two (1 of 132 frames off-centre; 1 blocked frame). Everything else passes, including the night-intro lane check that failed in the last full GPU run. Not run: the full suite on the GPU.
+    - Screenshots reviewed: chaos (rise, launch), phone report and location, his reaction, the bus by day from 9 angles and inside, the gate, the low hit, the leap, the interior, the silhouette catch, the hold, the set-down, the cheer, the reveal, the last face, and the ending in AR and EN.
+  - **Playtest fix: the finale didn't start after a real kill.**
+    - **Report:** the user started Mission 3 from the Story tab. The boss blew apart with the normal victory card, and no bus scene followed.
+    - **Cause:** only the Story tab's `begin_m3` flagged the boss. A knockout (or an abandon) returns the work order to the reports list. Taking it again from there ran `speedbump_setup`, which built a new boss without `story_final`.
+    - **Fix:** `speedbump_setup` flags the boss whenever the order is Mission 3's (`r.story == "m3"`), through the new `Story.flag_final()`. `begin_m3` uses the same function.
+    - **Test:** abandon the order mid-mission, take it again from the reports list, fight it for real.
+      - Without the fix: 57 passed, 6 failed. The boss ends `dying` (shattered) and no finale starts, which is the user's report.
+      - With it: **`--finale` 87 passed, 0 failed** (headless).
+    - Added `--finale --skipopening`, which presses Enter during the opening like a player. Skipping hands over correctly too.
+  - **Autotest deleted the player's save:** `Game.erase_save()`, called when the autotest starts a new career, removed the real `user://career.json`. `save()` was already disabled under the autotest, but erasing was not; this dates from 94fe3fa. It now skips the deletion under `--autotest`. One fresh level-1 career was lost this way during this session.
+  - **Limitations:**
+    - The bus is a 2D (pitch and heave) simulation on a path. It does not roll or yaw from the hit.
+    - The line depends on where the bump died. When no clean line exists (in tests: a car kill, a corner kill, sometimes the main fight), the dead bump is moved to the yard centre under the fade.
+    - The children are scaled adult rigs (0.62), seated by parenting; they don't move in their seats beyond their clips.
+    - All audio is synthesised placeholder quality.
+    - The opening's chaos is a scripted puppet scene, separate from the fight's traffic chaos.
+- **Fictional street and district names** (the user asked for fake names instead of real Riyadh ones)
+  - **Streets:** King Abdullah Rd → Al-Sanabel Rd (طريق السنابل); Al-Urubah Rd → Al-Manarah Rd (طريق المنارة); Al-Tahlia St → Al-Qamar St (شارع القمر); Makkah Rd → Al-Sarab Rd (طريق السراب); Al-Takhassusi St → Al-Muhandis St (شارع المهندس); Olaya St → Al-Yaqoot St (شارع الياقوت); King Fahd Rd → Al-Waha Rd (طريق الواحة); Abu Bakr Al-Siddiq Rd → Al-Kathib Rd (طريق الكثيب). The four ring roads stay; they're generic.
+  - **Districts:** Al-Olaya, Al-Malqa, Al-Yasmin, Al-Nakheel, Al-Rawdah, Al-Sulaimaniyah, Al-Murabba, Al-Wurud → Al-Nada, Al-Fanar, Al-Mahar, Al-Sidr, Al-Ghaf, Al-Talh, Al-Burj, Al-Lulu.
+  - **Other real places:**
+    - towers and mosque: Olaya Tower / Mosque → Al-Nada; Al-Nakheel Tower → Al-Sidr; برج المملكة للتقنية → برج الأفق للتقنية;
+    - ring-road gantries: King Khalid Airport → Al Rimal Airport, Diriyah → The Dunes.
+  - **Dialogue:** radio, NPC and Mission 1 lines and their Arabic translations follow. Comments and the language test (`autotest.gd`) were updated too.
+  - **Left unchanged:** the real brands (Aramco, ALBAIK, Herfy, Kudu, Maestro Pizza) and the 940 hotline.
+  - **Tests:**
+    - Full headless `--autotest`: 334 passed, 2 failed, the same 2 headless-only Cinematic Two flight checks as before. "Arabic street names" passes (طريق الواحة).
+    - GPU close-ups of a junction's plates and a ring-road gantry (`--finale --signs`) show the new names in both languages.
 
 ## Next priorities
 1. Story Mode phase 2b: the playable delivery-van chase after Cinematic Two (checkpoints, closeness feedback, completion), and Mission 2 Start/skip state.

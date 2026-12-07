@@ -204,6 +204,10 @@ static func collapse_steps(m: Dictionary) -> Array:
 static func speedbump_setup(m: Dictionary) -> void:
 	m.bump = SpeedBumpBoss.create(Game.main, m)
 	Game.boss = m.bump
+	# Mission 3's work order: its boss ends the story, however the order was taken (from the Story tab,
+	# or again from the reports list after a knockout or an abandon returned it there)
+	if m.r.get("story", "") == "m3" and Game.main and Game.main.story:
+		Game.main.story.flag_final(m.bump)
 
 static func speedbump_cleanup(m: Dictionary) -> void:
 	if m.get("bump") != null and is_instance_valid(m.bump):
@@ -216,7 +220,7 @@ static func speedbump_steps(m: Dictionary) -> Array:
 		{"text": "Enter the Old Al-Waha yard on foot", "hint": "Park outside the east gate and walk in. Equip the AK-47 with 7.",
 			"targets": [], "check": func(mm): return mm.bump != null and mm.bump.state != "dormant"},
 		{"text": "Defeat مطب الحارة", "hint": "Shoot the glowing core when its back plates open (after a slam or a car crash). Red ground = incoming hit.",
-			"targets": [], "check": func(mm): return mm.bump != null and mm.bump.state == "dead"},
+			"targets": [], "check": func(mm): return mm.bump != null and (mm.bump.state == "dead" or (mm.bump.state == "slain" and mm.bump.finale_done))},
 	]
 
 # ------------------------------------------------------------------ pipe

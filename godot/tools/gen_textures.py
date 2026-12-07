@@ -245,7 +245,7 @@ def main():
         d.line([(178 - i, 52), (178 - i - 100, 166)], fill='black', width=3)
     em.save(os.path.join(out, 'facade_em.png'))
 
-    # glass curtain wall (office towers on Olaya / King Fahd Rd)
+    # glass curtain wall (office towers on Al-Yaqoot St / Al-Waha Rd)
     W = H = 256
     g = np.zeros((H, W, 3)) + hexc('#2c4a60')
     yy, xx = np.mgrid[0:H, 0:W]

@@ -36,7 +36,16 @@ var lip: Node3D
 var mat: ShaderMaterial
 var hp := MAX_HP
 var phase := 1
-var state := "dormant"      # dormant, intro, fight, transition, dying, dead
+var state := "dormant"      # dormant, intro, fight, transition, dying, dead; Story Mode's finale: slain
+## Story Mode, Mission 3 (the game's ending): the same fight, but at 0 HP the bump does not shatter. It
+## writhes, then lies there, flattened and lifeless ("slain"), takes no more damage, and `on_slain` is
+## called exactly once (Story starts Cinematic Three). The finale is played over the real defeated bump.
+var story_final := false
+var on_slain := Callable()
+var slain_fired := false
+var finale_done := false     # set by Story when Cinematic Three has finished (the work-order step closes)
+const SLAIN_H := 0.82        # the dead bump's segment height (of the crest at full size)
+const SLAIN_SIZE := 1.1      # ... and its size (× BASE) once it has deflated
 var st_t := 0.0
 var yaw := 0.0
 var pos := C
@@ -75,6 +84,27 @@ static func create(parent: Node3D, mission: Dictionary) -> SpeedBumpBoss:
 	b._build_body()
 	b.body.visible = false
 	return b
+
+## a cinematic stand-in (Mission 3's opening: the bump loose in the streets): the creature only, no arena.
+## The cinematic moves it (pos, yaw, sink, _atk/_atk_t for the slam) and calls puppet_tick(dt).
+static func puppet(parent: Node3D, at: Vector3, face: float) -> SpeedBumpBoss:
+	var b := SpeedBumpBoss.new()
+	b.name = "SpeedBumpPuppet"
+	b.m = {}
+	parent.add_child(b)
+	b._build_body()
+	b.pos = Vector3(at.x, 0, at.z)
+	b.yaw = face
+	b.state = "fight"
+	b.phase = 2
+	b.sink = 1.3
+	return b
+
+func puppet_tick(dt: float) -> void:
+	st_t += dt
+	_atk_t += dt
+	_hurt_flash = maxf(0.0, _hurt_flash - dt * 4.0)
+	_animate(dt)
 
 # ------------------------------------------------------------------ arena
 func _sbox(p: Vector3, size: Vector3, ry := 0.0) -> void:
@@ -418,7 +448,7 @@ func melee(from: Vector3, fwd: Vector3, mult: float) -> bool:
 	return false
 
 func damage(d: float) -> float:
-	if state == "transition" or state == "intro" or state == "dying" or state == "dead" or state == "dormant":
+	if state == "transition" or state == "intro" or state == "dying" or state == "dead" or state == "dormant" or state == "slain":
 		return 0.0
 	hp = maxf(0.0, hp - d)
 	_hurt_flash = 1.0
@@ -460,6 +490,15 @@ func _phase_to(n: int) -> void:
 func _die() -> void:
 	_cancel_attack()
 	defeated = true
+	open_t = 0.0
+	if story_final:
+		hp = 0.0
+		_set_state("slain")
+		Sfx.music("", 0.0)
+		Sfx.play("bump_roar", pos + Vector3(0, 1, 0), 1.0, 0.6)
+		if Game.combat_hud:
+			Game.combat_hud.boss_frac = 0.0
+		return
 	_set_state("dying")
 	Sfx.music("", 0.0)
 	Sfx.play("bump_roar", pos + Vector3(0, 1, 0), 1.0, 0.7)
@@ -542,6 +581,8 @@ func update(dt: float) -> void:
 				_set_state("fight")
 		"dying":
 			_run_death(dt)
+		"slain":
+			_run_slain(dt)
 		"dead":
 			_update_pieces(dt)
 	if Game.combat_hud and state in ["fight", "transition"]:
@@ -1169,6 +1210,40 @@ func _run_death(dt: float) -> void:
 		_reward()
 	_update_pieces(dt)
 
+## Story finale: the death throes in place, the bump sags flat and goes dark; then Cinematic Three.
+## The bounty is paid without the victory title card (the ending is the finale's to show).
+func _run_slain(dt: float) -> void:
+	var t := st_t
+	sink = maxf(0.0, sink - dt)
+	if t < 1.8:
+		if randf() < dt * 12:
+			Game.fx.burst("asphalt", pos + Vector3(randf_range(-3.5, 3.5), 0.6, randf_range(-1, 1)).rotated(Vector3.UP, yaw), 4)
+		if Game.cam and randf() < dt * 5:
+			Game.cam.shake(0.2)
+	elif not _atk_data.has("slumped"):
+		_atk_data.slumped = true
+		Sfx.play("bump_slam", pos, 1.0, 0.7)
+		Game.fx.burst("dust", pos + Vector3(0, 0.4, 0), 30)
+		if Game.cam:
+			Game.cam.shake(0.6)
+		Game.S.money = int(Game.S.money) + REWARD_MONEY
+		Game.add_xp(REWARD_XP)
+		if Game.combat_hud:
+			Game.combat_hud.hide_boss()
+		Game.changed()
+	if t > 2.6 and not slain_fired:
+		slain_fired = true
+		if on_slain.is_valid():
+			on_slain.call(self)
+
+## the dead bump's crest height and half width (metres) as it lies now, for the bus
+func profile() -> Dictionary:
+	var h := 0.0
+	for sg in segs:
+		h += (sg.piv as Node3D).scale.y
+	h /= segs.size()
+	return {"h": HH * size_k * h, "w": HW * size_k, "len": SEGS * SEG_L * size_k}
+
 func _update_pieces(dt: float) -> void:
 	for pc in pieces:
 		if pc.rest:
@@ -1225,13 +1300,17 @@ func _animate(dt: float) -> void:
 	if state == "dead" or state == "dormant":
 		return
 	var tt := Game.time
-	size_k = U.damp(size_k, BASE * (1.25 if phase == 3 else 1.0), 2.0, dt)
+	var slain := state == "slain"
+	var limp := clampf((st_t - 1.8) / 0.8, 0.0, 1.0) if slain else 0.0
+	size_k = U.damp(size_k, BASE * (SLAIN_SIZE if slain and limp > 0.0 else (1.25 if phase == 3 else 1.0)), 2.0, dt)
 	body.scale = Vector3.ONE * size_k
 	body.global_position = Vector3(pos.x, -sink * HH * 1.6 * size_k, pos.z)
 	body.rotation.y = yaw
 	var opening := open_t > 0.0 and state == "fight"
 	open_k = U.damp(open_k, 1.0 if opening else 0.0, 6.0, dt)
 	var rage := 1.0 if phase == 3 else (0.35 if phase == 2 else 0.0)
+	if slain:
+		rage = 0.0
 	mat.set_shader_parameter("rage", rage)
 	mat.set_shader_parameter("hurt", _hurt_flash)
 	# segment wave: a travelling undulation when crawling, rearing for the slam, trembling while telegraphing
@@ -1254,8 +1333,11 @@ func _animate(dt: float) -> void:
 				h = maxf(0.6, h - 0.4)
 		if _atk == "launch" or _atk == "potholes" or (_atk == "ridge" and not _atk_data.has("ridge")):
 			h += 0.08 * sin(tt * 40.0 + i)
-		if state == "dying":
+		if state == "dying" or (slain and limp <= 0.0):
 			h = 1.0 + 0.25 * sin(tt * 30.0 + i * 2.0)
+		elif slain:
+			h = lerpf(1.0, SLAIN_H, limp)
+			lift = 0.0
 		if state == "transition":
 			h += 0.5 * sin(tt * 14.0 + i)
 		piv.scale = Vector3(1, maxf(0.3, h), 1)
@@ -1274,6 +1356,8 @@ func _animate(dt: float) -> void:
 	var jaw := 0.15 + 0.1 * sin(tt * 1.3)
 	if _atk != "" or state == "transition":
 		jaw = 0.7
+	if slain:
+		jaw = 0.75 if limp <= 0.0 else 0.45
 	if opening:
 		jaw = 0.05
 	lip.rotation.x = lerpf(lip.rotation.x, jaw, minf(1.0, dt * 8.0))
@@ -1282,3 +1366,11 @@ func _animate(dt: float) -> void:
 		em.emission = Color("#fff6c0").lerp(Color("#ff3a12"), rage)
 		em.emission_energy_multiplier = (1.0 if opening else 5.0) * (1.0 + 0.4 * rage)
 		U.light_e(e.light, 0.3 if opening else 1.2)
+		if slain:
+			em.emission_energy_multiplier = 5.0 * (1.0 - limp) + 0.05
+			U.light_e(e.light, 1.2 * (1.0 - limp))
+	if slain:
+		U.light_e(core_light, 0.0)
+		(core.material_override as StandardMaterial3D).emission_energy_multiplier = 3.0 * (1.0 - limp)
+		for sg in segs:
+			(sg.stud as MeshInstance3D).material_override.emission_energy_multiplier = 1.5 * (1.0 - limp)

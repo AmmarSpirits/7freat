@@ -100,7 +100,8 @@ func apply_save(d) -> bool:
 	return true
 
 func erase_save() -> void:
-	if has_save():
+	# the autotest starts new careers in memory only: it never touches the player's save (it doesn't save either)
+	if has_save() and not autotest:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
 	S = default_state()
 

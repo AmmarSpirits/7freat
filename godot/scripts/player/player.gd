@@ -164,7 +164,7 @@ func _sit(dt: float) -> void:
 	velocity = Vector3.ZERO
 	rig.global_basis = b.global_basis.orthonormalized()
 	rig.set_locomotion(0.0, 0.0, 0.0, dt)
-	rig.set_action("drive", dt)
+	rig.set_action(cine_action if cine_action != "" else "drive", dt)   # a cinematic can play a seated action (the phone)
 	rig.aim_mod.aim = 0.0
 	if rig.held:
 		rig.held.visible = false

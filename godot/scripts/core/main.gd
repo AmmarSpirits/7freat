@@ -166,7 +166,7 @@ func use_computer() -> void:
 	if int(Game.S.get("intro", 2)) == 0:
 		missions.make_report("collapse")
 		Game.S.intro = 1
-		hud.radio("Dispatch", "There it is: a road collapse on King Abdullah Rd, right outside the building. Read the report, accept it, then head out to your truck in bay 07.")
+		hud.radio("Dispatch", "There it is: a road collapse on Al-Sanabel Rd, right outside the building. Read the report, accept it, then head out to your truck in bay 07.")
 	Sfx.play("ui")
 	hud.open("dispatch")
 
@@ -174,6 +174,20 @@ func new_career() -> void:
 	hud.close()
 	start_game(true)
 	hud.toast("New career started.", "ok")
+
+## back to the title screen (the ending's "Return to main menu"): the career is saved and can be continued
+func return_to_title() -> void:
+	if Game.started:
+		Game.save()
+	saved_career = true
+	Game.started = false
+	if missions.active and missions.active.r.has("story"):
+		missions.abandon()
+	cam.free_cam = null
+	cam.title_mode = true
+	hud.close()
+	hud.show_title()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func quit_game() -> void:
 	if Game.started:

@@ -7,6 +7,8 @@
   assets/story/shawaya_side.png           the delivery van's side wrap (badge, Arabic and Latin names, band)
   assets/story/shawaya_rear.png           the van's rear doors
   assets/story/shawaya_fascia.png         the restaurant's shop fascia (Latin · badge · Arabic, as on the real stores)
+  assets/characters/kits/school_*.png     the schoolchildren's uniform shirts (fictional Al Rimal Schools badge);
+                                          `--school` writes only these
 
 These are recreations, not the official artwork files: crests, sponsor and manufacturer marks are redrawn
 to match the published shirts; licensed originals drop in at assets/kits/<club>_crest.png (StoryActor).
@@ -16,6 +18,7 @@ character's rest pose (sculpt space, metres): x in [KX0, KX1], y in [KY0, KY1]; 
 +z (the wearer's left = +x = image right), the back from -z (mirrored). character.gdshader, mat 10/11.
 
 usage: python3 tools/gen_story_art.py [reference logo image]
+       python3 tools/gen_story_art.py --school
 """
 import math
 import os
@@ -475,7 +478,62 @@ def shawaya_fascia(logo):
     return im
 
 
+# ------------------------------------------------------------------ school uniforms (Cinematic Three)
+SCHOOL_NAVY = (22, 42, 86)
+
+
+def school_badge(w=400):
+    """the (fictional) Al Rimal Schools badge: a navy shield, a gold rim, an open book and the initials"""
+    h = int(w * 1.2)
+    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    shield = [(w * 0.08, h * 0.06), (w * 0.92, h * 0.06), (w * 0.92, h * 0.55), (w * 0.5, h * 0.96), (w * 0.08, h * 0.55)]
+    d.polygon(shield, fill=(212, 170, 48))
+    inner = [(w * 0.16, h * 0.12), (w * 0.84, h * 0.12), (w * 0.84, h * 0.52), (w * 0.5, h * 0.86), (w * 0.16, h * 0.52)]
+    d.polygon(inner, fill=SCHOOL_NAVY)
+    # an open book
+    d.polygon([(w * 0.27, h * 0.5), (w * 0.5, h * 0.56), (w * 0.73, h * 0.5), (w * 0.73, h * 0.66), (w * 0.5, h * 0.72), (w * 0.27, h * 0.66)], fill=(245, 245, 240))
+    d.line([(w * 0.5, h * 0.56), (w * 0.5, h * 0.72)], fill=SCHOOL_NAVY, width=max(2, w // 60))
+    t = fit_w(text_img("مدارس الرمال", F_AR_B, 160, (245, 245, 240)), w * 0.6)
+    paste_c(im, t, w * 0.5, h * 0.3)
+    return im
+
+
+def school_kit(base):
+    im = Image.new("RGBA", (HALF * 2, KH), base + (255,))
+    im = knit(im, 8, 0.004)
+    d = ImageDraw.Draw(im)
+    # chest pocket outline and the badge over it (wearer's left = +x = image right)
+    u0, v0 = kit_px(0.03, 1.425)
+    u1, v1 = kit_px(0.125, 1.33)
+    seam = tuple(max(0, c - 40) for c in base)
+    d.rectangle([u0, v0, u1, v1], outline=seam, width=max(2, int(PPM * 0.0025)))
+    m = fit_h(school_badge(), 0.07 * PPM)
+    u, v = kit_px(0.078, 1.385)
+    paste_c(im, m, u, v)
+    # a button placket down the front
+    pu0, pv0 = kit_px(-0.012, 1.5)
+    pu1, pv1 = kit_px(0.012, 1.3)
+    d.rectangle([pu0, pv0, pu1, pv1], outline=seam, width=max(2, int(PPM * 0.002)))
+    for k in range(3):
+        bu, bv = kit_px(0.0, 1.47 - k * 0.06)
+        r = PPM * 0.0055
+        d.ellipse([bu - r, bv - r, bu + r, bv + r], fill=(235, 235, 230), outline=seam)
+    return im
+
+
+def school_kits():
+    kits = os.path.join(ROOT, "assets", "characters", "kits")
+    os.makedirs(kits, exist_ok=True)
+    school_kit((246, 246, 242)).save(os.path.join(kits, "school_white.png"))
+    school_kit((168, 204, 236)).save(os.path.join(kits, "school_blue.png"))
+    print("wrote school uniforms (kit atlas %dx%d)" % (HALF * 2, KH))
+
+
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "--school":
+        school_kits()
+        return
     ref = sys.argv[1] if len(sys.argv) > 1 else None
     kits = os.path.join(ROOT, "assets", "characters", "kits")
     story = os.path.join(ROOT, "assets", "story")
